@@ -110,15 +110,19 @@
             <h2>1. 수집하는 정보</h2>
             <ul>
                 <li>금융 SMS 및 메시지 앱 알림/RCS·웹발신 내용, 발신번호 또는 앱 이름, 수신시간 (거래 파싱 목적)</li>
+                <li>거래에서 추출한 가게명, 수입 출처·유형·설명, 사용자가 만든 카테고리를 포함한 카테고리 이름</li>
+                <li>거래 금액과 날짜, 메모, AI 상담에 입력한 내용</li>
                 <li>설정한 월 수입 및 예산 정보</li>
                 <li>구글 드라이브 연동 시 계정 이메일</li>
                 <li>광고, 분석, 오류 진단을 위한 기기 및 앱 사용 정보</li>
+                <li>문자 인식 규칙을 개선하기 위한 금융사 구분과 처리 단계별 건수</li>
             </ul>
 
             <h2>2. 정보 이용 목적</h2>
             <ul>
                 <li>SMS 및 알림 접근 기반 지출/수입 자동 기록 및 분류</li>
-                <li>AI 기반 카테고리 분류 및 재무 상담 (Gemini API)</li>
+                <li>Google Gemini를 이용한 문자 분석, 거래 분류 및 재무 상담</li>
+                <li>사용자가 동의한 경우 OpenAI를 이용한 거래 분류 및 유사 가게명 검색</li>
                 <li>클라우드 백업 및 복원</li>
                 <li>광고 제공 및 앱 품질 개선</li>
             </ul>
@@ -126,13 +130,16 @@
             <h2>3. 정보 저장</h2>
             <ul>
                 <li>거래 데이터는 기기 내부에 저장됩니다</li>
-                <li>구글 드라이브 백업은 본인의 드라이브에 저장됩니다</li>
-                <li>당사 서버에는 개인정보를 저장하지 않습니다</li>
+                <li>내보내기에서 ‘구글 드라이브에 저장’을 선택하면 지정한 계정에 백업 파일을 업로드합니다. JSON과 CSV 모두 선택한 거래에 저장된 문자 원문, 발신번호, 금액, 날짜와 메모 등이 포함될 수 있습니다. 복원용 JSON에는 월 수입, 예산, 카테고리와 문자 제외 키워드 등 설정도 포함됩니다.</li>
+                <li>이번 1.1.0(24) Google Play 배포본과 별도 개인 설치용 앱은 문자 규칙 진단을 위해 Firebase에서 금융사와 처리 단계별 건수만 집계합니다. 금융사는 카카오뱅크, KB국민은행, KB국민카드, 기타로 구분합니다. 사용 가능한 규칙이 없거나 기존 규칙이 맞지 않은 횟수, 문자 한 건이나 여러 건에서 규칙을 학습한 횟수를 각각 셉니다.</li>
+                <li>이 진단에는 문자 원문이나 일부를 가린 문구, 발신번호, 추출한 항목, 식별자, 거래 정보를 보내지 않습니다. 아래의 AI 기능은 별도로 처리합니다.</li>
             </ul>
 
             <h2>4. 제3자 제공</h2>
             <ul>
-                <li>AI 분류 및 상담을 위해 가게명, 금액, 거래 맥락 또는 마스킹된 문자 일부가 Google Gemini API로 전송될 수 있습니다</li>
+                <li>금융 문자를 분석할 때 이름, 계좌·카드번호 등 정해진 형식에 해당하는 정보를 가린 뒤 문자 본문 전체를 Google Gemini에 보낼 수 있습니다. 금액, 가게명, 날짜와 필터가 감지하지 못한 식별 정보가 남을 수 있습니다.</li>
+                <li>거래 분류에는 가게명과 거래 정보 등을, AI 상담에는 질문과 대화 내용, 관련 거래 내역과 메모, 설정한 월 수입 등을 Google Gemini에 보낼 수 있습니다.</li>
+                <li>Google Play 배포본에서 OpenAI 기능을 켜면 아래 5항의 정보가 서울 리전의 Firebase 중계 서버를 거쳐 OpenAI에 전송될 수 있습니다.</li>
                 <li>구글 드라이브 백업은 사용자가 선택한 본인 Google Drive에 저장됩니다</li>
                 <li>전화번호 등 직접 식별정보는 가능한 한 제거하거나 축소해 처리합니다</li>
                 <li>광고 서비스를 위해 Google AdMob SDK가 사용됩니다</li>
@@ -140,26 +147,43 @@
                 <li>개인정보를 판매하지 않으며, 고지한 목적 외로 공유하지 않습니다</li>
             </ul>
 
-            <h2>5. 광고</h2>
+            <h2>5. Google Play 배포본의 OpenAI 분류(선택)</h2>
+            <p>OpenAI 분류는 기본적으로 꺼져 있습니다. 기존 사용자도 앱을 업데이트하는 것만으로는 이 기능이 켜지지 않습니다. 앱 설정에서 안내를 읽고 동의하면 켤 수 있습니다. 동의하지 않아도 기기 내 분류와 기존 Google Gemini 분류를 사용할 수 있습니다. 문자 분석과 재무 상담은 계속 Google Gemini를 이용합니다.</p>
             <ul>
-                <li>본 앱은 Google AdMob을 통해 리워드 광고를 표시할 수 있습니다</li>
-                <li>AdMob은 광고 제공을 위해 기기 식별자 등의 정보를 수집할 수 있습니다</li>
+                <li><strong>미분류 거래 처리.</strong> 기기에서 분류하지 못한 지출은 가게명을, 수입은 출처·유형·짧은 설명을 보냅니다. 직접 만든 항목을 포함한 카테고리 목록도 함께 보냅니다. OpenAI의 gpt-6-luna 모델이 높은 추론 수준으로 분류합니다.</li>
+                <li><strong>비슷한 가게 찾기.</strong> 이미 분류된 거래를 포함해 기존 장부와 새 거래에서 가게명을 추출하고, 표기 차이와 중복을 정리한 뒤 필터를 통과한 이름만 보냅니다. OpenAI의 text-embedding-3-large 모델이 가게명을 숫자 목록으로 바꾸면 앱이 기기에 저장해 비슷한 이름을 찾습니다. 문자 서식의 임베딩은 기기에서만 만듭니다.</li>
+                <li><strong>전송 범위.</strong> 이 두 요청에는 문자 원문, 거래 금액·날짜·메모 항목을 포함하지 않습니다. 긴 숫자열 등을 걸러도 가게명, 수입 정보나 카테고리에 사람 이름 등 식별 정보가 남을 수 있습니다.</li>
+                <li><strong>요청 확인과 사용량 관리.</strong> Firebase 중계 서버는 앱이 기기에서 만든 공개 키, 요청 서명·시각과 Firebase App Check 토큰을 확인합니다. 이 인증 정보는 OpenAI에 전달하지 않습니다. 서버는 공개 키 지문과 요청 요약값으로 중복 요청과 과도한 사용을 제한합니다. 일일 한도 관리에는 기능별 전체 요청 건수를 Firebase 데이터베이스에 기록합니다. 중복 요청을 줄이기 위해 가게명 임베딩을 서버 메모리에 잠시 보관할 수 있습니다.</li>
+                <li><strong>OpenAI의 처리.</strong> 중계 서버가 서울에 있어도 OpenAI의 처리는 국외에서 이루어질 수 있습니다. 분류 요청은 응답 저장 옵션을 끕니다. OpenAI는 오용 방지를 위해 일부 요청과 응답을 기본적으로 최대 30일간 보관할 수 있으며 법적 의무나 안전상 사유 등에 따라 더 오래 보관할 수 있습니다. 자세한 내용은 <a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI API 데이터 처리 안내</a>에서 확인할 수 있습니다.</li>
+            </ul>
+            <p>언제든지 앱 설정에서 동의를 철회하면 이후 OpenAI 분류와 가게명 전송이 중단됩니다. 이미 보낸 요청은 취소되지 않으며 장부에 기록된 분류 결과는 유지됩니다.</p>
+
+            <h2>6. 광고</h2>
+            <ul>
+                <li>Google Play 배포본은 OpenAI 기능 사용 여부와 관계없이 Google AdMob을 통해 배너 및 보상형 광고를 표시할 수 있습니다.</li>
+                <li>Google 모바일 광고 SDK는 광고 제공, 분석 및 부정 사용 방지를 위해 IP 주소, 앱 실행·탭·동영상 시청 기록, 오류와 성능 정보, 광고 ID 등 기기 또는 계정 식별자를 자동으로 수집하고 공유할 수 있습니다. IP 주소로 대략적인 위치를 추정할 수 있습니다. 앱은 광고 요청에 문자 내용이나 장부 내역을 넣지 않습니다.</li>
+                <li>Android 설정에서 광고 ID를 재설정하거나 삭제할 수 있습니다. 자세한 항목은 <a href="https://developers.google.com/admob/android/privacy/play-data-disclosure?hl=ko">Google 모바일 광고 SDK 데이터 공개 안내</a>를 참고하세요.</li>
                 <li>자세한 내용은 <a href="https://policies.google.com/privacy" target="_blank" style="color:#4a90d9;">Google 개인정보 처리방침</a>을 참조하세요</li>
             </ul>
 
-            <h2>6. 사용자 권리</h2>
+            <h2>7. 데이터 삭제와 사용자 권리</h2>
+            <p><strong>삭제 요청 방법</strong> 개발자가 관리하는 정보의 삭제를 요청하려면 <a href="mailto:hsh709735@gmail.com">hsh709735@gmail.com</a>으로 ‘척척 가계부 데이터 삭제 요청’과 삭제를 원하는 정보의 종류를 알려주세요. 문자 원문, 계좌번호, 카드번호, 비밀번호는 보내지 마세요.</p>
             <ul>
-                <li>설정에서 언제든 모든 데이터를 삭제할 수 있습니다</li>
-                <li>앱 삭제 시 모든 로컬 데이터가 함께 삭제됩니다</li>
+                <li>설정에서 기기에 저장된 장부를 삭제할 수 있습니다. 앱을 삭제하면 기기 내 앱 전용 데이터도 삭제됩니다.</li>
+                <li>장부나 앱을 삭제해도 내보낸 파일은 남습니다. Google Drive 백업은 같은 계정으로 연결한 후 앱의 설정 → 구글 드라이브에서 각 파일 옆의 삭제 버튼을 누르세요. 따로 저장한 파일은 해당 저장 위치에서 삭제하세요.</li>
+                <li>문자 규칙 진단과 일일 사용량의 합계는 개인별로 구분할 수 없어 특정 사용자의 건수만 삭제할 수 없습니다. 기기에서 장부를 지워도 이미 보낸 요청은 취소되지 않습니다. OpenAI의 오용 방지 기록 보관 기간은 5항을 참고하세요.</li>
                 <li>SMS 및 알림 접근 권한은 시스템 설정에서 언제든 철회할 수 있습니다</li>
             </ul>
 
-            <p class="updated">최종 수정: 2026년 7월 9일</p>
+            <h2>별도 개인 설치용 앱에만 적용되는 안내</h2>
+            <p>개인 설치용 앱에는 광고가 없습니다. 사전 등록된 기기에서는 5항에 설명한 OpenAI 분류와 가게명 비교가 기본으로 켜져 있습니다. 개인용 중계 서버는 등록된 공개 키 지문과 요청 서명으로 기기를 확인합니다. 전송 항목과 OpenAI의 처리 방식은 5항과 같습니다. 문자 분석과 재무 상담에는 Google Gemini를 사용합니다.</p>
+
+            <p class="updated">최종 수정: 2026년 12월 16일</p>
             <p class="contact">문의: <a href="mailto:hsh709735@gmail.com">hsh709735@gmail.com</a></p>
         </div>
 
         <!-- English -->
-        <div id="en" class="en">
+        <div id="en" class="en" lang="en">
             <h1>척척 가계부 - AI 자동 지출 관리 Privacy Policy</h1>
             <p class="intro">척척 가계부 - AI 자동 지출 관리 values and protects your privacy.</p>
             <div class="app-meta">
@@ -170,15 +194,19 @@
             <h2>1. Information Collected</h2>
             <ul>
                 <li>Financial SMS and message app notification/RCS/web message content, sender number or app name, and received time for transaction parsing</li>
+                <li>Merchant names, income sources, types and descriptions, and category names, including categories you create</li>
+                <li>Transaction amounts, dates, notes and text you enter in AI chat</li>
                 <li>Monthly income and budget settings</li>
                 <li>Google account email when using Drive backup</li>
                 <li>Device and app usage data for ads, analytics, and crash diagnostics</li>
+                <li>Counts by financial institution group and processing stage to improve SMS recognition rules</li>
             </ul>
 
             <h2>2. Purpose of Use</h2>
             <ul>
                 <li>Automatic expense/income tracking and classification from SMS and notification access</li>
-                <li>AI-based category classification and financial advice (Gemini API)</li>
+                <li>SMS analysis, transaction categorization and financial advice using Google Gemini</li>
+                <li>Optional transaction categorization and merchant matching using OpenAI, with your consent</li>
                 <li>Cloud backup and restore</li>
                 <li>Ad delivery and app quality improvement</li>
             </ul>
@@ -186,13 +214,16 @@
             <h2>3. Data Storage</h2>
             <ul>
                 <li>Transaction data is stored locally on your device</li>
-                <li>Google Drive backups are stored in your own Drive</li>
-                <li>We do not store personal data on our servers</li>
+                <li>If you choose to export to Google Drive, the app uploads the file to the account you select. Both JSON and CSV files can include the original messages, sender numbers, amounts, dates and notes saved with the selected transactions. JSON backups also include settings such as monthly income, budgets, categories and SMS exclusion keywords.</li>
+                <li>For SMS rule diagnostics, the 1.1.0 (24) Google Play and personal builds increment only counts in Firebase by financial institution group and processing stage. The groups are KakaoBank, KB Kookmin Bank, KB Kookmin Card and others. The app counts how often there is no active rule, an existing rule fails to match, or the app learns a rule from a single message or a group of messages.</li>
+                <li>These diagnostics exclude raw messages, masked excerpts, sender numbers, extracted fields, identifiers and transaction details. The AI features described below process data separately.</li>
             </ul>
 
             <h2>4. Third-Party Sharing</h2>
             <ul>
-                <li>Store names, amounts, transaction context, or masked message snippets may be sent to Google Gemini API for AI classification and consultation</li>
+                <li>To analyze a financial message, the app may send the full message body to Google Gemini after masking recognized patterns such as names and account or card numbers. Amounts, merchant names, dates and identifying details the filter missed may remain.</li>
+                <li>For categorization, the app may send merchant names and transaction details to Google Gemini. For AI chat, it may send your questions, conversation history, relevant transactions and notes, and the monthly income you entered.</li>
+                <li>If you enable OpenAI in the Google Play build, the app may send the information described in section 5 to OpenAI through a Firebase server in the Seoul region.</li>
                 <li>Google Drive backups are stored in the Google Drive account selected by the user</li>
                 <li>Direct identifiers such as phone numbers are removed or minimized where possible</li>
                 <li>Google AdMob SDK is used for advertising services</li>
@@ -200,21 +231,38 @@
                 <li>We do not sell personal data or share it beyond the disclosed purposes</li>
             </ul>
 
-            <h2>5. Advertising</h2>
+            <h2>5. Optional OpenAI categorization in the Google Play build</h2>
+            <p>OpenAI categorization is off by default for new and existing users. You can enable it after reviewing the notice and giving consent in Settings. If you decline, on-device categorization and Google Gemini categorization remain available. The app continues to use Google Gemini for SMS analysis and financial advice.</p>
             <ul>
-                <li>This app may display rewarded ads through Google AdMob</li>
-                <li>AdMob may collect device identifiers and other information for ad delivery</li>
+                <li><strong>Uncategorized transactions.</strong> For transactions the app cannot categorize locally, it sends the merchant name for expenses or the source, type and short description for income. It also sends the list of categories, including any you created. OpenAI uses gpt-6-luna with high reasoning effort to categorize these items.</li>
+                <li><strong>Merchant matching.</strong> The app extracts names from existing and new transactions, including previously categorized purchases. It standardizes the names, removes duplicates and sends only those that pass its filters. OpenAI uses text-embedding-3-large to convert each name into a list of numbers. The app stores these lists on your device to find similar names. SMS template embeddings are generated entirely on the device.</li>
+                <li><strong>Data limits.</strong> Both requests exclude raw SMS messages and the transaction amount, date and memo fields. The app filters long digit sequences, but merchant names, income information and category labels may still contain personal names or other identifying details.</li>
+                <li><strong>Verification and usage limits.</strong> The Firebase server checks an app-generated public key, request signature, timestamp and Firebase App Check token. It keeps this authentication data out of requests to OpenAI. The server uses key fingerprints and request hashes to limit duplicate and excessive requests. It records aggregate request counts by feature in a Firebase database to manage daily limits. It may temporarily cache merchant embeddings in memory to avoid repeat requests.</li>
+                <li><strong>Processing by OpenAI.</strong> OpenAI may process data outside Korea even though the Firebase server is in Seoul. The server disables response storage for categorization requests. OpenAI may keep some request and response content in abuse monitoring logs for up to 30 days by default, or longer for legal or safety reasons. See <a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI’s API data controls</a> for details.</li>
+            </ul>
+            <p>You can withdraw consent in Settings at any time to stop future requests to OpenAI for categorization and merchant matching. This does not cancel requests already sent or remove categories already saved in your ledger.</p>
+
+            <h2>6. Advertising</h2>
+            <ul>
+                <li>The Google Play build may display banner and rewarded ads through Google AdMob whether or not you enable OpenAI.</li>
+                <li>For advertising, analytics and fraud prevention, the Google Mobile Ads SDK may automatically collect and share your IP address, interactions such as app launches, taps and video views, crash and performance data, and device or account identifiers such as the advertising ID. The IP address can be used to estimate your approximate location. The app does not include message contents or ledger entries in ad requests.</li>
+                <li>You can reset or delete your advertising ID in Android settings. See the <a href="https://developers.google.com/admob/android/privacy/play-data-disclosure">Google Mobile Ads SDK data disclosure</a> for details.</li>
                 <li>For more details, see <a href="https://policies.google.com/privacy" target="_blank" style="color:#4a90d9;">Google Privacy Policy</a></li>
             </ul>
 
-            <h2>6. Your Rights</h2>
+            <h2>7. Data deletion and your rights</h2>
+            <p><strong>How to request deletion.</strong> To request deletion of data held by the developer, email <a href="mailto:hsh709735@gmail.com">hsh709735@gmail.com</a> with the subject “척척 가계부 data deletion request” and specify the type of data you want deleted. Do not include original messages, account or card numbers, or passwords.</p>
             <ul>
-                <li>You can delete all data at any time from Settings</li>
-                <li>Uninstalling the app removes all local data</li>
+                <li>You can delete your on-device ledger in Settings. Uninstalling the app removes its private data on the device.</li>
+                <li>Exported files remain after you delete the ledger or uninstall the app. To delete Google Drive backups, connect the account used for the backup, open Settings → Google Drive in the app and tap Delete next to each file. Delete any other copies where you saved them.</li>
+                <li>SMS rule counts and daily usage totals cannot be separated by user, so individual contributions cannot be removed. Deleting your local ledger does not cancel requests already sent. Section 5 explains the retention period for OpenAI abuse monitoring logs.</li>
                 <li>SMS and notification access permissions can be revoked at any time from system settings</li>
             </ul>
 
-            <p class="updated">Last updated: July 9, 2026</p>
+            <h2>Additional notice for the personal build only</h2>
+            <p>The separately installed personal build is ad-free. On preregistered devices, OpenAI categorization and merchant matching are enabled by default. The personal server checks a registered public key fingerprint and request signature. The data sent to OpenAI and its handling are described in section 5. The app uses Google Gemini for SMS analysis and financial advice.</p>
+
+            <p class="updated">Last updated: December 16, 2026</p>
             <p class="contact">Contact: <a href="mailto:hsh709735@gmail.com">hsh709735@gmail.com</a></p>
         </div>
     </div>
