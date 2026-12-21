@@ -2,11 +2,37 @@
   "version": 1,
   "sms_rules": {
     "15885000": {
+      "debit": {
+        "8a2aba3b5ee07821cc1a05b6": {
+          "type": "debit",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>우리)(?:은행)?\\]\\h*(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\s+입금\\h*계좌(?:번호)?\\h+(?<recipient>\\d{2,6}\\*{1,6}\\d{2,6}|[가-힣][가-힣*]{1,11})\\s+출금\\h+(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "recipient",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
+        "2bae8e9377185f2b38aea1c5": {
+          "type": "debit",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>우리)(?:은행)?\\]\\h*(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\s+출금\\h+(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s+입금\\h*계좌(?:번호)?\\h+(?<recipient>\\d{2,6}\\*{1,6}\\d{2,6}|[가-힣][가-힣*]{1,11})\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "recipient",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      },
       "expense": {
-        "895ed47a488743d4293c6609": {
+        "63a02f9e204ac4d32dd7942f": {
           "type": "expense",
           "priority": 700,
-          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>우리)\\]\\h*(?<date>\\d{2}/\\d{2}\\h+\\d{2}:\\d{2})\\h*\\n\\h*\\d{3,6}\\*{1,6}\\d{2,6}\\h*\\n\\h*(?=[^\\r\\n]*[가-힣A-Za-z])(?<store>\\S[^\\r\\n]{1,29}?)\\h*\\n\\h*출금\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\h*\\n\\h*잔액\\h*[:：]?\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\s*$",
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>우리)(?:은행)?\\]\\h*(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\h*\\n\\h*\\d{3,6}\\*{1,6}\\d{2,6}\\h*\\n\\h*(?=[^\\r\\n]*[가-힣A-Za-z])(?<store>\\S[^\\r\\n]{1,29}?)\\h*\\n\\h*출금(?:\\h*\\n\\h*|\\h+)(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\h*\\n\\h*(?:잔액|잔고)\\h*[:：]?\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\s*$",
           "amountGroup": "amount",
           "storeGroup": "store",
           "cardGroup": "card",
@@ -18,13 +44,67 @@
       }
     },
     "15998000": {
+      "debit": {
+        "4b0f38654d2afb984fa74bce": {
+          "type": "debit",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>신한)(?:은행)?\\]\\h*(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\s+입금\\h*계좌(?:번호)?\\h+(?<recipient>\\d{2,6}\\*{1,6}\\d{2,6}|[가-힣][가-힣*]{1,11})\\s+출금\\h+(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "recipient",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
+        "e8989ac74c5d5e7a8ac211c9": {
+          "type": "debit",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>신한)(?:은행)?\\]\\h*(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\s+출금\\h+(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s+입금\\h*계좌(?:번호)?\\h+(?<recipient>\\d{2,6}\\*{1,6}\\d{2,6}|[가-힣][가-힣*]{1,11})\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "recipient",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      },
       "expense": {
-        "d1bdd0f2ace5462161ccff12": {
+        "dad33ac88efb572bbcc95d6d": {
           "type": "expense",
           "priority": 700,
-          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>신한)\\]\\h*(?<date>\\d{2}/\\d{2}\\h+\\d{2}:\\d{2})\\h*\\n\\h*\\d{3,6}\\*{1,6}\\d{2,6}\\h*\\n\\h*(?=[^\\r\\n]*[가-힣A-Za-z])(?<store>\\S[^\\r\\n]{1,29}?)\\h*\\n\\h*출금\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\h*\\n\\h*잔액\\h*[:：]?\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\s*$",
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>신한)(?:은행)?\\]\\h*(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\h*\\n\\h*\\d{3,6}\\*{1,6}\\d{2,6}\\h*\\n\\h*(?=[^\\r\\n]*[가-힣A-Za-z])(?<store>\\S[^\\r\\n]{1,29}?)\\h*\\n\\h*출금(?:\\h*\\n\\h*|\\h+)(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\h*\\n\\h*(?:잔액|잔고)\\h*[:：]?\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\s*$",
           "amountGroup": "amount",
           "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      }
+    },
+    "16617654": {
+      "debit": {
+        "40d5345954046d4439a6fe4f": {
+          "type": "debit",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>토스뱅크)\\]\\s*(?:(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\s+)?(?<recipient>[가-힣][가-힣*]{1,11})님(?:께|에게|한테)\\s+(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원(?:을)?\\s+송금(?:했어요|했습니다|\\h*완료)\\.?\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "recipient",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
+        "e2da30c6283177439497f687": {
+          "type": "debit",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>토스뱅크)\\]\\s*(?:(?<date>\\d{2}[/-]\\d{2}\\h+\\d{2}:\\d{2})(?::[0-5]\\d)?\\s+)?(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원(?:을)?\\s+(?<recipient>[가-힣][가-힣*]{1,11})님(?:께|에게|한테)\\s+보냈(?:습니다|어요)\\.?\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "recipient",
           "cardGroup": "card",
           "dateGroup": "date",
           "status": "ACTIVE",
@@ -417,10 +497,10 @@
         }
       },
       "overseas": {
-        "2ec1dae9596782844ffe7910": {
+        "aca93618f87e552bc8448096": {
           "type": "overseas",
           "priority": 880,
-          "bodyRegex": "(?s)(?:\\[Web\\ubc1c\\uc2e0\\]\\s*)?(?<card>KB\\uad6d\\ubbfc\\uccb4\\ud06c)\\d+\\s+\\ud574\\uc678\\uc2b9\\uc778\\s*\\n\\S+\\s*\\n(?<amount>\\d+)(?:\\.\\d+)?\\(USD\\)\\s+(?<date>\\d{2}/\\d{2}\\s+\\d{2}:\\d{2})\\s*\\n(?<store>[^\\n]+)",
+          "bodyRegex": "(?s)(?:\\[Web\\ubc1c\\uc2e0\\]\\s*)?(?<card>KB\\uad6d\\ubbfc\\uccb4\\ud06c)\\d+\\s+\\ud574\\uc678\\uc2b9\\uc778\\s*\\n\\S+\\s*\\n(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?\\((?:USD|JPY|EUR)\\)\\s+(?<date>\\d{2}/\\d{2}\\s+\\d{2}:\\d{2})\\s*\\n(?<store>[^\\n]+)",
           "amountGroup": "amount",
           "storeGroup": "store",
           "cardGroup": "card",

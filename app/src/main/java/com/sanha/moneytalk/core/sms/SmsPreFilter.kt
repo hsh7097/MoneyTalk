@@ -72,7 +72,9 @@ class SmsPreFilter @Inject constructor() {
          * filter() 호출 시 매번 keyword.lowercase() 생성 방지.
          */
         private val NON_PAYMENT_KEYWORDS_LOWER = NON_PAYMENT_KEYWORDS.map { it.lowercase() }
-        private val orderMerchant = Regex("""\s네이버주문\s*(?:(?:누적|잔액)\s*[\d,]+\h*원?\s*)?$""")
+        private val orderMerchant = Regex(
+            """\s네이버주문(?:\h+[가-힣A-Za-z0-9]{1,12}점)?\s*(?:(?:누적|잔액)\s*[\d,]+\h*원?\s*)?$"""
+        )
 
         /**
          * 수입 보호 키워드

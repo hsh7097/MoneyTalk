@@ -4,6 +4,7 @@ import com.sanha.moneytalk.core.database.dao.SmsPatternDao
 import com.sanha.moneytalk.core.database.SmsRegexRuleRepository
 import com.sanha.moneytalk.core.database.entity.SmsPatternEntity
 import com.sanha.moneytalk.core.database.entity.SmsRegexRuleEntity
+import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.SmsAnalysisResult
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import java.util.Locale
@@ -41,6 +42,7 @@ class SmsRegexRuleMatcher @Inject constructor(
         private val STORE_DATE_OR_TIME_PATTERN =
             Regex("""^(?:\d{1,2}[/.-]\d{1,2}(?:\s+\d{1,2}:\d{2})?|\d{1,2}:\d{2})$""")
         private val DEBIT_LINE_PATTERN = Regex("""(?:^|\n)출금(?:\n|$)""")
+        private val WON_GAP = Regex("""(?<=\d)\h+(?=원(?![가-힣]))""")
         private const val DEBIT_FALLBACK_STORE_NAME = "계좌출금"
         private const val MAX_ACTIVE_RULES_PER_TYPE = 5
         private const val RULE_FAIL_INACTIVE_THRESHOLD = 12
@@ -285,7 +287,8 @@ class SmsRegexRuleMatcher @Inject constructor(
         rules: List<SmsRegexRuleEntity>,
         preview: Boolean
     ): MatchAttemptResult {
-        val normalizedBody = normalizeBody(input.body)
+        val original = normalizeBody(input.body)
+        val compact = if (WON_GAP.containsMatchIn(original)) original.replace(WON_GAP, "") else null
         var lastFailure = MatchAttemptResult(failReason = "no_regex_match")
 
         for (rule in rules) {
@@ -300,7 +303,10 @@ class SmsRegexRuleMatcher @Inject constructor(
                 )
                 continue
             }
-            val match = regex.find(normalizedBody) ?: continue
+            // 공백을 요구하는 기존 규칙부터 적용한다. 금액 위치 검증에도 매칭한 본문을 쓴다.
+            val first = regex.find(original)
+            val normalizedBody = if (first != null) original else compact ?: continue
+            val match = first ?: regex.find(normalizedBody) ?: continue
 
             val capture = extractGroup(match, rule.amountGroup)
             val amount = PaymentAmountPolicy.captured(normalizedBody, capture, issuerRule = true)
@@ -316,7 +322,11 @@ class SmsRegexRuleMatcher @Inject constructor(
             }
 
             val rawStore = extractGroupValue(match, rule.storeGroup)?.trim().orEmpty()
-            val storeName = if (sender == "15881688" && normalizedBody.contains("\n고객명\n") &&
+            val transfer = rule.type == "debit" && rule.storeGroup == "recipient"
+            val storeName = if (transfer) {
+                // 수취인 대신 계좌번호만 있는 경우 번호를 상호나 분류 키로 사용하지 않는다.
+                if (rawStore.any(Char::isDigit)) DEBIT_FALLBACK_STORE_NAME else rawStore
+            } else if (sender == "15881688" && normalizedBody.contains("\n고객명\n") &&
                 normalizedBody.contains("\n승인시각\n") && normalizedBody.contains("KB국민체크")
             ) {
                 // 독립된 가맹점 행이다. 상호의 일부가 승인/할부 등이어도 카드 헤더로 대체하지 않는다.
@@ -353,7 +363,7 @@ class SmsRegexRuleMatcher @Inject constructor(
                     analysis = SmsAnalysisResult(
                         amount = amount,
                         storeName = storeName,
-                        category = "미분류",
+                        category = if (transfer) Category.TRANSFER_GENERAL.displayName else "미분류",
                         dateTime = dateTime,
                         cardName = cardName
                     ),
@@ -617,7 +627,9 @@ class SmsRegexRuleMatcher @Inject constructor(
         if (value.contains("{")) return false
         if (STORE_NUMBER_ONLY_PATTERN.matches(value)) return false
         if (value in STORE_VALID_SERVICE_LABELS) return true
-        if (STORE_INVALID_KEYWORDS.any { value.contains(it) }) return false
+        // ‘인쇄’의 첫 글자가 앞 음절과 합쳐져 ‘승인’으로 오인되는 경우를 제외한다.
+        val keywordText = value.replace("인쇄", " ")
+        if (STORE_INVALID_KEYWORDS.any { keywordText.contains(it) }) return false
         return true
     }
 
@@ -728,7 +740,7 @@ class SmsRegexRuleMatcher @Inject constructor(
     }
 
     private fun sanitizeStoreCandidate(raw: String): String {
-        return raw
+        return TransactionMessagePolicy.withoutHelpLine(raw)
             .replace(CASHBACK_PREFIX_PATTERN, "")
             .replace(STORE_SUFFIX_TRIM_PATTERN, "")
             .replace(Regex("""\s+"""), " ")

@@ -4,7 +4,7 @@ package com.sanha.moneytalk.core.sms
 internal object PaymentAmountPolicy {
     data class Amount(val value: Int, val range: IntRange)
 
-    private val number = Regex("""(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+)(?!\d|[,.]\d)(\h*원)?""")
+    private val number = Regex("""(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+)(?!\d|[,.]\d)(\h*원(?!룸))?""")
     private val whitespace = Regex("""\s+""")
     private val otherAmount = Regex(
         """(?:잔액|잔고|보유|누적|누계|한도|가능금액|원승인|원결제|원거래|기존결제|최초승인|기존승인|수수료|""" +
