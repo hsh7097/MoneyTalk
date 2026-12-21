@@ -16,7 +16,7 @@ status: draft
 
 | 화면 | 주요 파일 | KB |
 |---|---|---|
-| Splash/Intro | `IntroActivity` → `SplashScreen` → 첫 실행 `OnboardingScreen` / `OnboardingPageContent` → `PermissionScreen`. 런처와 같은 `ic_moneytalk_wallet` 사용 | [onboarding](../onboarding/README.md) |
+| Splash/Intro | `IntroActivity` → `SplashScreen` → 첫 실행 `OnboardingScreen` / `OnboardingPageContent` (자동 기록, AI, 결제 알림, 개인정보) → `PermissionScreen`. 런처와 같은 `ic_moneytalk_wallet` 사용 | [onboarding](../onboarding/README.md) |
 | App root | `MainActivity.kt` → `MoneyTalkApp.kt`, `SmsSyncDialogs.kt`, 월별 sync 보상형 광고/전역 다이얼로그, `navigation/NavGraph.kt`, `navigation/BottomNavItem.kt` | [app-shell](../app-shell/README.md), [budget-credit-monetization](../budget-credit-monetization/02-policy-and-plans.md) |
 
 ## 하단 탭 4개
@@ -34,7 +34,7 @@ status: draft
 |---|---|---|
 | Category Detail | `CategoryDetailActivity`, `CategoryDetailScreen`, `CategoryDetailHeroCard`, `CategorySpendingTrendInfo`, `CategoryTransactionRow` → `TransactionReviewSheet` | [category-detail](../category-detail/README.md) |
 | Transaction Edit | `TransactionEditActivity`, `TransactionEditScreen`, `TransactionEditDetailContent`, 기능별 `Transaction*Card`, `TransactionEditViewModel` | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
-| Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력 조건과 원결제 필터에 따라 지출·수입·환불을 렌더링하고 환불을 상세 시트로 연결 | [transaction-list](../transaction-list/README.md) |
+| Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력 조건과 원결제 필터, 전면 알림의 묶음 또는 월 누적 내역 표시. 월 누적 내역에서는 카테고리·가게명을 제목에 표시 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | `SmsSettingsActivity`, `SmsSettingsScreen`, `SmsSettingsMainContent`, `BlockedPhraseManageScreen`, `BlockedSenderManageScreen`, `ExcludedCardManageScreen` | [sms-settings](../sms-settings/README.md) |
 | AI Credit | `AiCreditActivity`, `AiCreditScreen`, AI credit repository state | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |
 | Weekly Evidence | `WeeklyEvidenceActivity`, `WeeklyEvidenceScreen`, `WeeklyEvidenceContent`: 전체/category별 두 기간 탭·합계·날짜 그룹·편집/롱클릭 | [home](../home/package-reference/03-rendering-action.md) |
@@ -152,7 +152,9 @@ status: draft
 | `feature/settings/ui/SettingsCreditSection.kt` | `SettingsCreditSection` | AI 크레딧 메뉴와 잔액 화면의 단색 지갑은 `ic_notification` 사용 |
 | `feature/settings/ui/SettingsCategorySection.kt` | `SettingsCategorySection` | 카테고리와 거래처 관리, 배포용 OpenAI 자동 분류 설정 |
 | `feature/settings/ui/PlayAiConsentDialog.kt` | `PlayAiConsentDialog` | 분류와 가게명 비교를 위한 OpenAI 전송 안내, 동의와 철회 |
-| `feature/settings/ui/SettingsDataSection.kt` | `SettingsDataSection` | 동기화/백업/복원/삭제 메뉴 |
+| `feature/settings/ui/SettingsDataSection.kt` | `SettingsDataSection` | 상단 거래 알림과 시스템 차단 상태, 전면 소비 알림 진입, 동기화/백업/복원/삭제 메뉴 |
+| `feature/spendingalert/PaymentAlertGuide.kt` | `dialog_payment_guide` (XML) | 기존 사용자 홈에서 상단 알림 켜기와 전면 알림 미리 보기·설정 안내 |
+| `feature/spendingalert/SpendingAlertSettingsActivity.kt` | `SpendingSettingsPanel`, `SpendingAlertView` (XML) | 알림 대상·월 누적 정보·배경 설정과 미리 보기. 실제 알림 창만 누적에 포함된 거래 목록으로 이동 |
 | `feature/settings/ui/SettingsAppSection.kt` | `SettingsAppSection` | 앱 정보 메뉴 |
 | `feature/settings/ui/SettingsDialogs.kt` | `SettingsDialogs` | activeDialog 분기와 이벤트 연결 |
 | `feature/settings/ui/SettingsLoadingOverlay.kt` | `SettingsLoadingOverlay` | 장기 작업 진행 표시 |

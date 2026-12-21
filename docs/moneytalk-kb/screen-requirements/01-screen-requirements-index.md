@@ -35,7 +35,7 @@ status: draft
 |---|---|---|
 | Category Detail | 홈 카테고리 행에서 진입, 월간 추이, 해당 카테고리 목록, 클릭 상세 편집·롱클릭 단건 수정/삭제 | [category-detail](../category-detail/README.md) |
 | Transaction Edit | 신규/기존 지출/수입 편집, 금액/가게/카테고리/메모/고정/통계 제외, 동일 거래처 적용. 기존 false 규칙도 보존·해제 가능하며 전체 적용 상태의 스위치 OFF는 false 값 적용 | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
-| Transaction Detail List | 날짜별 거래 목록, 그룹 헤더, 지출/수입 카드, 상세 편집·롱클릭 단건 수정/삭제 | [transaction-list](../transaction-list/README.md) |
+| Transaction Detail List | 날짜별 거래, 전면 알림의 미확인 결제 묶음 또는 카테고리·가게별 월 누적 내역. 지출/수입 카드, 상세 편집·롱클릭 단건 수정/삭제 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | 제외 키워드, 차단 발신자, 신규 파싱 입력 제외 | [sms-settings](../sms-settings/README.md), [filtering](../filtering/README.md) |
 | AI Credit | 잔액, 최근 원장, 광고 충전 진입, feature gate | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |
 | Weekly Evidence | 브리핑과 같은 두 7일·기준 시각·시간대·고정 제외, 전체/category 범위, 초기 기간 탭, 날짜별 거래·합계와 기존 편집·롱클릭 | [home](../home/package-reference/03-rendering-action.md) |
@@ -53,6 +53,7 @@ status: draft
 | 데이터 새로고침 | 거래/카테고리/설정 변경 후 화면 refresh event | [data-refresh](../data-refresh/README.md) |
 | 전역 스낵바 | 장기 작업/실패/성공 피드백 | [app-shell](../app-shell/README.md) |
 | SMS 즉시 저장 + 앱 노티 표시 | 실시간 저장 후 거래 알림 표시/숨김, 본문 클릭 편집 진입, 지출은 통계 제외/삭제·수입은 삭제 액션으로 단건 처리 | [notification-display](../notification-display/README.md), [filtering](../filtering/README.md) |
+| 설정 → 데이터 관리 → 전면 소비 알림 | 기본 꺼짐, 켰을 때 전체 지출 기본. 카테고리/가게명 기준과 대상 선택, 이달 횟수만·금액만·둘 다(기본), 해당 월 누적 내역 보기, 배경과 미리 보기. 직접 닫을 때까지 유지한다. 수신 전화 화면이 기존 결제 화면을 덮어도 닫거나 다시 열지 않는다. 통화 중 새 결제는 통화 종료 후 같은 화면에 합친다. 잠금 중에는 결제 정보를 숨긴다. 잠금을 풀면 통화 여부를 확인한 뒤 미확인 건을 단건 상세 또는 합계·목록으로 표시한다. 대기를 건너뛰어도 거래는 유지한다. 배경은 시스템 바 뒤까지 채우고 조작부는 안전 영역 안에 둔다. 다른 앱 위에 표시 권한 필요. 앱 알림 접근은 선택 | [notification-display](../notification-display/01-feature-flow.md), [settings](../settings/package-reference/05-menu-map.md) |
 | SMS 파싱 파이프라인 | batch/instant SMS, regex/vector/LLM, coverage | [sms-parsing](../sms-parsing/README.md), [sms-pipeline](../sms-pipeline/README.md) |
 | 카테고리 분류 | 4-tier 자동 분류, 사용자 수정 학습 | [category-classification](../category-classification/README.md) |
 | Room DB | schema/migration, finance data repository | [finance-data](../finance-data/README.md) |
