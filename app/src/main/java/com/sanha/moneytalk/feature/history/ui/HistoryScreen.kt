@@ -30,6 +30,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.activity.compose.BackHandler
+import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.refund.isRefund
+import com.sanha.moneytalk.feature.review.ReviewPeriod
+import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,6 +109,11 @@ fun HistoryScreen(
     val quickActions: TransactionQuickActionViewModel = hiltViewModel(key = "HistoryQuickActions")
     TransactionQuickActionDialog(quickActions)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var reviewPeriod by remember(context) { mutableStateOf<ReviewPeriod?>(null) }
+    BackHandler(enabled = uiState.isSearchMode && reviewPeriod == null) { viewModel.exitSearchMode() }
+    reviewPeriod?.let { range ->
+        TransactionReviewSheet(period = range, onDismiss = { reviewPeriod = null })
+    }
     var viewMode by remember { mutableStateOf(ViewMode.LIST) }
     var headerResetGeneration by remember { mutableIntStateOf(0) }
     // showAddDialog 제거됨 — "+" 버튼은 TransactionEditActivity로 직접 이동
@@ -207,6 +217,13 @@ fun HistoryScreen(
                             onQueryChange = { viewModel.search(it) },
                             onClose = { viewModel.exitSearchMode() }
                         )
+                        val data = uiState.pageCache[MonthKey(uiState.selectedYear, uiState.selectedMonth)]
+                        SearchSummary(
+                            query = uiState.searchQuery,
+                            count = data?.takeUnless { it.isLoading }?.let { it.expenses.size + it.incomes.size },
+                            filtered = uiState.hasActiveFilter,
+                            onQueryChange = viewModel::search
+                        )
                     } else {
                         HistoryTitleBar(
                             onSearchClick = { viewModel.enterSearchMode() },
@@ -221,6 +238,8 @@ fun HistoryScreen(
                                 monthStartDay = uiState.monthStartDay,
                                 totalExpense = uiState.filteredExpenseTotal,
                                 totalIncome = uiState.filteredIncomeTotal,
+                                linkedAmount = uiState.pageCache[MonthKey(uiState.selectedYear, uiState.selectedMonth)]
+                                    ?.refundLedger?.linkedAmount ?: 0,
                                 onPreviousMonth = {
                                     coroutineScope.launch {
                                         pagerState.animateScrollToPage(pagerState.currentPage - 1)
@@ -317,6 +336,7 @@ fun HistoryScreen(
                             showExpenses = uiState.showExpenses,
                             showIncomes = uiState.showIncomes,
                             hasActiveFilter = uiState.hasActiveFilter,
+                            hasSearchQuery = uiState.searchQuery.isNotBlank(),
                             isCurrentMonth = isCurrentMonth,
                             isMonthSynced = mainViewModel.isMonthSynced(pageYear, pageMonth),
                             isPartiallyCovered = mainViewModel.isPagePartiallyCovered(pageYear, pageMonth),
@@ -339,6 +359,9 @@ fun HistoryScreen(
                                         mainViewModel.requestMonthSync(pageYear, pageMonth)
                                     }
                                 }
+                            },
+                            onRefund = { refund ->
+                                reviewPeriod = ReviewPeriod.forRefund(refund, uiState.monthStartDay)
                             },
                             onTransactionLongClick = quickActions::open,
                             onScrollToTop = restoreHeader,
@@ -429,6 +452,7 @@ fun TransactionListView(
     showExpenses: Boolean = true,
     showIncomes: Boolean = true,
     hasActiveFilter: Boolean = false,
+    hasSearchQuery: Boolean = false,
     isCurrentMonth: Boolean = true,
     isMonthSynced: Boolean = false,
     isPartiallyCovered: Boolean = false,
@@ -439,6 +463,7 @@ fun TransactionListView(
     onRequestFullSync: () -> Unit = {},
     scrollResetKey: Any? = null,
     onTransactionLongClick: ((TransactionTarget) -> Unit)? = null,
+    onRefund: ((IncomeEntity) -> Unit)? = null,
     onScrollToTop: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -472,9 +497,10 @@ fun TransactionListView(
         // 현재월 + 필터 없음 + (권한 없음 또는 아직 해당 월 전체 확인 전)
         val showImportCta = isCurrentMonth &&
                 !hasActiveFilter &&
+                !hasSearchQuery &&
                 (!hasSmsPermission || !isMonthSynced)
         // 월별 데이터 CTA: 과거 월 + 미동기화 + 필터 없음
-        val showFullSyncCta = !isCurrentMonth && !isMonthSynced && !hasActiveFilter
+        val showFullSyncCta = !isCurrentMonth && !isMonthSynced && !hasActiveFilter && !hasSearchQuery
         if (showImportCta || showFullSyncCta) {
             LazyColumn(
                 state = listState,
@@ -506,12 +532,13 @@ fun TransactionListView(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val isIncomeOnly = !showExpenses && showIncomes
                     val emptyMessageRes = when {
+                        hasSearchQuery -> R.string.history_no_search_results
                         hasActiveFilter -> R.string.history_no_filtered
                         isIncomeOnly -> R.string.history_no_income
                         else -> R.string.history_no_expense
                     }
                     Text(
-                        text = if (hasActiveFilter) "🔍" else if (isIncomeOnly) "💰" else "📭",
+                        text = if (hasSearchQuery || hasActiveFilter) "🔍" else if (isIncomeOnly) "💰" else "📭",
                         style = MaterialTheme.typography.displayLarge
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -519,6 +546,14 @@ fun TransactionListView(
                         text = stringResource(emptyMessageRes),
                         style = MaterialTheme.typography.bodyLarge
                     )
+                    if (hasSearchQuery) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.history_no_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -534,7 +569,7 @@ fun TransactionListView(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 현재월 + 권한 없음 → 데이터 가져오기 CTA (데이터 있어도 표시)
-            val showCurrentMonthImportCta = isCurrentMonth && !hasSmsPermission
+            val showCurrentMonthImportCta = isCurrentMonth && !hasSmsPermission && !hasSearchQuery && !hasActiveFilter
 
             if (showCurrentMonthImportCta) {
                 item(key = "import_cta") {
@@ -546,7 +581,7 @@ fun TransactionListView(
 
             // 부분 데이터 안내 CTA (데이터 있지만 일부 기간 누락)
             if (
-                !showCurrentMonthImportCta &&
+                !showCurrentMonthImportCta && !hasSearchQuery && !hasActiveFilter &&
                 !isCurrentMonth &&
                 !isMonthSynced
             ) {
@@ -613,7 +648,8 @@ fun TransactionListView(
                                     { open(TransactionTarget.Income(item.income.id)) }
                                 },
                                 onClick = {
-                                    TransactionEditActivity.open(context, incomeId = item.income.id)
+                                    if (item.income.isRefund && onRefund != null) onRefund(item.income)
+                                    else TransactionEditActivity.open(context, incomeId = item.income.id)
                                 }
                             )
                         }

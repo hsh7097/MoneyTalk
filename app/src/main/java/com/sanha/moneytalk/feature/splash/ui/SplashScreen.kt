@@ -2,7 +2,7 @@ package com.sanha.moneytalk.feature.splash.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,16 +17,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.theme.OnPrimary
-import com.sanha.moneytalk.core.theme.Primary
-import com.sanha.moneytalk.core.theme.PrimaryDark
-import com.sanha.moneytalk.core.theme.PrimaryLight
 import com.sanha.moneytalk.core.util.toDpTextUnit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -42,8 +38,8 @@ private const val SPLASH_HOLD_DURATION_MS = 700L
 fun SplashScreen(
     onSplashFinished: () -> Unit
 ) {
-    val scale = remember { Animatable(0.5f) }
-    val alpha = remember { Animatable(0f) }
+    val scale = remember(Unit) { Animatable(0.92f) }
+    val alpha = remember(Unit) { Animatable(0f) }
 
     LaunchedEffect(key1 = true) {
         val scaleAnimation = launch {
@@ -68,14 +64,10 @@ fun SplashScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        PrimaryLight,
-                        Primary,
-                        PrimaryDark
-                    )
-                )
+            .paint(
+                painterResource(R.drawable.ic_launcher_background),
+                sizeToIntrinsics = false,
+                contentScale = ContentScale.FillBounds
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -86,11 +78,10 @@ fun SplashScreen(
                 .scale(scale.value)
                 .alpha(alpha.value)
         ) {
-            Icon(
-                imageVector = Icons.Default.AccountBalanceWallet,
+            Image(
+                painter = painterResource(R.drawable.ic_moneytalk_wallet),
                 contentDescription = stringResource(R.string.splash_logo_description),
-                modifier = Modifier.size(100.dp),
-                tint = OnPrimary
+                modifier = Modifier.size(136.dp)
             )
 
             Spacer(modifier = Modifier.height(24.dp))

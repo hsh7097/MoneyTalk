@@ -13,15 +13,13 @@ status: draft
 ## 처리 흐름
 
 ```text
-sendMessage()
--> ChatCreditPolicy.estimate()
--> LocalChatQueryRouter.tryRoute()
-   -> match: ChatQueryExecutor.execute() -> template response -> saveLocalExchange()
-   -> no match: sendMessageAndBuildContext()
--> GeminiRepository.analyzeQueryNeeds()
--> ChatQueryExecutor.execute()/ChatActionExecutor.execute()/ChatAnalyticsCalculator.calculate()
--> GeminiRepository.generateFinalAnswerWithContext()
--> saveAiResponseAndUpdateSummary()
+sendMessage() → LocalChatQueryRouter.tryRoute()
+  기기 조회 → ChatQueryExecutor.execute() 또는 refundSummary() → saveLocalExchange()
+  추가 조건 필요 → 기기에서 조건 재확인
+  원격 질문 → onlineRequest → confirmOnlineRequest() → sendConfirmed()
+    비용 확인 및 차감 → sendMessageAndBuildContext() → GeminiRepository.analyzeQueryNeeds()
+      조회 → ChatQueryExecutor.execute() 또는 ChatAnalyticsCalculator.calculate() → 답변 저장
+      변경 → ChatActionExecutor.preview() → 선택한 제안만 applyConfirmed()
 ```
 
 ## 주요 책임
@@ -30,7 +28,7 @@ sendMessage()
 |---|---|
 | `ChatViewModel.kt` | 세션/전송 orchestration, credit gate, UI state |
 | `ChatQueryExecutor.kt` | 18종 조회와 기본 조회 fallback, 카드/통계 제외/기간 적용 |
-| `ChatActionExecutor.kt` | 13종 수정 액션, 카테고리 학습 무효화 및 기존 갱신 이벤트 |
+| `ChatActionExecutor.kt` | 수정 제안 미리보기, 선택 대상 재검증과 원자적 반영 |
 | `ChatAnalyticsCalculator.kt` | 전달받은 거래의 순수 필터/그룹/집계/문자열 결과 계산 |
 | `ChatMessageObserver.kt` | 선택된 세션의 메시지 Flow 하나만 구독 |
 | `ChatUiState.kt` | 화면 상태와 표시용 메시지/세션 모델 |

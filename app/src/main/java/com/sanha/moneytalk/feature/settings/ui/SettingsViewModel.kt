@@ -14,6 +14,7 @@ import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.firebase.AnalyticsEvent
 import com.sanha.moneytalk.core.firebase.AnalyticsHelper
+import com.sanha.moneytalk.core.firebase.PlayAiConsent
 import com.sanha.moneytalk.core.notification.NotificationAccessHelper
 import com.sanha.moneytalk.core.theme.ThemeMode
 import com.sanha.moneytalk.core.ui.AppSnackbarBus
@@ -74,6 +75,7 @@ class SettingsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
     private var categoryReviewObservation: Job? = null
+    private var savingPlayAiConsent = false
 
     init {
         loadSettings()
@@ -98,6 +100,11 @@ class SettingsViewModel @Inject constructor(
             is SettingsIntent.ShowGoogleDriveDialog -> showDialog(SettingsDialog.GOOGLE_DRIVE)
             is SettingsIntent.ShowAppInfoDialog -> showDialog(SettingsDialog.APP_INFO)
             is SettingsIntent.ShowPrivacyDialog -> showDialog(SettingsDialog.PRIVACY)
+            is SettingsIntent.ShowPlayAiConsent -> {
+                if (!savingPlayAiConsent && _uiState.value.playAiGranted != null) {
+                    showDialog(SettingsDialog.PLAY_AI_CONSENT)
+                }
+            }
             is SettingsIntent.ShowThemeDialog -> showDialog(SettingsDialog.THEME)
             is SettingsIntent.ShowMonthlyBudgetDialog -> showDialog(SettingsDialog.MONTHLY_BUDGET)
             is SettingsIntent.ShowBudgetBottomSheet -> showDialog(SettingsDialog.BUDGET_BOTTOM_SHEET)
@@ -124,6 +131,7 @@ class SettingsViewModel @Inject constructor(
             }
 
             is SettingsIntent.ClassifyUnclassified -> classifyUnclassifiedExpenses()
+            is SettingsIntent.SetPlayAiConsent -> savePlayAiConsent(intent.granted)
             is SettingsIntent.DeleteAllData -> {
                 dismissDialog()
                 deleteAllData()
@@ -224,7 +232,8 @@ class SettingsViewModel @Inject constructor(
             context = context,
             listenerServiceClass = NotificationTransactionService::class.java
         )
-        _uiState.update { it.copy(notificationAccessEnabled = enabled) }
+        val allowed = NotificationAccessHelper.canPostTransactions(context)
+        _uiState.update { it.copy(notificationAccessEnabled = enabled, notificationAllowed = allowed) }
     }
 
     private fun loadThemeMode() {
@@ -261,6 +270,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun loadSettings() {
+        if (PlayAiConsent.isRelease) {
+            viewModelScope.launch {
+                val granted = withContext(Dispatchers.IO) { PlayAiConsent.isGranted(context) }
+                _uiState.update { it.copy(playAiGranted = granted) }
+            }
+        }
         loadApiKeyState()
 
         viewModelScope.launch {
@@ -271,18 +286,39 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private fun savePlayAiConsent(granted: Boolean) {
+        val state = _uiState.value
+        val previous = state.playAiGranted ?: return
+        if (state.activeDialog != SettingsDialog.PLAY_AI_CONSENT || previous == granted) return
+        dismissDialog()
+        savingPlayAiConsent = true
+        viewModelScope.launch {
+            try {
+                val success = withContext(Dispatchers.IO) {
+                    PlayAiConsent.setGranted(context, granted)
+                }
+                val current = PlayAiConsent.isGranted(context)
+                _uiState.update { it.copy(playAiGranted = current) }
+                if (!success) snackbarBus.show(message(R.string.settings_play_ai_save_failed))
+                loadApiKeyState()
+            } finally {
+                savingPlayAiConsent = false
+            }
+        }
+    }
+
     private fun loadApiKeyState() {
         viewModelScope.launch {
             refreshApiKeyState()
         }
     }
 
-    private suspend fun refreshApiKeyState(): Boolean {
-        val hasKey = withContext(Dispatchers.IO) {
-            categoryClassifierService.hasGeminiApiKey()
+    private suspend fun refreshApiKeyState() = withContext(Dispatchers.IO) {
+        val usingPlayAi = PlayAiConsent.isGranted(context)
+        val hasKey = categoryClassifierService.hasGeminiApiKey()
+        if (usingPlayAi == PlayAiConsent.isGranted(context)) {
+            _uiState.update { it.copy(hasApiKey = hasKey) }
         }
-        _uiState.update { it.copy(hasApiKey = hasKey) }
-        return hasKey
     }
 
     private fun loadFilterOptions() {
@@ -937,7 +973,7 @@ class SettingsViewModel @Inject constructor(
     fun refreshCategoryReview() = loadUnclassifiedCount()
 
     /**
-     * 미분류 항목 Gemini로 자동 분류
+     * 미분류 항목 자동 분류
      */
     fun classifyUnclassifiedExpenses() {
         if (_uiState.value.isClassifying || classificationState.isRunning.value) {

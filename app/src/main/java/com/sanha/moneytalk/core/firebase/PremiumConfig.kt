@@ -12,7 +12,6 @@ package com.sanha.moneytalk.core.firebase
  *   "reward_ad_enabled": false,
  *   "credit_ad_enable": false,
  *   "reward_ad_chat_count": 2,
- *   "send_origin_message": true,
  *   "free_sync_count": 3,
  *   "min_version_code": 1,
  *   "min_version_name": "1.0.0",
@@ -43,8 +42,6 @@ data class PremiumConfig(
     val creditAdEnabled: Boolean = false,
     /** 기존 RTDB 보상 수량 필드. 현재 AI 크레딧 광고 보상은 RewardAdManager에서 2로 고정한다. */
     val rewardAdChatCount: Int = 2,
-    /** sms_origin 업로드 시 originBody 포함 여부 */
-    val sendOriginMessage: Boolean = false,
     /** 광고 없이 허용되는 과거 월 동기화 무료 횟수 (기본 3회) */
     val freeSyncCount: Int = 3,
     /** 최소 요구 versionCode — 미만이면 강제 업데이트 */

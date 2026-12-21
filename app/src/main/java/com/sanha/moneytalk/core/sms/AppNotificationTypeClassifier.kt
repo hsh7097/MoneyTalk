@@ -16,16 +16,18 @@ object AppNotificationTypeClassifier {
         "입금", "이체입금", "송금받", "받았", "받으셨"
     )
 
-    private val cancelHintPattern = Regex(
-        """(?:출금|승인|결제|사용|이용)\s*취소|취소\s*(?:승인|완료|처리|환불)?|환불"""
-    )
-
     fun classify(body: String): SmsType {
         if (SmsNonTransactionNoticeFilter.isNonTransactionNotice(body)) {
             return SmsType.SKIP
         }
-        if (cancelHintPattern.containsMatchIn(body)) {
-            return SmsType.INCOME
+        when (RefundSmsPolicy.status(body)) {
+            RefundSmsPolicy.Status.REJECTED, RefundSmsPolicy.Status.PENDING -> return SmsType.SKIP
+            RefundSmsPolicy.Status.CONFIRMED -> return if (IncomeAmountParser.extract(body) > 0) {
+                SmsType.INCOME
+            } else {
+                SmsType.SKIP
+            }
+            RefundSmsPolicy.Status.NONE -> Unit
         }
         if (incomeHints.any { body.contains(it, ignoreCase = true) }) {
             return SmsType.INCOME

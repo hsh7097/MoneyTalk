@@ -30,9 +30,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -55,6 +57,7 @@ import com.sanha.moneytalk.feature.history.ui.ViewMode
 import java.io.File
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -123,6 +126,24 @@ class HistoryScrollInteractionTest {
         compose.onNodeWithContentDescription(text(R.string.common_back)).performClick()
         assertTrue(headerHeight() > searchHeight)
         compose.onNodeWithText(text(R.string.history_view_list)).assertIsDisplayed()
+    }
+
+    @Test fun twoDigitMonthFitsBetweenArrowsAtDoubleFontScale() {
+        month = YearMonth.of(month.year - 1, 12)
+        showFixture(fontScale = 2f, dark = true)
+        val label = text(R.string.finance_history_month, month.year, month.monthValue)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val result = layouts.single()
+        assertEquals(1, result.lineCount)
+        assertFalse(
+            "$label ${result.layoutInput.style.fontSize} laid out ${result.size} " +
+                "needs ${result.multiParagraph.width} x ${result.multiParagraph.height} " +
+                "within ${result.layoutInput.constraints}",
+            result.hasVisualOverflow
+        )
+        assertEquals(label.length, result.getLineEnd(0, visibleEnd = true))
     }
 
     @Test fun narrowLargeTextKeepsModesFilterAndSeparateResetReachableOnOneLine() {

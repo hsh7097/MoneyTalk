@@ -15,6 +15,8 @@ status: draft
 
 Notification Ingestion은 SMS 외에 금융앱 알림/RCS/비즈메시지 경로에서 거래 후보를 감지하고 파싱하는 보조 기능이다.
 
+알림에서 발견한 후보가 실시간 처리나 문자함 재조회로 이어지더라도 문구나 거래 정보를 문자 규칙 진단에 보내지 않는다. release·personal에서만 정해진 금융사·처리 단계별 [진단 건수](../sms-pipeline/06-rule-json-guide.md)를 기록한다. 기기 내 저장과 별도의 AI 요청 범위는 [거래 저장 계약](../sms-parsing/06-ingestion-contract.md)과 [권한 고지](../onboarding/01-sms-permission-policy.md)를 본다.
+
 ## 먼저 볼 파일
 
 | 문서 | 역할 | 언제 보는가 |

@@ -26,12 +26,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +46,9 @@ import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionV
 import com.sanha.moneytalk.core.ui.component.transaction.card.ExpenseTransactionCardInfo
 import com.sanha.moneytalk.core.ui.component.transaction.card.IncomeTransactionCardInfo
 import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardCompose
+import com.sanha.moneytalk.core.refund.isRefund
+import com.sanha.moneytalk.feature.review.ReviewPeriod
+import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
 
 /**
@@ -60,6 +67,8 @@ fun TransactionDetailListScreen(
     val context = LocalContext.current
     val quickActions: TransactionQuickActionViewModel = hiltViewModel(key = "DateQuickActions")
     TransactionQuickActionDialog(quickActions)
+    var review by remember(uiState.dateString) { mutableStateOf<ReviewPeriod?>(null) }
+    review?.let { TransactionReviewSheet(period = it, onDismiss = { review = null }) }
 
     Column(
         modifier = Modifier
@@ -70,12 +79,15 @@ fun TransactionDetailListScreen(
         // TopBar
         TopAppBar(
             title = {
+                val group = uiState.spendingGroup
                 Text(
-                    text = stringResource(
-                        R.string.transaction_list_title,
-                        uiState.monthStr,
-                        uiState.dayNum
-                    ),
+                    text = when {
+                        group != null -> stringResource(R.string.spending_alert_history_title, group)
+                        uiState.fromSpendingAlert -> stringResource(R.string.spending_alert_locked_title)
+                        else -> stringResource(R.string.transaction_list_title, uiState.monthStr, uiState.dayNum)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -141,17 +153,24 @@ fun TransactionDetailListScreen(
             ) { item ->
                 when (item) {
                     is TransactionDetailListItem.Expense -> TransactionCardCompose(
-                        info = ExpenseTransactionCardInfo(item.expense),
+                        info = ExpenseTransactionCardInfo(
+                            item.expense, uiState.returnedByPurchase[item.expense.smsId] ?: 0,
+                            includeDate = uiState.fromSpendingAlert
+                        ),
                         onLongClick = { quickActions.open(TransactionTarget.Expense(item.expense.id)) },
                         onClick = {
                             TransactionEditActivity.open(context, expenseId = item.expense.id)
                         }
                     )
                     is TransactionDetailListItem.Income -> TransactionCardCompose(
-                        info = IncomeTransactionCardInfo(item.income),
+                        info = IncomeTransactionCardInfo(item.income, item.income.id in uiState.linkedRefundIds),
                         onLongClick = { quickActions.open(TransactionTarget.Income(item.income.id)) },
                         onClick = {
-                            TransactionEditActivity.open(context, incomeId = item.income.id)
+                            if (item.income.isRefund) {
+                                review = uiState.reviewPeriod?.copy(focusRefundId = item.income.id)
+                            } else {
+                                TransactionEditActivity.open(context, incomeId = item.income.id)
+                            }
                         }
                     )
                 }

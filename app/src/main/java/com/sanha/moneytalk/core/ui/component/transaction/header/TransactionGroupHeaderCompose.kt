@@ -77,17 +77,14 @@ fun TransactionGroupHeaderCompose(
                     softWrap = false
                 )
             }
-            if (info.expenseTotal > 0) {
+            if (info.expenseTotal != 0) {
+                val total = stringResource(R.string.common_won, numberFormat.format(kotlin.math.abs(info.expenseTotal.toLong())))
                 Text(
-                    text = "-${
-                        stringResource(
-                            R.string.common_won,
-                            numberFormat.format(info.expenseTotal)
-                        )
-                    }",
+                    text = if (info.expenseTotal < 0) stringResource(R.string.history_refund_net, total) else "-$total",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.moneyTalkColors.expense,
+                    color = if (info.expenseTotal < 0) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.moneyTalkColors.expense,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
                     softWrap = false

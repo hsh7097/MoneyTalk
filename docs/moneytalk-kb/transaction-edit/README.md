@@ -39,6 +39,8 @@ TransactionEditActivity
 -> DataRefreshEvent
 ```
 
+- 내 계좌 이체를 편집하면 해제 조건을 안내한다. 메모만 바꾸면 연결이 유지된다. 금액·날짜·시간·유형·이체 방향 변경 또는 삭제 시 같은 트랜잭션에서 양쪽 묶기를 해제하고 기존 집계 설정을 따른다.
+
 ## 관련 기능 KB
 
 - [transaction-mutation/README.md](../transaction-mutation/README.md): 거래 추가/수정/삭제와 일괄 적용 기능 흐름

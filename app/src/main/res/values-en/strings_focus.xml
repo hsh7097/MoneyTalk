@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_net_spending">Net spending</string>
+    <string name="home_paid_amount">Paid ₩%s</string>
+    <string name="home_linked_amount">Linked refunds ₩%s</string>
+    <string name="home_one_day_chart">Your first day is recorded. Trends appear after another day of spending.</string>
+    <string name="home_review_label">Check missing messages</string>
+    <string name="home_review_action">Review messages and refunds</string>
+    <string name="home_review_period">Compare this period with your inbox.</string>
+    <string name="home_review_pending">Refunds to review (%d)</string>
+    <string name="home_review_subtitle">Link a payment to reduce net spending.</string>
+    <string name="home_review_refunds">Review refunds</string>
+    <string name="home_review_only">See refunds linked to payments.</string>
+    <string name="home_review_empty">No entries yet</string>
+    <string name="home_review_empty_hint">Check your inbox for missing entries or add one manually.</string>
+    <string name="home_refund_state_open">Refund · Unlinked</string>
+    <string name="home_refund_state_linked">Refund · Linked</string>
+    <string name="home_briefing_gross">Weekly totals show payments before refunds.</string>
+</resources>

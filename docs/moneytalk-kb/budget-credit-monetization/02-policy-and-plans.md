@@ -16,7 +16,8 @@ status: draft
 
 | 기능 | 비용/보상 | 구현 기준 |
 |---|---:|---|
-| AI 채팅 1회 전송 | 1크레딧 차감 | 질문 유형별 차등 과금 없이 사용자 이해가 쉬운 단일 단가 |
+| 기기 분석·로컬 조회·지난 대화 | 무료 | 질문·분석 내용을 원격 모델에 보내지 않고 기기에서 처리 |
+| 확인한 원격 AI 질문 | 1크레딧 차감 | 기존 무료 플랜 광고 조건을 따르고 실패·추가 확인·변경 제안만 처리한 경우 선차감액을 반환 |
 | 이전 문자 기록 월 데이터 가져오기 | 월 1개당 1크레딧 차감 | 월별 coverage가 부족한 과거 월을 사용자가 요청할 때 |
 | 보상형 광고 1회 시청 | 2크레딧 고정 지급 | RTDB `reward_ad_chat_count` 값과 무관하게 현재 앱 정책은 2크레딧으로 고정 |
 | 앱 첫 실행 보상 | 5크레딧 1회 지급 | `initial_ai_credit_granted` flag 기준으로 1회만 지급 |
@@ -27,6 +28,7 @@ status: draft
 | Gate | 의미 |
 |---|---|
 | release 빌드 | 비릴리즈 빌드에서는 광고 로드/표시, 크레딧 차감/충전, 레거시 마이그레이션 쓰기를 수행하지 않는다. |
+| personal 빌드 | 개인 설치 기본값이다. release의 서명, 최적화, Play Integrity 제공자를 사용한다. 광고 SDK 자동 초기화와 앱 ID 메타데이터를 제거하고 테스트 옵션도 항상 false로 고정한다. RTDB 설정과 관계없이 광고·크레딧 기능이 꺼진다. 외부 AI 호출에는 공급자별 요금이 적용된다. |
 | test override 빌드 | `-Pmoneytalk.monetizationTestOverride=true`로 빌드한 실기기 검증 APK에서만 debug/develop release gate를 우회한다. |
 | RTDB `/config/credit_ad_enable=true` | AI 크레딧 UI와 차감/충전 기능 활성화 조건이다. 값이 없거나 false면 숨긴다. |
 | RTDB `/config/reward_ad_enabled=true` | 보상형 광고와 광고 기반 충전 흐름 활성 조건이다. |
@@ -55,6 +57,13 @@ status: draft
 SMS 권한을 먼저 확인한 뒤 광고 전체 화면을 띄운다. 권한이 거부되면 광고를 표시하지 않고 충전 다이얼로그와 pending 요청을 유지한다. 광고를 실제로 띄울 때는 `showFullSyncAdDialog`만 끄고 pending epoch를 보존한다. 다이얼로그 취소와 광고 실패는 pending 요청을 제거하고, 보상 성공은 보존한 epoch를 사용해 크레딧 지급 후 월별 sync를 계속한다. UI 닫기와 요청 취소를 같은 메서드로 처리하면 보상만 지급되고 sync가 시작되지 않는 회귀가 생긴다.
 
 현재 환불 경계는 coroutine 취소·시작 거부·sync 실패를 보호하지만 프로세스 강제 종료를 넘는 영속 정산은 제공하지 않는다. 유료 구매 크레딧을 운영하기 전에는 월별 sync request ID, `PENDING/COMPLETED/REFUNDED` 상태와 재시작 reconciliation을 추가해야 한다.
+
+## 개인용 및 Play 분류비와 결제 경계
+
+- 앱의 자동 수입·지출 분류는 앱 크레딧을 차감하지 않는다. `grantPurchaseCredits`와 원장의 구매 토큰 필드는 준비돼 있지만 Play 결제 시작·영수증 검증·정산은 연결돼 있지 않다. 광고 수익도 AI 공급자 결제와 분리된다.
+- [OpenAI 표준 단가](https://developers.openai.com/api/docs/pricing) 기준 2026년 12월 16일 Luna 일반 입력은 100만 토큰당 $0.10, 캐시 읽기 $0.01, 출력 $0.50이다. `high`는 추론 토큰 수에 영향을 주며 추론 토큰은 이미 출력에 포함된다.
+- `functions/gateway.js`는 정상 응답 시 사용량과 `estimated_nano_usd`를 기록한다. 10억으로 나눈 값이 달러다. 캐시 쓰기·세금·인프라·실패 또는 응답을 받지 못한 요청은 이 추정치에 포함되지 않는다. 실청구는 제공자 콘솔이 기준이다.
+- 문자 임베딩과 동의하지 않은 Play 설치본의 거래처 임베딩은 기기에서 계산한다. 개인용과 동의한 Play 설치본의 [text-embedding-3-large](https://developers.openai.com/api/docs/models/text-embedding-3-large)는 입력 100만 토큰당 $0.13이다. 이전 시와 새 가게가 들어올 때 기기에 없는 이름만 요청한다. 키 여러 개로 프로젝트의 요청 한도가 늘지 않는다. OpenAI 분류는 중계 서버에만 키를 두고 결제 한도와 일시적인 429를 구분한다. [분류 흐름](../category-classification/06-classification-tiers.md)을 참조한다.
 
 ## API 비용 방어 장치
 

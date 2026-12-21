@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_play_ai_title">OpenAI로 자동 분류</string>
+    <string name="settings_play_ai_disabled">꺼짐 · 현재 Gemini를 사용해요. 전송할 정보를 확인하고 선택할 수 있어요.</string>
+    <string name="settings_play_ai_enabled">켜짐 · Luna High로 분류하고 3-large로 가게명을 비교해요. 눌러서 동의를 철회할 수 있어요.</string>
+    <string name="settings_play_ai_consent_body">동의하면 앱을 사용하지 않을 때도 아래 정보를 Firebase 서버를 거쳐 OpenAI에 보냅니다.\n\n• 미분류 거래 정리 — Luna High에 가게명 또는 수입 출처·유형·짧은 설명과 직접 만든 항목을 포함한 카테고리 목록을 보냅니다.\n\n• 비슷한 가게 찾기 — 기존 거래와 새 거래에서 선별한 가게명을 3-large에 보내 비교용 숫자 목록을 만듭니다.\n\n문자 원문과 결제 금액 항목은 보내지 않습니다. 긴 숫자열 등을 걸러도 사람 이름 등 개인을 알아볼 수 있는 정보가 남을 수 있습니다.\n\n동의하지 않아도 Gemini 분류를 사용할 수 있습니다. 문자 분석과 AI 상담은 계속 Gemini를 사용합니다. 언제든 이 메뉴에서 동의를 철회할 수 있습니다.</string>
+    <string name="settings_play_ai_agree">동의하고 켜기</string>
+    <string name="settings_play_ai_withdraw_body">동의를 철회하면 거래 분류와 가게명 비교를 위한 새 OpenAI 요청을 중단합니다. 자동 분류는 다시 Gemini를 사용합니다. 이미 분류된 거래는 그대로 유지됩니다.</string>
+    <string name="settings_play_ai_withdraw">동의 철회</string>
+    <string name="settings_play_ai_save_failed">설정을 저장하지 못했어요. 현재 상태를 확인하고 다시 시도해 주세요.</string>
+</resources>

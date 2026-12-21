@@ -17,13 +17,18 @@ status: draft
 | `HomeScreen` | Home 탭 entry, state 수집, dialog/coachmark overlay | 월 이동, 분류 dialog, category detail, transaction edit |
 | `HomeTheme` (`ui/theme/HomeTheme.kt`) | 기존 홈 Typography와 9b4b4bf 색상을 홈 범위에 제공 | 앱 테마 선택/시스템 바 처리와 다른 화면의 배치는 바깥에서 유지 |
 | `HomePageContent` (`HomePageContent.kt`) | CTA → 월 요약 → 누적 차트 → 최근 소비 비교 → 카테고리 → 오늘 전체 내역 → 현재 월 고정 예상 | 섹션별 callback 전달, 분석 접기와 오늘 3건 제한 없음 |
-| `MonthlyOverviewSection` / `HomeExpenseAmount` (`component/MonthlyOverviewSection.kt`) | 중앙 월 이동과 초록·노랑 그라데이션 카드의 월 전체 지출/수입 배지 | 48dp 월 이동 버튼, 흰색 큰 금액·흰색 80% 수입 배지·흰색 50% 점 표시, 긴 금액의 폭 측정 |
+| `MonthlyOverviewSection` / `NetSpendingSummary` (`component/MonthlyOverviewSection.kt`) | 중앙 월 이동, 월 순지출과 원결제액·연결한 환불·수입 | 월 이동은 48dp 버튼. `FittedText`로 월과 긴 금액을 한 줄에 표시하고 보조 내역은 공간에 맞춰 다음 줄로 배치 |
 | `HomeImportDataCta` / `HomeFullSyncCta` (`component/**`) | 원래 홈의 테두리·색상·22dp 반지름을 보존한 수집 CTA | 기존 권한/부분 수집/광고 조건과 동기화 중 입력 차단 유지 |
 | `HomeTransactionCard` (`component/HomeTransactionCard.kt`) | 기존 `TransactionCardInfo`로 홈의 카테고리 칩·테두리·지출 색상 복원 | 클릭/롱클릭을 상위에 위임, 큰 글자·긴 금액의 세로 배치 유지 |
 | `SpendingBriefingCard` (`briefing/SpendingBriefingCard.kt`) | ‘내 소비 한눈에’의 기록 기준/부분 수집 안내와 최근 소비 비교만 표시. 주간 비교가 없으면 숨김 | 증가 카테고리 내역 이동 |
 | `BriefingWeeklySection` (`briefing/BriefingWeeklySection.kt`) | 고정 지출을 제외한 최근/이전 7일 비교 | 최근/이전 전체 소비 또는 증가 카테고리 근거 callback |
-| `RecurringExpenseForecastCard` (`recurring/RecurringExpenseForecastCard.kt`) | 앞으로 30일 고정 지출 예상, 처음 3개와 전체 시트 | 최신 실제 근거 거래 열기 |
-| `SpendingTrendSection` | 월 지출 바로 아래 카드 없는 누적 차트, `HomeSpendingTrendInfo` 비교 보정 유지 | 전월·3/6개월 평균·예산 토글, 탭/롱프레스 드래그 날짜 선택, `home_trend` 코치마크 |
+| `RecurringExpenseForecastCard` / `RecurringPeriodDetails` | 향후 30일 예상 합계와 정액·변동 요금, 미리보기 최대 3건, 전체 보기에서 현재 회계월의 납부 현황 | 전체·납부 완료·남은 고정지출 선택, 실제 거래 열기. 같은 기간의 보험료 펼침 상태는 보험사·카드별로 보관 |
+| `RecurringPeriodSheet` | 본문 목록과 상단 손잡이가 분리된 현황 창 | 본문 드래그는 목록에만 전달. 상단 손잡이, 닫기 버튼, 외부 터치와 시스템 뒤로가기로 닫기 |
+| `FixedSuggestionEntry` / `FixedSuggestionList` | 현재 월의 추천, 자동 문구와 AI 확인 관리 | 동의·해제, 숨기기·복원, 자동 문구 해제 |
+| `FixedSelectionDialog` | 문구와 카드·일자·금액 조건, 개별 결제 근거 | 직접 선택한 거래만 저장. 향후 자동 등록은 독립 체크 |
+| `InsurancePayments` | 납부 건수·합계와 지난 기간 동일 금액 건수 | 펼친 뒤 각각의 실제 거래 ID로 이동 |
+| `RecurringComparison` | 전체 보기에서 지난달과 이번 달 동일 일수의 고정비 납부액과 차이 표시 | 두 기간의 날짜, 색, 모양과 동일한 축의 막대로 구분. 예상액은 제외하며 비교 기간에 결제 미확인 건이 있으면 증감 대신 확인된 금액만 표시했다는 안내 제공 |
+| `SpendingTrendSection` | 월 지출 아래 누적 차트, `HomeSpendingTrendInfo`에서 소비 분석·고정비와 같은 당월 청록색과 전월 보라색 적용 | 전월·3/6개월 평균·예산 토글, 탭/롱프레스 드래그 날짜 선택, `home_trend` 코치마크 |
 | `CumulativeInspectionReadout` (`core/ui/component/chart/CumulativeInspectionReadout.kt`) | 선택 날짜·기간 경과일과 표시 곡선의 원본 누적 금액을 차트 아래 표시 | 닫기로 선택 해제, 지출 금액은 빨강·곡선 구분은 점 색상 |
 | `CategoryExpenseSection` (`component/CategoryExpenseSection.kt`) | 기존 카테고리 지출 행·비율/예산 상태 | 처음 4개/전체 펼침, 행 선택 또는 상세 이동 |
 | `AiInsightCard` (`component/AiInsightCard.kt`) | 남아 있는 기존 선언; 현재 홈에서는 미호출 | 다시 연결하면 비용 정책부터 검토 |
@@ -47,7 +52,7 @@ status: draft
 - 기본 요약은 기존 `home_this_month_expense` 문구와 월 전체 기록 지출, 수입 배지를 그라데이션 카드에 표시한다. 누적 차트를 바로 아래에 두며 별도 분석 접힘은 없다. 권한 없음/부분 수집은 CTA·차트에서, 기록 기준은 주간 비교가 있는 브리핑에서도 안내한다. ‘내 소비 한눈에’의 예산·일수·하루 참고액은 제거한다.
 - 오늘 내역은 현재 회계월의 카테고리 다음에 시간순으로 전체 지출/수입을 표시한다. 제목 옆 오늘 지출 합계와 지출 건수 헤더를 복원하며 클릭·롱클릭과 유형별 ID를 유지한다. 지출 건수는 통합 지출/수입 목록의 총 건수가 아니다.
 - 홈 목록의 content padding은 위 16dp·아래 80dp다. 맨 아래까지 스크롤했을 때 마지막 거래 금액과 터치 영역이 ‘맨 위로’ FAB 위로 올라오도록 하단 공간을 확보한다.
-- 예상 카드는 후보가 없으면 보이지 않는다. 예상을 실제 결제나 확정 일정으로 표현하지 않으며 클릭은 `sourceExpenseId`의 실제 거래를 연다. 거래별로 최근 관측 개월 수만 표시하고, 근거 거래를 여는 조작 안내는 카드 또는 전체 시트에서 한 번만 표시한다. 결제일·금액이 달라질 수 있다는 안내는 유지한다.
+- 전체 보기에서 기간·건수·금액과 납부율을 보여준다. 현재 기간 이후의 미리보기 항목은 전체 목록 끝에서 따로 펼치고 합계에서 제외한다. 예상을 실제 결제나 확정 일정으로 표현하지 않으며 클릭은 `sourceExpenseId`의 실제 거래를 연다. 거래별로 최근 관측 개월 수만 표시하고, 근거 거래를 여는 조작 안내는 카드 또는 전체 시트에서 한 번만 표시한다. 결제일·금액이 달라질 수 있다는 안내는 유지한다.
 - 전체 월 동기화는 Activity-scoped `MainViewModel.showFullSyncAdDialog()`와 연결된다.
 - `onRequestSmsPermission`은 Activity 권한 요청 callback이므로 화면 내부에서 직접 permission launcher를 만들지 않는다.
 
@@ -80,6 +85,6 @@ status: draft
 - 소비 브리핑은 20dp 둥근 테두리 카드다. `최근 7일 소비`와 `이전 7일 소비`의 금액·날짜를 최근은 지출색·이전은 보조색으로 묶고 좁은 폭/큰 글자에서는 세로 배치한다. `고정 지출 제외 · 기록 기준`을 명시한다. 과거 월에도 같은 제목을 사용하고 선택 기간 마지막 날 기준이라는 설명과 실제 날짜를 함께 표시한다.
 - 두 금액을 누르면 `WeeklyEvidenceActivity`의 해당 기간 탭을 연다. 증가 카테고리 버튼은 같은 화면에 category를 전달한다. 날짜별 거래·합계·기준 시각, 두 기간 전환, 기존 편집/롱클릭을 제공한다. 기존 월별 카테고리 상세 화면에는 주간 브리핑을 보내지 않는다.
 
-- 다가올 고정 지출은 현재 회계월의 오늘 거래 다음, 홈 최하단에 표시한다. 실제 소비 확인을 먼저 두며 후보 없음 숨김·근거 거래 진입·80dp 하단 여백은 유지한다.
+- 현재 회계월 홈 최하단에 다가올 고정 지출을 최대 3건 표시한다. 전체 보기에서 월 시작일 기준 납부 현황을 연다. 미리보기 없이 이번 기간 내역만 있으면 전체 보기 버튼을 유지한다. 둘 다 없으면 숨긴다. 근거 거래 진입과 80dp 하단 여백은 유지한다.
 
 - 최신 색상은 `9b4b4bf`의 팔레트를 따른다. 공통 수입은 라이트 `#137FEC`·다크 `#3AC977`, 지출은 공통 `#EF4444`다. 홈 그라데이션의 큰 금액은 흰색, 수입은 흰색 80%, 점은 흰색 50%다. 통계 제외 금액은 보조색과 태그로 구분하고 고정 태그는 Coral을 사용한다. 편집은 지출 `FriendlyMoneyColors.Coral`, 수입 `FriendlyMoneyColors.Mint`, 이체 `FriendlyMoneyColors.Sky`를 사용한다. 기능·배치·차트 비교선은 유지한다. 이번 색상 복원의 실행 결과는 [후속 통합 검증 기록](../../project-context/08-home-ledger-ux-validation-20260909.md)의 색상 복원 절을 따른다.

@@ -35,13 +35,14 @@ import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
 fun SegmentedTabRowCompose(
     tabs: List<SegmentedTabInfo>,
     onTabClick: (index: Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerColor: Color = FriendlyMoneyColors.elevatedCardBackground
 ) {
     Row(
         modifier = modifier
             .width(IntrinsicSize.Max)
             .clip(RoundedCornerShape(14.dp))
-            .background(FriendlyMoneyColors.elevatedCardBackground)
+            .background(containerColor)
             .selectableGroup()
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically

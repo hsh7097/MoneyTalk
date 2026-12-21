@@ -27,39 +27,42 @@ object DateUtils {
     // 날짜 포맷터 정의
     // ========================
 
-    private val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.KOREA)
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA)
-    private val yearMonthFormat = SimpleDateFormat("yyyy-MM", Locale.KOREA)
-    private val displayDateFormat = SimpleDateFormat("M월 d일 (E)", Locale.KOREA)
-    private val displayDateTimeFormat = SimpleDateFormat("M월 d일 (E) HH:mm", Locale.KOREA)
-    private val displayTimeFormat = SimpleDateFormat("HH:mm", Locale.KOREA)
+    // 문자 수신, 백그라운드 동기화, 화면 표시가 같은 SimpleDateFormat의 Calendar를 공유하지 않게 한다.
+    private fun formatter(pattern: String) = ThreadLocal.withInitial { SimpleDateFormat(pattern, Locale.KOREA) }
+
+    private val dateTimeFormat = formatter("yyyy-MM-dd HH:mm")
+    private val dateFormat = formatter("yyyy-MM-dd")
+    private val yearMonthFormat = formatter("yyyy-MM")
+    private val displayDateFormat = formatter("M월 d일 (E)")
+    private val displayDateTimeFormat = formatter("M월 d일 (E) HH:mm")
+    private val displayTimeFormat = formatter("HH:mm")
 
     /**
      * timestamp를 "yyyy-MM-dd HH:mm" 형식으로 변환
      */
     fun formatDateTime(timestamp: Long): String {
-        return dateTimeFormat.format(Date(timestamp))
+        return requireNotNull(dateTimeFormat.get()).format(Date(timestamp))
     }
 
     /**
      * timestamp를 "M월 d일 (E)" 형식으로 변환
      */
     fun formatDisplayDate(timestamp: Long): String {
-        return displayDateFormat.format(Date(timestamp))
+        return requireNotNull(displayDateFormat.get()).format(Date(timestamp))
     }
 
     /**
      * timestamp를 "M월 d일 (E) HH:mm" 형식으로 변환
      */
     fun formatDisplayDateTime(timestamp: Long): String {
-        return displayDateTimeFormat.format(Date(timestamp))
+        return requireNotNull(displayDateTimeFormat.get()).format(Date(timestamp))
     }
 
     /**
      * timestamp를 "HH:mm" 형식으로 변환
      */
     fun formatTime(timestamp: Long): String {
-        return displayTimeFormat.format(Date(timestamp))
+        return requireNotNull(displayTimeFormat.get()).format(Date(timestamp))
     }
 
     /**
@@ -70,7 +73,7 @@ object DateUtils {
      */
     fun parseDateTime(dateTimeString: String): Long {
         return try {
-            val result = dateTimeFormat.parse(dateTimeString)?.time
+            val result = requireNotNull(dateTimeFormat.get()).parse(dateTimeString)?.time
             if (result == null) {
                 MoneyTalkLogger.w("parseDateTime 실패 (null 결과): '$dateTimeString' → 현재 시간 사용")
                 System.currentTimeMillis()
@@ -113,7 +116,7 @@ object DateUtils {
      * 현재 년월 문자열 "yyyy-MM"
      */
     fun getCurrentYearMonth(): String {
-        return yearMonthFormat.format(Date())
+        return requireNotNull(yearMonthFormat.get()).format(Date())
     }
 
     /**
@@ -238,7 +241,7 @@ object DateUtils {
      */
     fun formatDateString(dateString: String): String {
         return try {
-            val date = dateFormat.parse(dateString)
+            val date = requireNotNull(dateFormat.get()).parse(dateString)
             if (date != null) {
                 SimpleDateFormat("M월 d일", Locale.KOREA).format(date)
             } else {

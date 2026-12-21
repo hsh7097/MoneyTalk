@@ -3,12 +3,14 @@ package com.sanha.moneytalk.feature.intro.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,21 +23,22 @@ import com.sanha.moneytalk.BuildConfig
 import com.sanha.moneytalk.MainActivity
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
+import com.sanha.moneytalk.core.firebase.AnalyticsHelper
 import com.sanha.moneytalk.core.firebase.ForceUpdateChecker
 import com.sanha.moneytalk.core.firebase.ForceUpdateState
 import com.sanha.moneytalk.core.firebase.PremiumManager
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import com.sanha.moneytalk.core.theme.MoneyTalkTheme
-import com.sanha.moneytalk.core.theme.Primary
-import com.sanha.moneytalk.core.theme.PrimaryDark
-import com.sanha.moneytalk.core.theme.PrimaryLight
 import com.sanha.moneytalk.core.theme.ThemeMode
+import com.sanha.moneytalk.feature.intro.PromoLink
 import com.sanha.moneytalk.feature.splash.ui.SplashScreen
 import com.sanha.moneytalk.core.ui.ForceUpdateDialog
+import com.sanha.moneytalk.feature.spendingalert.PaymentAlertGuide
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -57,6 +60,9 @@ class IntroActivity : ComponentActivity() {
 
     @Inject
     lateinit var premiumManager: PremiumManager
+
+    @Inject
+    lateinit var promoAnalytics: dagger.Lazy<AnalyticsHelper>
 
     /** 상태 머신 */
     private enum class IntroState { SPLASH, ONBOARDING, PERMISSION, NAVIGATING, FORCE_UPDATE }
@@ -86,7 +92,20 @@ class IntroActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        if (savedInstanceState == null && intent.action == Intent.ACTION_VIEW &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        ) {
+            PromoLink.parse(intent.dataString)?.let { link ->
+                promoAnalytics.get().logEvent("promo_open", Bundle().apply {
+                    putString("promo_source", link.source)
+                    putString("promo_via", link.via)
+                })
+            }
+        }
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
 
         setContent {
             val themeModeStr by settingsDataStore.themeModeFlow
@@ -97,7 +116,8 @@ class IntroActivity : ComponentActivity() {
                 ThemeMode.SYSTEM
             }
 
-            MoneyTalkTheme(themeMode = themeMode) {
+            // 권한 카드의 테마와 무관하게 진녹색 배경에서는 위에서 설정한 밝은 시스템 아이콘을 유지한다.
+            MoneyTalkTheme(themeMode = themeMode, manageStatusBar = false) {
                 when (introState) {
                     IntroState.SPLASH -> {
                         SplashScreen(onSplashFinished = { onSplashFinished() })
@@ -121,10 +141,10 @@ class IntroActivity : ComponentActivity() {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(PrimaryLight, Primary, PrimaryDark)
-                                    )
+                                .paint(
+                                    painterResource(R.drawable.ic_launcher_background),
+                                    sizeToIntrinsics = false,
+                                    contentScale = ContentScale.FillBounds
                                 )
                         )
                     }
@@ -198,7 +218,8 @@ class IntroActivity : ComponentActivity() {
     /** 권한 흐름 완료 (동의함/동의안함 공통) */
     private fun onPermissionFlowDone() {
         lifecycleScope.launch {
-            settingsDataStore.setOnboardingCompleted(true)
+            // 인트로를 건너뛴 경우에도 같은 실행에서 추가 안내를 강요하지 않는다.
+            settingsDataStore.setOnboardingCompleted(alertsIntroduced = true)
             checkConfigAndNavigate()
         }
     }
@@ -225,7 +246,11 @@ class IntroActivity : ComponentActivity() {
 
     /** MainActivity로 전환 후 IntroActivity 종료 */
     private fun navigateToMain() {
-        startActivity(Intent(this, MainActivity::class.java))
+        val main = Intent(this, MainActivity::class.java)
+        if (intent.action == Intent.ACTION_MAIN || intent.action == null) {
+            main.putExtra(PaymentAlertGuide.EXTRA_OFFER, true)
+        }
+        startActivity(main)
         finish()
     }
 }

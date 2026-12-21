@@ -41,13 +41,13 @@ App Shell은 앱이 실행된 뒤 Compose root, 하단 탭 4개, `NavGraph`, 전
 |---|---|---|
 | 홈 | `home` | `HomeScreen` |
 | 가계부 | `history?category={category}` | `HistoryScreen` |
-| 인사이트 | `chat` | `ChatScreen` |
+| 분석 | `chat` | `ChatScreen` → `AnalysisDashboard`. 질문하기와 지난 대화는 직접 선택 |
 | 설정 | `settings` | `SettingsScreen` |
 
 ## 작업 판단
 
 - 하단 탭 추가/삭제/라벨/아이콘 변경은 `BottomNavItem.kt`, `Screen.kt`, `NavGraph.kt`, `MoneyTalkApp.kt`, `MainActivity.kt`를 같이 본다.
-- 하단바는 중립 표면의 `NavigationBar`와 표준 `NavigationBarItem.icon/label` 슬롯을 사용한다. 아이콘은 24dp이며 선택 시 Filled, 미선택 시 Outlined다. 선택 색/표시는 `primary`/`primaryContainer`, 비선택은 `onSurfaceVariant`를 따른다. 아이콘의 null 설명과 별도 label로 탭 이름 중복 낭독을 피한다.
+- 하단바는 중립 표면의 `NavigationBar`와 표준 `NavigationBarItem.icon/label` 슬롯을 사용한다. 아이콘은 24dp이며 선택 시 Filled, 미선택 시 Outlined다. 선택 색/표시는 `FriendlyMoneyColors.action`/`controlSurface`, 비선택은 `onSurfaceVariant`를 따른다. 아이콘의 null 설명과 별도 label로 탭 이름 중복 낭독을 피한다. 탭 이름은 `FittedText`로 그려 폭이 부족할 때만 한 줄에 맞추며 탐색 영역의 크기는 유지한다.
 - `MoneyTalkApp`은 IME가 보이면 하단바를 숨기고 닫히면 복구한다. 기존 saveState/restoreState, 홈·가계부 재클릭, 스낵바와 전역 동기화 상태를 보존한다. 시각 규칙은 [금융 UI 기준](../project-context/05-finance-ui-design-system-20260908.md)을 본다.
 - 탭 재클릭 refresh는 `MoneyTalkApp.kt`에서 발행하는 `MainViewModel.homeTabReClickEvent`, `historyTabReClickEvent`와 각 화면의 수집부를 같이 본다.
 - SMS 동기화/이전 월 문자 가져오기 크레딧 충전/성과 요약 다이얼로그는 `MainActivity.kt`, `MainViewModel.kt`, `MainUiState.kt`, `RewardAdManager`를 같이 본다.

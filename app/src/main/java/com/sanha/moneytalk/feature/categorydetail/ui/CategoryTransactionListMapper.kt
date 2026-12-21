@@ -3,6 +3,8 @@ package com.sanha.moneytalk.feature.categorydetail.ui
 import android.content.Context
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.ui.component.transaction.card.ExpenseTransactionCardInfo
 import com.sanha.moneytalk.feature.categorydetail.ui.model.CategoryTransactionItem
 import java.util.Calendar
 import java.util.Date
@@ -11,56 +13,35 @@ import java.util.Date
 internal class CategoryTransactionListMapper(private val context: Context) {
     // ========== 거래 목록 빌딩 ==========
 
-    /** 지출 목록을 날짜별 그룹핑된 플랫 리스트로 변환 */
     fun build(
         expenses: List<ExpenseEntity>,
-        sortOrder: CategorySortOrder = CategorySortOrder.DATE_DESC
+        sortOrder: CategorySortOrder = CategorySortOrder.DATE_DESC,
+        ledger: RefundLedger = RefundLedger(),
+        returnedByPurchase: Map<String, Int> = emptyMap()
     ): List<CategoryTransactionItem> {
-        if (expenses.isEmpty()) return emptyList()
-
-        return when (sortOrder) {
-            CategorySortOrder.DATE_DESC -> buildDateGroupedItems(expenses)
-            CategorySortOrder.AMOUNT_DESC -> buildAmountSortedItems(expenses)
-        }
+        val entries = expenses.map {
+            CategoryTransactionItem.ExpenseItem(it, ExpenseTransactionCardInfo(it, returnedByPurchase[it.smsId] ?: 0))
+        } + ledger.records.filter { it.isLinked }.map { CategoryTransactionItem.RefundItem(it.refund) }
+        return sort(entries, sortOrder)
     }
 
-    /** 날짜별 그룹핑 (최신순) */
-    private fun buildDateGroupedItems(
-        expenses: List<ExpenseEntity>
+    fun sort(
+        entries: List<CategoryTransactionItem.Entry>,
+        order: CategorySortOrder
     ): List<CategoryTransactionItem> {
-        val items = mutableListOf<CategoryTransactionItem>()
-        val grouped = expenses.groupBy { it.dateTime.toDateKey() }
-        val sortedDates = grouped.keys.sortedDescending()
-
-        sortedDates.forEach { date ->
-            val dayExpenses = grouped[date] ?: return@forEach
-            val dailyTotal = CategoryDetailExpenseFilters.filterStatsExpenses(dayExpenses)
-                .sumOf { it.amount }
-
-            val calendar = Calendar.getInstance().apply { time = date }
-            val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
-            val dayOfWeekStr = context.getString(
-                getDayOfWeekResId(calendar.get(Calendar.DAY_OF_WEEK))
-            )
-            val title = context.getString(
-                R.string.history_day_header, dayOfMonth, dayOfWeekStr
-            )
-
-            items.add(CategoryTransactionItem.Header(title = title, expenseTotal = dailyTotal))
-            dayExpenses.sortedByDescending { it.dateTime }.forEach { expense ->
-                items.add(CategoryTransactionItem.ExpenseItem(expense))
+        if (order == CategorySortOrder.AMOUNT_DESC) return entries.sortedByDescending { it.amount }
+        val grouped = entries.groupBy { it.dateTime.toDateKey() }
+        return buildList {
+            for (date in grouped.keys.sortedDescending()) {
+                val rows = grouped.getValue(date)
+                val calendar = Calendar.getInstance().apply { time = date }
+                val title = context.getString(
+                    R.string.history_day_header, calendar.get(Calendar.DAY_OF_MONTH),
+                    context.getString(getDayOfWeekResId(calendar.get(Calendar.DAY_OF_WEEK)))
+                )
+                add(CategoryTransactionItem.Header(title, rows.sumOf { it.net }))
+                addAll(rows.sortedByDescending { it.dateTime })
             }
-        }
-
-        return items
-    }
-
-    /** 금액순 정렬 (높은 금액 → 낮은 금액) */
-    private fun buildAmountSortedItems(
-        expenses: List<ExpenseEntity>
-    ): List<CategoryTransactionItem> {
-        return expenses.sortedByDescending { it.amount }.map { expense ->
-            CategoryTransactionItem.ExpenseItem(expense)
         }
     }
 

@@ -12,9 +12,13 @@ import com.sanha.moneytalk.core.util.CardVisibilityFilter
 import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import com.sanha.moneytalk.core.util.StatsExclusionClassifier
+import com.sanha.moneytalk.feature.home.data.CategoryRepository
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.home.data.StoreRuleRepository
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertController
+import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
+import dagger.Lazy
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
@@ -45,10 +49,12 @@ class SmsInstantProcessor @Inject constructor(
     private val expenseRepository: ExpenseRepository,
     private val incomeRepository: IncomeRepository,
     private val storeRuleRepository: StoreRuleRepository,
+    private val categoryRepository: CategoryRepository,
     private val smsExclusionRepository: SmsExclusionRepository,
     private val ownedCardRepository: OwnedCardRepository,
     private val notificationManager: SmsNotificationManager,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val spendingAlerts: Lazy<SpendingAlertController>
 ) {
 
     companion object {
@@ -63,14 +69,14 @@ class SmsInstantProcessor @Inject constructor(
         private val inFlightSmsIds = ConcurrentHashMap.newKeySet<String>()
         /** 환불 알림/입금 알림 동시 수신 시 같은 금액 수입 저장 구간 직렬화 */
         private val incomeSemanticLocks = ConcurrentHashMap<Int, Mutex>()
-        private val APP_NOTIFICATION_AMOUNT_PATTERN = Regex("""[\d,]+원""")
+        private val APP_NOTIFICATION_AMOUNT_PATTERN = Regex("""[\d,]+\h*원""")
         private val APP_NOTIFICATION_BLOCK_KEYWORDS = listOf(
             "인증", "otp", "본인확인", "비밀번호", "광고", "이벤트", "혜택",
             "청구서", "명세서", "결제예정", "출금예정", "납입일", "납입예정",
             "납부일", "납부예정", "승인거절"
         )
         private val APP_NOTIFICATION_TRANSACTION_HINTS = listOf(
-            "결제", "승인", "출금", "사용", "이용", "입금", "송금", "이체", "취소"
+            "결제", "승인", "출금", "사용", "이용", "입금", "송금", "이체", "취소", "환불"
         )
         fun snapshotPendingReconciliationIds(): Set<String> = pendingReconciliationIds.toSet()
 
@@ -109,6 +115,10 @@ class SmsInstantProcessor @Inject constructor(
         data class Error(val message: String) : Result
     }
 
+    /** 수신함 저장 시각을 키로 사용하던 버전의 거래와 삭제 기록을 존중한다. */
+    internal suspend fun alreadyHandled(id: String): Boolean =
+        DeletedSmsTracker.isDeleted(id) || expenseRepository.existsBySmsId(id) || incomeRepository.existsBySmsId(id)
+
     /**
      * 단일 SMS를 즉시 파싱 → DB 저장 → 알림 표시.
      *
@@ -123,7 +133,8 @@ class SmsInstantProcessor @Inject constructor(
         address: String,
         body: String,
         timestampMillis: Long,
-        showUserNotification: Boolean = true
+        showUserNotification: Boolean = true,
+        reviewedPayment: SmsParseResult? = null
     ): Result {
         // 1. 발신번호 필터 (010/070 개인번호 차단)
         if (SmsFilter.shouldSkipBySender(address, body)) {
@@ -170,7 +181,8 @@ class SmsInstantProcessor @Inject constructor(
                     body = body,
                     timestamp = timestampMillis,
                     smsId = smsId,
-                    showUserNotification = showUserNotification
+                    showUserNotification = showUserNotification,
+                    reviewedPayment = reviewedPayment
                 )
                 SmsType.INCOME -> processIncome(
                     address = address,
@@ -257,7 +269,8 @@ class SmsInstantProcessor @Inject constructor(
         body: String,
         timestamp: Long,
         smsId: String,
-        showUserNotification: Boolean
+        showUserNotification: Boolean,
+        reviewedPayment: SmsParseResult?
     ): Result {
         // Dedup 체크
         if (expenseRepository.existsBySmsId(smsId)) {
@@ -266,8 +279,11 @@ class SmsInstantProcessor @Inject constructor(
 
         // Regex 룰 매칭 (Fast Path)
         val smsInput = SmsInput(id = smsId, body = body, address = address, date = timestamp)
-        val matchResult = regexRuleMatcher.matchPaymentCandidates(listOf(smsInput))
-        val parsed = matchResult.matched.firstOrNull()
+        val parsed = if (reviewedPayment != null) {
+            reviewedPayment.takeIf { it.input.copy(providerReceivedAt = null) == smsInput } ?: return Result.Skipped
+        } else {
+            regexRuleMatcher.matchPaymentCandidates(listOf(smsInput)).matched.firstOrNull()
+        }
 
         if (parsed == null) {
             // Regex 미매칭 → 후속 배치 동기화에서 벡터/LLM 파이프라인으로 처리
@@ -306,17 +322,8 @@ class SmsInstantProcessor @Inject constructor(
         markPendingReconciliation(smsId)
         MoneyTalkLogger.i("[InstantSMS] 지출 저장: ${entity.storeName} ${entity.amount}원 [${entity.category}]")
 
-        // 알림 (설정에서 활성화된 경우만)
-        if (
-            showUserNotification &&
-            saveResult is ExpenseIngestionResult.Inserted &&
-            shouldShowExpenseNotification(entity)
-        ) {
-            notificationManager.showExpenseNotification(
-                expenseId = saveResult.expenseId,
-                amount = entity.amount,
-                storeName = entity.storeName
-            )
+        if (showUserNotification && saveResult is ExpenseIngestionResult.Inserted) {
+            notifyInsertedExpense(entity, saveResult.expenseId, timestamp)
         }
 
         return Result.Expense(entity.copy(id = when (saveResult) {
@@ -324,6 +331,20 @@ class SmsInstantProcessor @Inject constructor(
             is ExpenseIngestionResult.Updated -> saveResult.expenseId
             ExpenseIngestionResult.Skipped -> return Result.Skipped
         }))
+    }
+
+    /** 카드사 안내를 그대로 전달한 푸시는 문자와 같은 상호·승인시각을 사용한다. 저장 출처는 원래 앱이다. */
+    private suspend fun matchForwardedPayment(input: SmsInput): SmsParseResult? {
+        val body = input.body.trimStart().removePrefix("[Web발신]").trimStart()
+        val ruleSender = when {
+            body.startsWith("KB국민체크") || body.startsWith("KB국민카드") -> "15881688"
+            body.startsWith("[KB]") -> "16449999"
+            body.startsWith("[카카오뱅크]") -> "15993333"
+            else -> return null
+        }
+        // 발신번호는 읽기 전용 규칙 선택에만 쓰고 실제 문자 규칙의 성공·실패 기록을 변경하지 않는다.
+        return regexRuleMatcher.previewPaymentCandidates(listOf(input.copy(address = ruleSender)))
+            .matched.firstOrNull()
     }
 
     private suspend fun processAppNotificationExpense(
@@ -341,7 +362,7 @@ class SmsInstantProcessor @Inject constructor(
 
         val smsInput = SmsInput(id = smsId, body = body, address = address, date = timestamp)
         val matchResult = regexRuleMatcher.matchPaymentCandidates(listOf(smsInput))
-        val regexParsed = matchResult.matched.firstOrNull()
+        val regexParsed = matchResult.matched.firstOrNull() ?: matchForwardedPayment(smsInput)
 
         val baseEntity = if (regexParsed != null) {
             val category = if (regexParsed.analysis.category.isNotBlank() &&
@@ -401,14 +422,8 @@ class SmsInstantProcessor @Inject constructor(
                 "${entity.storeName} ${entity.amount}원 [${entity.category}]"
         )
 
-        if (showUserNotification && saveResult is ExpenseIngestionResult.Inserted &&
-            shouldShowExpenseNotification(entity)
-        ) {
-            notificationManager.showExpenseNotification(
-                expenseId = saveResult.expenseId,
-                amount = entity.amount,
-                storeName = entity.storeName
-            )
+        if (showUserNotification && saveResult is ExpenseIngestionResult.Inserted) {
+            notifyInsertedExpense(entity, saveResult.expenseId, timestamp)
         }
 
         return Result.Expense(entity.copy(id = when (saveResult) {
@@ -416,6 +431,17 @@ class SmsInstantProcessor @Inject constructor(
             is ExpenseIngestionResult.Updated -> saveResult.expenseId
             ExpenseIngestionResult.Skipped -> return Result.Skipped
         }))
+    }
+
+    private suspend fun notifyInsertedExpense(entity: ExpenseEntity, id: Long, receivedAt: Long) {
+        val displayed = spendingAlerts.get().showIfEligible(id, receivedAt)
+        if (shouldShowExpenseNotification(entity)) {
+            notificationManager.showExpenseNotification(id, entity.amount, entity.storeName, quiet = displayed)
+            // 상단 알림 조건을 조회하는 동안 사용자가 전면 창을 먼저 닫았을 수도 있다.
+            if (displayed && id !in settingsDataStore.spendingAlerts.waitingIds()) {
+                notificationManager.cancelTransactionNotification(TransactionTarget.Expense(id))
+            }
+        }
     }
 
     private suspend fun shouldShowExpenseNotification(entity: ExpenseEntity): Boolean {
@@ -493,6 +519,9 @@ class SmsInstantProcessor @Inject constructor(
             DeletedSmsTracker.linkSameTransaction(smsId, duplicate.smsId)
             true
         } else if (duplicate != null && restoredDuplicate == null) {
+            if (entity.type == "환불" && duplicate.type == "입금") {
+                incomeRepository.markRefundDeposit(duplicate.id)
+            }
             DeletedSmsTracker.linkSameTransaction(smsId, duplicate.smsId)
             MoneyTalkLogger.i(
                 "[InstantSMS] 환불 수입 중복 스킵: " +
@@ -505,21 +534,23 @@ class SmsInstantProcessor @Inject constructor(
 
         // 알림은 수입 행 ID를 가리키므로 환불 안내를 정본으로 교체해도 ID를 유지한다.
         val retainedIncome = restoredDuplicate ?: duplicate?.takeIf { replacedRefundNotice }
+        val canonical = RefundIncomeSemanticDedupe.retainRefundType(entity, duplicate ?: retainedIncome)
         val entityToInsert = retainedIncome?.let { existing ->
-            entity.copy(
+            canonical.copy(
                 id = existing.id,
                 memo = existing.memo,
                 recurringDay = existing.recurringDay,
                 createdAt = existing.createdAt
             )
-        } ?: entity
+        } ?: canonical
 
-        val savedIncomeId = incomeRepository.insertIngested(entityToInsert) ?: return Result.Skipped
-        if (replacedRefundNotice && duplicate != null &&
-            duplicate.id > 0L && duplicate.id != savedIncomeId
+        val savedIncomeId = if (replacedRefundNotice && duplicate != null &&
+            duplicate.id > 0L && duplicate.id != entityToInsert.id
         ) {
-            incomeRepository.deleteById(duplicate.id)
-        }
+            incomeRepository.reconcileIngested(entityToInsert, duplicate.id)
+        } else {
+            incomeRepository.insertIngested(entityToInsert)
+        } ?: return Result.Skipped
         markPendingReconciliation(smsId, needsReconciliation = needsReconciliation)
         MoneyTalkLogger.i(
             "[InstantSMS] 수입 저장: " +
@@ -573,9 +604,12 @@ class SmsInstantProcessor @Inject constructor(
     /** StoreRule 적용 (카테고리 + 고정지출 + 통계 제외) */
     private suspend fun applyStoreRules(entity: ExpenseEntity): ExpenseEntity {
         val matchedRule = storeRuleRepository.findMatchingRule(entity.storeName)
+        val category = matchedRule?.category
+            ?: categoryRepository.getCategoryByStoreName(entity.storeName)
+            ?: entity.category
         val updated = matchedRule?.let { rule ->
             entity.copy(
-                category = rule.category ?: entity.category,
+                category = category,
                 isFixed = if (supportsFixedExpense(entity)) {
                     rule.isFixed ?: entity.isFixed
                 } else {
@@ -583,7 +617,7 @@ class SmsInstantProcessor @Inject constructor(
                 },
                 isExcludedFromStats = rule.isExcludedFromStats ?: entity.isExcludedFromStats
             )
-        } ?: entity
+        } ?: entity.copy(category = category)
 
         return updated.copy(
             isExcludedFromStats = matchedRule?.isExcludedFromStats
@@ -603,7 +637,7 @@ class SmsInstantProcessor @Inject constructor(
 
     /** SmsReaderV2.generateSmsId()와 동일한 형식으로 smsId 생성 (address 정규화 필수) */
     private fun generateSmsId(address: String, body: String, date: Long): String {
-        return "${SmsFilter.normalizeAddress(address)}_${date}_${body.hashCode()}"
+        return SmsInput.key(address, body, date)
     }
 
     private fun buildAppNotificationAddress(packageName: String): String {

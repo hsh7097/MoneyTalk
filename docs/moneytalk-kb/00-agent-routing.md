@@ -2,16 +2,20 @@
 type: routing
 title: MoneyTalk Agent Routing
 description: 변경 파일 경로와 작업 키워드를 기준으로 AI가 읽을 KB 문서를 결정한다.
-tags: [moneytalk, kb, routing, android]
+tags: "moneytalk, kb, routing, android"
 resource: app/src/main/java/com/sanha/moneytalk/
 timestamp: 2026-09-08T00:00:00+09:00
 status: draft
+last_checked: "2026-09-30"
+source_ref: "95b419e8b98e374a991f3210a194a88959937ee8"
 ---
 
 # 에이전트 작업 라우팅
 
 이 문서는 MoneyTalk 작업에서 변경 파일 경로를 보고 읽을 KB 문서를 고르는 진입점이다.
 전체 KB를 매번 읽지 않는다.
+
+현재 코드·빌드/환경·주요 흐름을 재확인하려면 [현재 기준 묶음](project-context/current-baseline/README.md)에서 시작한다. 이 파일의 최신 확인일은 이 진입 링크 추가 범위이며 기존 라우팅 전체의 재검증일이 아니다.
 
 ## 기본 원칙
 
@@ -57,6 +61,7 @@ status: draft
 | `app/src/main/java/com/sanha/moneytalk/core/sync/**` | [sms-parsing/README.md](sms-parsing/README.md), [sms-pipeline/README.md](sms-pipeline/README.md), [sms-pipeline/04-files-checklist.md](sms-pipeline/04-files-checklist.md) | 동기화 범위, coverage, 월별 CTA |
 | `app/src/main/java/com/sanha/moneytalk/receiver/**` | [sms-pipeline/README.md](sms-pipeline/README.md), [notification-ingestion/README.md](notification-ingestion/README.md), [sms-pipeline/05-file-inventory.md](sms-pipeline/05-file-inventory.md) | SMS/MMS/RCS/알림 실시간 수신 보조 |
 | `app/src/main/java/com/sanha/moneytalk/core/database/**` | [finance-data/README.md](finance-data/README.md), [finance-data/00-structure-map.md](finance-data/00-structure-map.md) | Room DB, DAO, migration, entity |
+| `app/src/main/java/com/sanha/moneytalk/core/transfer/**`, `feature/review/OwnTransferEntry.kt` | [finance-data/README.md](finance-data/README.md), [project-context/02-threshold-registry.md](project-context/02-threshold-registry.md), [home/README.md](home/README.md) | 내 계좌 이체 후보, 묶기·해제, 거절한 조합과 집계 |
 | `CategoryClassifierService`, `GeminiCategoryRepository`, 카테고리 파싱, 카테고리 분류 | [category-classification/README.md](category-classification/README.md), [category-classification/01-feature-flow.md](category-classification/01-feature-flow.md) | 카테고리 분류 기능 |
 | `StoreEmbedding`, `SmsEmbeddingService`, `VectorSearchEngine`, `core/similarity/**`, 임베딩 | [embedding/README.md](embedding/README.md), [embedding/00-structure-map.md](embedding/00-structure-map.md), [category-classification/README.md](category-classification/README.md) | embedding, vector search, 유사도 정책 |
 | `StoreRule`, `StoreRuleRepository`, `StoreRuleSyncService` | [store-rule-settings/README.md](store-rule-settings/README.md), [category-classification/README.md](category-classification/README.md) | 거래처 규칙, 카테고리 분류 영향 |

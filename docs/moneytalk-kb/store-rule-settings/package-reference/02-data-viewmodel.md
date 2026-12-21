@@ -54,6 +54,8 @@ StoreRuleSettingsScreen action
 
 ## 소급 적용 경계
 
+홈의 고정지출 추천은 거래처 부분 일치 규칙을 만들지 않는다. 선택한 과거 ID와 별도 동의한 미래 문구만 사용한다. 문구의 기기 내 비교·해제는 [고정지출 추천](../../home/package-reference/02-data-viewmodel.md#고정지출-추천과-보험료-묶음)에서 관리한다.
+
 `saveRule()`과 `deleteRule()`은 repository를 직접 upsert/delete하지 않고 `StoreRuleSyncService.applyRuleChange()`를 호출한다.
 이 서비스는 rule 저장/삭제와 기존 거래의 category, fixed, stats excluded 값을 소급 반영한다.
 

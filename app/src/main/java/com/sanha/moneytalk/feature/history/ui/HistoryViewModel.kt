@@ -33,6 +33,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.refund.earnedIncome
+import com.sanha.moneytalk.core.refund.isRefund
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -282,121 +289,100 @@ class HistoryViewModel @Inject constructor(
                 year, month, state.monthStartDay
             )
 
-            // 제외 키워드 로드 (필터링용)
-            val exclusionKeywords = withContext(Dispatchers.IO) {
-                smsExclusionRepository.getAllKeywordStrings()
+            val visible = withContext(Dispatchers.IO) {
+                VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
             }
-            val excludedCardNames = withContext(Dispatchers.IO) {
-                ownedCardRepository.getExcludedCardNames()
-            }
-
-            // 수입 로드 (1회성)
-            val allIncomes = withContext(Dispatchers.IO) {
-                incomeRepository.getIncomesByDateRangeOnce(startTime, endTime)
-            }
-
-            val keywordFilteredIncomes = if (exclusionKeywords.isEmpty()) {
-                allIncomes
-            } else {
-                allIncomes.filter { income ->
-                    val smsLower = income.originalSms?.lowercase()
-                    smsLower == null || exclusionKeywords.none { kw -> smsLower.contains(kw) }
-                }
-            }
-
-            val incomeCategoriesForFilter = state.selectedIncomeCategories.takeIf { it.isNotEmpty() }
-            val typeCategoryFilteredIncomes = if (!state.showIncomes || state.selectedCardNames.isNotEmpty()) {
-                emptyList()
-            } else {
-                keywordFilteredIncomes.filter { income ->
-                    incomeCategoriesForFilter?.contains(income.category) ?: true
-                }
-            }
-            val filteredIncomes = typeCategoryFilteredIncomes.filterIncomesByFixed(state.fixedExpenseFilter)
-            val sortedIncomes = filteredIncomes.sortedByDescending { inc -> inc.dateTime }
-            val incomeTotal = sortedIncomes.sumOf { it.amount }
-
-            // 날짜별 수입 합계 (달력 셀 표시용)
-            val incomeDateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA)
-            val dailyIncomeMap = sortedIncomes
-                .groupBy { incomeDateFormat.format(java.util.Date(it.dateTime)) }
-                .mapValues { (_, incomes) -> incomes.sumOf { it.amount } }
-
-            // 수입 데이터를 먼저 캐시에 반영
-            val currentData = _uiState.value.pageCache[key] ?: HistoryPageData()
-            updatePageCache(key, currentData.copy(
-                incomes = sortedIncomes,
-                monthlyIncomeTotal = incomeTotal,
-                dailyIncomeTotals = dailyIncomeMap
-            ))
-
-            val expenseFlow = expenseRepository.getExpensesByDateRange(startTime, endTime)
-
-            // 지출 내역 Flow로 실시간 감지 (Room DB 변경 시 자동 업데이트)
-            expenseFlow
+            combine(
+                expenseRepository.getExpensesByDateRange(startTime, endTime),
+                incomeRepository.getIncomesByDateRange(startTime, endTime)
+            ) { expenses, incomes ->
+                val rows = visible.expenses(expenses)
+                val page = buildPage(rows, visible.incomes(incomes), visible, _uiState.value)
+                rows to page
+            }.flowOn(Dispatchers.Default)
                 .catch {
                     val cached = _uiState.value.pageCache[key] ?: HistoryPageData()
                     updatePageCache(key, cached.copy(isLoading = false))
                 }
-                .collect { allExpenses ->
-                    val keywordFilteredExpenses = if (exclusionKeywords.isEmpty()) {
-                        allExpenses
-                    } else {
-                        allExpenses.filter { expense ->
-                            val smsLower = expense.originalSms.lowercase()
-                            exclusionKeywords.none { kw -> smsLower.contains(kw) }
-                        }
-                    }
-
-                    val currentState = _uiState.value
-                    val expenseCategoriesForFilter = resolveExpenseFilterCategories(currentState)
-                    val transferCategoriesForFilter =
-                        currentState.selectedTransferCategories.takeIf { it.isNotEmpty() }
-                    val selectedCardNamesForFilter =
-                        currentState.selectedCardNames.takeIf { it.isNotEmpty() }
-                    val visibleExpenses = CardVisibilityFilter.filterVisibleExpenses(
-                        keywordFilteredExpenses,
-                        excludedCardNames
-                    )
-                    updateAvailableCardNamesIfCurrent(key, visibleExpenses)
-                    val cardFilteredExpenses = selectedCardNamesForFilter?.let { cardNames ->
-                        CardVisibilityFilter.filterSelectedExpenses(visibleExpenses, cardNames)
-                    } ?: visibleExpenses
-
-                    val typeCategoryFilteredExpenses = cardFilteredExpenses.filter { expense ->
-                        val isTransfer = expense.transactionType == "TRANSFER"
-                        if (isTransfer) {
-                            if (!currentState.showTransfers) return@filter false
-                            transferCategoriesForFilter?.contains(expense.category) ?: true
-                        } else {
-                            if (!currentState.showExpenses) return@filter false
-                            expenseCategoriesForFilter?.contains(expense.category) ?: true
-                        }
-                    }
-                    val filteredExpenses =
-                        typeCategoryFilteredExpenses.filterExpensesByFixed(currentState.fixedExpenseFilter)
-                    val statsExpenses = filteredExpenses.filter { it.isIncludedInExpenseStats() }
-                    val sortedExpenses = transactionListMapper.sortExpenses(filteredExpenses, currentState.sortOrder)
-                    val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA)
-                    val dailyTotalsMap = statsExpenses
-                        .groupBy { dateFormat.format(java.util.Date(it.dateTime)) }
-                        .mapValues { (_, expenses) -> expenses.sumOf { it.amount } }
-                    val incomesForList = _uiState.value.pageCache[key]?.incomes ?: emptyList()
-
-                    val cached = _uiState.value.pageCache[key] ?: HistoryPageData()
-                    updatePageCache(key, cached.copy(
-                        isLoading = false,
-                        expenses = sortedExpenses,
-                        monthlyTotal = statsExpenses.sumOf { it.amount },
-                        dailyTotals = dailyTotalsMap,
-                        transactionListItems = transactionListMapper.build(
-                            sortedExpenses, incomesForList, currentState.sortOrder,
-                            currentState.showExpenses, currentState.showIncomes, currentState.showTransfers,
-                            currentState.fixedExpenseFilter
-                        )
-                    ))
+                .collect { (rows, page) ->
+                    updateAvailableCardNamesIfCurrent(key, rows)
+                    updatePageCache(key, page)
                 }
         }
+    }
+
+    /** 월별 목록과 전체 기간 검색에서 같은 필터와 환불 검증을 사용한다. */
+    private suspend fun buildPage(
+        expenses: List<ExpenseEntity>,
+        incomes: List<IncomeEntity>,
+        visible: VisibleTransactions,
+        state: HistoryUiState
+    ): HistoryPageData {
+        val expenseCategories = resolveExpenseFilterCategories(state)
+        fun included(expense: ExpenseEntity): Boolean {
+            val typeIncluded = if (expense.transferPeerSmsId != null) {
+                state.showTransfers && (state.selectedTransferCategories.isEmpty() ||
+                    Category.TRANSFER_SELF.displayName in state.selectedTransferCategories)
+            } else if (expense.transactionType == "TRANSFER") {
+                state.showTransfers && (state.selectedTransferCategories.isEmpty() ||
+                    expense.category in state.selectedTransferCategories)
+            } else {
+                state.showExpenses && (expenseCategories == null || expense.category in expenseCategories)
+            }
+            return typeIncluded && CardVisibilityFilter.isSelected(expense.cardName, state.selectedCardNames)
+        }
+
+        val filtered = expenses.filter(::included).filterExpensesByFixed(state.fixedExpenseFilter)
+        val sorted = transactionListMapper.sortExpenses(filtered, state.sortOrder)
+        val receipts = if (state.selectedCardNames.isNotEmpty()) emptyList() else {
+            incomes.filter { row ->
+                if (row.transferPeerSmsId != null) {
+                    state.showTransfers && (state.selectedTransferCategories.isEmpty() ||
+                        Category.TRANSFER_SELF.displayName in state.selectedTransferCategories)
+                } else {
+                    state.showIncomes && !row.isRefund &&
+                        (state.selectedIncomeCategories.isEmpty() || row.category in state.selectedIncomeCategories)
+                }
+            }.filterIncomesByFixed(state.fixedExpenseFilter)
+        }
+        // 원결제가 다른 달이어도 환불일에 차감하고 원결제의 카드·분류·고정 여부를 따른다.
+        val refunds = incomeRepository.refundLedger(incomes, visible::expenses)
+        val ledger = RefundLedger(refunds.records.filter { record ->
+            if (!state.showExpenses) return@filter false
+            val purchase = record.purchase
+            if (purchase != null) {
+                included(purchase) && listOf(purchase).filterExpensesByFixed(state.fixedExpenseFilter).isNotEmpty()
+            } else {
+                state.selectedCardNames.isEmpty() && expenseCategories == null &&
+                    state.fixedExpenseFilter != FixedExpenseFilter.FIXED_ONLY
+            }
+        })
+        val history = (receipts + ledger.records.map { it.refund }).sortedByDescending { it.dateTime }
+        val net = filtered.filter { it.isIncludedInExpenseStats() } + ledger.adjustments()
+        val deposits = filtered.filter { it.isIncludedInTransferIncomeStats() }
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA)
+        fun key(time: Long) = format.format(java.util.Date(time))
+        val dailyIncome = receipts.groupBy { key(it.dateTime) }.mapValues { it.value.earnedIncome() }.toMutableMap()
+        for (row in deposits) {
+            val date = key(row.dateTime)
+            dailyIncome[date] = dailyIncome.getOrDefault(date, 0) + row.amount
+        }
+        val returned = incomeRepository.returnedByPurchase(sorted, visible::incomes)
+        return HistoryPageData(
+            isLoading = false,
+            expenses = sorted,
+            returnedByPurchase = returned,
+            incomes = history,
+            refundLedger = ledger,
+            monthlyIncomeTotal = receipts.earnedIncome() + deposits.sumOf { it.amount },
+            dailyIncomeTotals = dailyIncome,
+            monthlyTotal = net.sumOf { it.amount },
+            dailyTotals = net.groupBy { key(it.dateTime) }.mapValues { it.value.sumOf { row -> row.amount } },
+            transactionListItems = transactionListMapper.build(
+                sorted, history, state.sortOrder, state.showExpenses, state.showIncomes,
+                state.showTransfers, state.fixedExpenseFilter, ledger, returned
+            )
+        )
     }
 
     private fun resolveExpenseFilterCategories(state: HistoryUiState): Set<String>? {
@@ -597,59 +583,16 @@ class HistoryViewModel @Inject constructor(
             updatePageCache(key, HistoryPageData(isLoading = true))
 
             try {
-                val (results, incomeResults) = withContext(Dispatchers.IO) {
-                    expenseRepository.searchExpenses(query) to incomeRepository.searchIncomes(query)
+                val page = withContext(Dispatchers.IO) {
+                    val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+                    val results = visible.expenses(expenseRepository.searchExpenses(query))
+                    val incomes = incomeRepository.searchIncomes(query)
+                    val linked = incomeRepository.refundsForExpenses(results.map { it.smsId })
+                    val rows = visible.incomes((incomes + linked).distinctBy { it.id })
+                    buildPage(results, rows, visible, _uiState.value)
                 }
-                val excludedCardNames = withContext(Dispatchers.IO) {
-                    ownedCardRepository.getExcludedCardNames()
-                }
-                val exclusionKeywords = withContext(Dispatchers.IO) {
-                    smsExclusionRepository.getAllKeywordStrings()
-                }
-                val currentState = _uiState.value
-                val keywordFilteredResults = results.filter { expense ->
-                    val smsLower = expense.originalSms.lowercase()
-                    exclusionKeywords.none { smsLower.contains(it) }
-                }
-                val visibleResults = CardVisibilityFilter.filterVisibleExpenses(
-                    keywordFilteredResults,
-                    excludedCardNames
-                )
-                val cardFilteredResults = CardVisibilityFilter.filterSelectedExpenses(
-                    visibleResults,
-                    currentState.selectedCardNames
-                )
-                val sortedResults = transactionListMapper.sortExpenses(cardFilteredResults, currentState.sortOrder)
-                val filteredResults = cardFilteredResults.filterExpensesByFixed(currentState.fixedExpenseFilter)
-                val filteredIncomes = if (!currentState.showIncomes || currentState.selectedCardNames.isNotEmpty()) {
-                    emptyList()
-                } else {
-                    incomeResults.filter { income ->
-                        val smsLower = income.originalSms?.lowercase()
-                        val includedByKeyword = smsLower == null || exclusionKeywords.none { smsLower.contains(it) }
-                        val includedByCategory = currentState.selectedIncomeCategories.isEmpty() ||
-                            income.category in currentState.selectedIncomeCategories
-                        includedByKeyword && includedByCategory
-                    }.filterIncomesByFixed(currentState.fixedExpenseFilter)
-                }
-                val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA)
                 currentCoroutineContext().ensureActive()
-                updatePageCache(key, HistoryPageData(
-                    isLoading = false,
-                    expenses = sortedResults,
-                    incomes = filteredIncomes,
-                    monthlyIncomeTotal = filteredIncomes.sumOf { it.amount },
-                    dailyIncomeTotals = filteredIncomes.groupBy { dateFormat.format(java.util.Date(it.dateTime)) }
-                        .mapValues { (_, incomes) -> incomes.sumOf { it.amount } },
-                    monthlyTotal = filteredResults
-                        .filter { it.isIncludedInExpenseStats() }
-                        .sumOf { e -> e.amount },
-                    transactionListItems = transactionListMapper.build(
-                        sortedResults, filteredIncomes, currentState.sortOrder,
-                        currentState.showExpenses, currentState.showIncomes, currentState.showTransfers,
-                        currentState.fixedExpenseFilter
-                    )
-                ))
+                updatePageCache(key, page)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -884,7 +827,8 @@ class HistoryViewModel @Inject constructor(
                 expenses = sortedExpenses,
                 transactionListItems = transactionListMapper.build(
                     sortedExpenses, incomesForList, state.sortOrder,
-                    state.showExpenses, state.showIncomes, state.showTransfers, state.fixedExpenseFilter
+                    state.showExpenses, state.showIncomes, state.showTransfers, state.fixedExpenseFilter,
+                    pageData.refundLedger, pageData.returnedByPurchase
                 )
             )
         }

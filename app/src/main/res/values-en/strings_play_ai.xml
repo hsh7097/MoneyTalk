@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_play_ai_title">OpenAI categorization</string>
+    <string name="settings_play_ai_disabled">Off · Gemini is selected. Review what would be shared before turning this on.</string>
+    <string name="settings_play_ai_enabled">On · Luna High categorizes transactions and 3-large matches merchants. Tap to withdraw consent.</string>
+    <string name="settings_play_ai_consent_body">If you agree, the app will send the following information to OpenAI through Firebase, including while the app runs in the background.\n\n• To categorize unresolved transactions, Luna High receives merchant names or income sources, types and short descriptions, plus your category list, including custom labels.\n\n• To match merchants, 3-large turns screened merchant names from existing and new transactions into numerical representations.\n\nThese requests exclude raw SMS text and transaction amount fields. Filtering removes long number sequences, but names and other identifying details may remain.\n\nYou can keep Gemini categorization without agreeing. SMS analysis and AI chat continue to use Gemini. You can withdraw consent here at any time.</string>
+    <string name="settings_play_ai_agree">Agree and turn on</string>
+    <string name="settings_play_ai_withdraw_body">Withdrawing consent stops new OpenAI requests for categorization and merchant matching. Automatic categorization will switch back to Gemini. Existing categories will stay unchanged.</string>
+    <string name="settings_play_ai_withdraw">Withdraw consent</string>
+    <string name="settings_play_ai_save_failed">Could not save this setting. Check its current status and try again.</string>
+</resources>

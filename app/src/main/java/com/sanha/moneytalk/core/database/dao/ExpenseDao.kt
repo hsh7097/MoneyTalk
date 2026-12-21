@@ -9,6 +9,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
+import com.sanha.moneytalk.core.sms.KbCheckCardPayments
 import com.sanha.moneytalk.core.sms.TransactionSemanticDedupe
 import kotlinx.coroutines.flow.Flow
 
@@ -52,21 +53,38 @@ interface ExpenseDao {
         if (existing != null) {
             if (!reconcileExisting) return ExpenseIngestionResult.Skipped
             if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
-            insert(expense.copy(
-                id = existing.id,
-                memo = existing.memo,
-                isExcludedFromStats = existing.isExcludedFromStats,
-                createdAt = existing.createdAt
-            ))
+            // 명시적으로 연결한 원결제의 금액·날짜·분류는 재파싱으로 되돌리지 않는다.
+            val canonical = if (existing.transferPeerSmsId != null || hasLinkedRefund(existing.smsId)) {
+                existing.copy(
+                    smsId = expense.smsId,
+                    originalSms = expense.originalSms,
+                    senderAddress = expense.senderAddress
+                )
+            } else {
+                expense.copy(
+                    id = existing.id,
+                    memo = existing.memo,
+                    isFixed = existing.isFixed,
+                    isExcludedFromStats = existing.isExcludedFromStats,
+                    createdAt = existing.createdAt
+                )
+            }
+            update(canonical)
+            if (existing.smsId != expense.smsId) moveRefundLinks(existing.smsId, expense.smsId)
             return ExpenseIngestionResult.Updated(existing.id)
         }
 
+        // 먼저 저장한 행과 사용자가 연결해 둔 환불은 유지한다. 양쪽 문자가 재수집돼도 한 건이다.
+        if (KbCheckCardPayments.linkedIds(expense.smsId).any { getExpenseBySmsId(it) != null }) {
+            return ExpenseIngestionResult.Skipped
+        }
         val window = TransactionSemanticDedupe.CROSS_SOURCE_WINDOW_MS
         val candidates = getExpensesByDateRangeOnce(
             maxOf(0L, expense.dateTime - window),
             expense.dateTime + window
         )
         val redelivery = candidates.firstOrNull { TransactionSemanticDedupe.isSameSmsRedelivery(expense, it) }
+            ?: KbCheckCardPayments.counterpart(expense, candidates)
         if (redelivery != null) {
             DeletedSmsTracker.linkSameTransaction(expense.smsId, redelivery.smsId)
             return ExpenseIngestionResult.Skipped
@@ -79,7 +97,7 @@ interface ExpenseDao {
             // 출처의 동일성만 보존한다. Room rollback이 이 연결을 사용자 삭제로 만들지는 않는다.
             DeletedSmsTracker.linkSameTransaction(expense.smsId, duplicate.smsId)
             if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
-            if (TransactionSemanticDedupe.isAppGenerated(expense)) {
+            if (duplicate.transferPeerSmsId != null || TransactionSemanticDedupe.isAppGenerated(expense)) {
                 return ExpenseIngestionResult.Skipped
             }
             // 앱 알림 행을 SMS 정본으로 갱신해 ID와 사용자 설정을 보존한다.
@@ -90,12 +108,20 @@ interface ExpenseDao {
                 isExcludedFromStats = duplicate.isExcludedFromStats || expense.isExcludedFromStats,
                 createdAt = duplicate.createdAt
             ))
+            moveRefundLinks(duplicate.smsId, expense.smsId)
             return ExpenseIngestionResult.Updated(duplicate.id)
         }
 
         if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
         return ExpenseIngestionResult.Inserted(insert(expense))
     }
+
+    @Query("SELECT EXISTS(SELECT 1 FROM incomes WHERE refundExpenseSmsId = :key)")
+    suspend fun hasLinkedRefund(key: String): Boolean
+
+    /** 앱 알림을 문자 정본으로 교체할 때 사용자가 연결한 원결제 키도 같이 변경한다. */
+    @Query("UPDATE incomes SET refundExpenseSmsId = :newKey WHERE refundExpenseSmsId = :oldKey")
+    suspend fun moveRefundLinks(oldKey: String, newKey: String)
 
     /** 배치도 동일한 판정을 사용하되 chunk를 하나의 transaction으로 저장한다. */
     @Transaction
@@ -106,7 +132,20 @@ interface ExpenseDao {
     }
 
     @Update
-    suspend fun update(expense: ExpenseEntity)
+    suspend fun updateRow(expense: ExpenseEntity)
+
+    @Query("UPDATE incomes SET transferPeerSmsId = NULL WHERE transferPeerSmsId = :withdrawal")
+    suspend fun clearDepositLink(withdrawal: String)
+
+    /** 수정 화면이 열려 있는 사이 묶기·해제가 일어나도 예전 키를 덮어쓰지 않는다. */
+    @Transaction
+    suspend fun update(expense: ExpenseEntity) {
+        val current = getExpenseById(expense.id) ?: return
+        val changed = expense.amount != current.amount || expense.dateTime != current.dateTime ||
+            expense.transactionType != current.transactionType || expense.transferDirection != current.transferDirection
+        if (current.transferPeerSmsId != null && changed) clearDepositLink(current.smsId)
+        updateRow(expense.copy(transferPeerSmsId = current.transferPeerSmsId.takeUnless { changed }))
+    }
 
     @Delete
     suspend fun delete(expense: ExpenseEntity)
@@ -119,6 +158,9 @@ interface ExpenseDao {
 
     @Query("SELECT * FROM expenses WHERE id = :id")
     suspend fun getExpenseById(id: Long): ExpenseEntity?
+
+    @Query("SELECT * FROM expenses WHERE id IN (:ids) ORDER BY dateTime DESC, id DESC")
+    suspend fun getExpensesByIds(ids: List<Long>): List<ExpenseEntity>
 
     @Query("SELECT * FROM expenses WHERE smsId = :smsId LIMIT 1")
     suspend fun getExpenseBySmsId(smsId: String): ExpenseEntity?
@@ -142,7 +184,7 @@ interface ExpenseDao {
         """
         SELECT SUM(amount) FROM expenses
         WHERE dateTime BETWEEN :startTime AND :endTime
-          AND is_excluded_from_stats = 0
+          AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
     """
     )
@@ -152,7 +194,7 @@ interface ExpenseDao {
         """
         SELECT category, SUM(amount) as total FROM expenses
         WHERE dateTime BETWEEN :startTime AND :endTime
-          AND is_excluded_from_stats = 0
+          AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
         GROUP BY category
     """
@@ -213,7 +255,7 @@ interface ExpenseDao {
         SELECT SUM(amount) FROM expenses
         WHERE category IN (:categories)
           AND dateTime BETWEEN :startTime AND :endTime
-          AND is_excluded_from_stats = 0
+          AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
     """
     )
@@ -241,7 +283,7 @@ interface ExpenseDao {
         SELECT date(dateTime/1000, 'unixepoch', 'localtime') as date, SUM(amount) as total
         FROM expenses
         WHERE dateTime BETWEEN :startTime AND :endTime
-          AND is_excluded_from_stats = 0
+          AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
         GROUP BY date
         ORDER BY date DESC
@@ -254,7 +296,7 @@ interface ExpenseDao {
         """
         SELECT strftime('%Y-%m', dateTime/1000, 'unixepoch', 'localtime') as month, SUM(amount) as total
         FROM expenses
-        WHERE is_excluded_from_stats = 0
+        WHERE is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
         GROUP BY month
         ORDER BY month DESC
@@ -265,6 +307,17 @@ interface ExpenseDao {
     // 백업용 - 모든 지출 한번에 가져오기
     @Query("SELECT * FROM expenses ORDER BY dateTime DESC")
     suspend fun getAllExpensesOnce(): List<ExpenseEntity>
+
+    /** 분류 여부와 무관하게 지출 가게명만 읽고 이체로 묶은 거래는 제외한다. */
+    @Query(
+        """
+        SELECT DISTINCT storeName FROM expenses
+        WHERE transaction_type = 'EXPENSE' AND transferPeerSmsId IS NULL
+          AND trim(storeName, char(9, 10, 11, 12, 13, 32, 160, 12288)) != ''
+        ORDER BY storeName
+        """
+    )
+    suspend fun getMerchantNamesForEmbedding(): List<String>
 
     // 모든 데이터 삭제 (초기화용)
     @Query("DELETE FROM expenses")
@@ -291,8 +344,18 @@ interface ExpenseDao {
     suspend fun getExpensesByStoreNameContaining(keyword: String): List<ExpenseEntity>
 
     // 미분류 항목 조회
-    @Query("SELECT * FROM expenses WHERE category = '미분류' ORDER BY dateTime DESC LIMIT :limit")
+    @Query("SELECT * FROM expenses WHERE transferPeerSmsId IS NULL AND category = '미분류' ORDER BY dateTime DESC LIMIT :limit")
     suspend fun getUncategorizedExpenses(limit: Int): List<ExpenseEntity>
+
+    /** 자동 분류가 끝나기 전에 사용자가 직접 정리한 거래는 유지한다. */
+    @Query(
+        """
+        UPDATE expenses SET category = :newCategory
+        WHERE transaction_type = 'EXPENSE' AND transferPeerSmsId IS NULL AND category = '미분류' AND :newCategory != '미분류'
+          AND replace(lower(storeName), ' ', '') = replace(lower(:storeName), ' ', '')
+        """
+    )
+    suspend fun classifyUnclassifiedStore(storeName: String, newCategory: String): Int
 
     // 가게명으로 카테고리 일괄 변경
     @Query(
@@ -356,6 +419,11 @@ interface ExpenseDao {
               AND replace(lower(keep.storeName), ' ', '') = replace(lower(expenses.storeName), ' ', '')
               AND keep.cardName = expenses.cardName
               AND keep.dateTime = expenses.dateTime
+              AND keep.transferPeerSmsId IS NULL AND expenses.transferPeerSmsId IS NULL
+              AND NOT EXISTS (SELECT 1 FROM incomes WHERE refundExpenseSmsId = expenses.smsId)
+              AND NOT (
+                  keep.smsId GLOB '[0-9]*[_][0-9]*[_]*' AND expenses.smsId GLOB '[0-9]*[_][0-9]*[_]*'
+              )
               AND (
                   keep.is_fixed > expenses.is_fixed
                   OR (
@@ -390,6 +458,11 @@ interface ExpenseDao {
               AND replace(lower(keep.storeName), ' ', '') = replace(lower(expenses.storeName), ' ', '')
               AND keep.cardName = expenses.cardName
               AND keep.dateTime = expenses.dateTime
+              AND keep.transferPeerSmsId IS NULL AND expenses.transferPeerSmsId IS NULL
+              AND NOT EXISTS (SELECT 1 FROM incomes WHERE refundExpenseSmsId = expenses.smsId)
+              AND NOT (
+                  keep.smsId GLOB '[0-9]*[_][0-9]*[_]*' AND expenses.smsId GLOB '[0-9]*[_][0-9]*[_]*'
+              )
               AND (
                   keep.is_fixed > expenses.is_fixed
                   OR (
@@ -414,18 +487,40 @@ interface ExpenseDao {
     )
     suspend fun deleteDuplicates(): Int
 
+    /** 복원·정리 중에도 연결된 원결제와 후보 조회 뒤 수정된 거래는 보존한다. */
+    @Transaction
+    suspend fun mergeSourceDuplicate(keep: ExpenseEntity, remove: ExpenseEntity): Boolean {
+        if (keep.id == remove.id || getExpenseById(keep.id) != keep || getExpenseById(remove.id) != remove) return false
+        if (remove.transferPeerSmsId != null || hasLinkedRefund(remove.smsId) || !remove.memo.isNullOrBlank()) return false
+        if (!TransactionSemanticDedupe.isSameSmsRedelivery(keep, remove) &&
+            !TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(keep, remove)
+        ) return false
+        DeletedSmsTracker.linkSameTransaction(keep.smsId, remove.smsId)
+        deleteById(remove.id)
+        return true
+    }
+
     // 검색 (가게명, 카테고리, 카드명, 메모에서 검색)
     @Query(
         """
         SELECT * FROM expenses
-        WHERE replace(lower(storeName), ' ', '') LIKE '%' || replace(lower(:query), ' ', '') || '%'
-           OR category LIKE '%' || :query || '%'
-           OR cardName LIKE '%' || :query || '%'
-           OR memo LIKE '%' || :query || '%'
+        WHERE instr(replace(lower(storeName), ' ', ''), :text) > 0
+           OR instr(replace(lower(cardName), ' ', ''), :text) > 0
+           OR instr(replace(lower(category), ' ', ''), :text) > 0
+           OR instr(replace(lower(memo), ' ', ''), :text) > 0
+           OR (transferPeerSmsId IS NOT NULL AND :text IN ('내계좌이체', '이체'))
+           OR amount = :amount
+           OR senderAddress IN (:senders)
         ORDER BY dateTime DESC
     """
     )
-    suspend fun searchExpenses(query: String): List<ExpenseEntity>
+    suspend fun findExpenseEntries(text: String, amount: Int?, senders: List<String>): List<ExpenseEntity>
+
+    suspend fun searchExpenses(query: String): List<ExpenseEntity> {
+        val term = LedgerSearchTerm.parse(query)
+        if (term.text.isEmpty()) return emptyList()
+        return findExpenseEntries(term.text, term.amount, term.senders)
+    }
 
     /** 키워드 기반 일괄 삭제 (가게명, 카테고리, 카드명, 메모에서 검색하여 삭제) */
     @Query(
@@ -448,7 +543,7 @@ interface ExpenseDao {
     suspend fun updateStoreName(expenseId: Long, newStoreName: String): Int
 
     /** 금액 업데이트 */
-    @Query("UPDATE expenses SET amount = :newAmount WHERE id = :expenseId")
+    @Query("UPDATE expenses SET amount = :newAmount WHERE id = :expenseId AND transferPeerSmsId IS NULL")
     suspend fun updateAmount(expenseId: Long, newAmount: Int): Int
 
     /** 가게명 기준 이체 일괄 업데이트 (미분류 항목만) */
@@ -457,7 +552,7 @@ interface ExpenseDao {
         UPDATE expenses SET category = :category, transaction_type = :transactionType,
         transfer_direction = :transferDirection
         WHERE replace(lower(storeName), ' ', '') = replace(lower(:storeName), ' ', '')
-          AND category = '미분류'
+          AND transferPeerSmsId IS NULL AND category = '미분류'
     """
     )
     suspend fun updateTransferByStoreName(
@@ -483,7 +578,7 @@ interface ExpenseDao {
         SELECT SUM(amount) FROM expenses
         WHERE cardName IN (:ownedCardNames)
           AND dateTime BETWEEN :startTime AND :endTime
-          AND is_excluded_from_stats = 0
+          AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
     """
     )
@@ -499,7 +594,7 @@ interface ExpenseDao {
         SELECT category, SUM(amount) as total FROM expenses
         WHERE cardName IN (:ownedCardNames)
           AND dateTime BETWEEN :startTime AND :endTime
-          AND is_excluded_from_stats = 0
+          AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
         GROUP BY category
     """

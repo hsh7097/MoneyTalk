@@ -4,8 +4,10 @@ import com.sanha.moneytalk.core.database.CustomCategoryRepository
 import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.dao.BudgetDao
+import com.sanha.moneytalk.core.database.entity.TransferPairKey
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.model.CategoryProvider
+import com.sanha.moneytalk.core.transfer.OwnTransferService
 import com.sanha.moneytalk.core.util.BackupData
 import com.sanha.moneytalk.core.util.DataBackupManager
 import com.sanha.moneytalk.core.util.ExportFilter
@@ -30,6 +32,7 @@ class SettingsBackupService @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
     private val expenseRepository: ExpenseRepository,
     private val incomeRepository: IncomeRepository,
+    private val transfers: OwnTransferService,
     private val categoryRepository: CategoryRepository,
     private val customCategoryRepository: CustomCategoryRepository,
     private val categoryProvider: CategoryProvider,
@@ -68,7 +71,8 @@ class SettingsBackupService @Inject constructor(
                 storeRules = storeRuleRepository.getAllOnce(),
                 budgets = budgetDao.getBudgetsByMonthOnce("default"),
                 ownedCards = ownedCardRepository.getAllCardsOnce(),
-                smsExclusionKeywords = smsExclusionRepository.getUserKeywordEntities()
+                smsExclusionKeywords = smsExclusionRepository.getUserKeywordEntities(),
+                dismissedTransfers = transfers.dismissed()
             )
 
             ExportFormat.CSV -> DataBackupManager.createCombinedCsv(expenses, incomes)
@@ -80,17 +84,16 @@ class SettingsBackupService @Inject constructor(
         settingsDataStore.saveMonthlyIncome(backupData.settings.monthlyIncome)
         settingsDataStore.saveMonthStartDay(backupData.settings.monthStartDay)
 
-        // 지출 데이터 복원
-        val expenses = DataBackupManager.convertToExpenseEntities(backupData.expenses.orEmpty())
-        if (expenses.isNotEmpty()) {
-            expenseRepository.insertAll(expenses)
-        }
-
-        // 수입 데이터 복원
+        val source = backupData.expenses.orEmpty()
+        val expenses = DataBackupManager.convertToExpenseEntities(source)
         val incomes = DataBackupManager.convertToIncomeEntities(backupData.incomes.orEmpty())
-        if (incomes.isNotEmpty()) {
-            incomeRepository.insertAll(incomes)
+        val links = source.mapNotNull { row ->
+            row.transferPeerSmsId?.let { TransferPairKey(row.smsId, it) }
         }
+        val dismissed = source.flatMap { row ->
+            row.dismissedTransferKeys.orEmpty().map { TransferPairKey(row.smsId, it) }
+        }
+        transfers.restoreTransactions(expenses, incomes, links, dismissed)
 
         val categoryMappings = DataBackupManager.convertToCategoryMappingEntities(
             backupData.categoryMappings.orEmpty()

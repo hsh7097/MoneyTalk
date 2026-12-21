@@ -43,6 +43,7 @@ import com.sanha.moneytalk.feature.categoryreview.ui.CategoryReviewActivity
 import com.sanha.moneytalk.feature.categorysettings.ui.CategorySettingsActivity
 import com.sanha.moneytalk.feature.settings.ui.coachmark.settingsCoachMarkSteps
 import com.sanha.moneytalk.feature.smssettings.ui.SmsSettingsActivity
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertSettingsActivity
 import com.sanha.moneytalk.feature.storerulesettings.ui.StoreRuleSettingsActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -254,6 +255,8 @@ fun SettingsScreen(
                 SettingsDataSection(
                     uiState = uiState,
                     onIntent = viewModel::onIntent,
+                    onOpenSpendingAlerts = { SpendingAlertSettingsActivity.open(context) },
+                    onOpenTransactionSettings = { NotificationAccessHelper.openTransactionNotificationSettings(context) },
                     onOpenNotificationAccess = { NotificationAccessHelper.openNotificationListenerSettings(context) },
                     onOpenSmsSettings = { SmsSettingsActivity.open(context) },
                     onOpenGoogleDrive = {

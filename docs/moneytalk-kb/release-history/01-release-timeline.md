@@ -12,6 +12,12 @@ status: draft
 
 > 기준: 흡수된 릴리스 변경 이력 원문에서 향후 작업 판단에 필요한 변화만 추린 KB용 요약
 
+## 2026-12
+
+| 변화 | 의미 | 관련 KB |
+|---|---|---|
+| 1.1.0 (24) 배포 후보 | 카카오뱅크·국민은행 수집 및 취소 판정, 누락 확인과 환불 연결, 이체 쌍 확인과 해제, 홈·가계부·분석 개선. DB v8 → v9 → v10. 스토어 게시 여부와 분리한다. | [수집](../sms-parsing/06-ingestion-contract.md), [거래·집계](../finance-data/README.md), [화면](../screen-requirements/01-screen-requirements-index.md) |
+
 ## 2026-07
 
 | 변화 | 의미 | 관련 KB |

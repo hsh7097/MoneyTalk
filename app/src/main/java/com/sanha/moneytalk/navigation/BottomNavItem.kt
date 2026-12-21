@@ -2,11 +2,11 @@ package com.sanha.moneytalk.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
@@ -36,8 +36,8 @@ val bottomNavItems = listOf(
     BottomNavItem(
         route = Screen.Chat.route,
         titleRes = R.string.nav_chat,
-        selectedIcon = Icons.Filled.Chat,
-        unselectedIcon = Icons.Outlined.Chat
+        selectedIcon = Icons.Filled.Insights,
+        unselectedIcon = Icons.Outlined.Insights
     ),
     BottomNavItem(
         route = Screen.Settings.route,

@@ -1,7 +1,12 @@
 package com.sanha.moneytalk.feature.home.data
 
 import com.sanha.moneytalk.core.database.dao.IncomeDao
+import com.sanha.moneytalk.core.database.dao.PendingIncomeClassification
+import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.model.Category
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.refund.isRefund
 import com.sanha.moneytalk.core.sms.RefundIncomeSemanticDedupe
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -22,11 +27,45 @@ class IncomeRepository @Inject constructor(
 
     suspend fun insertIngested(income: IncomeEntity): Long? = incomeDao.insertIngested(income)
 
+    suspend fun reconcileIngested(income: IncomeEntity, duplicateId: Long?): Long? =
+        incomeDao.reconcileIngested(income, duplicateId)
+
     suspend fun update(income: IncomeEntity) = incomeDao.update(income)
 
     suspend fun delete(income: IncomeEntity) = incomeDao.delete(income)
 
     suspend fun deleteById(id: Long) = incomeDao.deleteById(id)
+
+    suspend fun refundsInPeriod(start: Long, end: Long) = incomeDao.refundsInPeriod(start, end)
+
+    suspend fun refundsForExpenses(keys: List<String>): List<IncomeEntity> =
+        keys.distinct().chunked(500).flatMap { incomeDao.refundsForExpenses(it) }
+
+    /** 원결제 표시용으로 다른 달의 연결도 포함하되 월별 차감액과 섞지 않는다. */
+    suspend fun returnedByPurchase(
+        purchases: List<ExpenseEntity>,
+        visibleIncomes: (List<IncomeEntity>) -> List<IncomeEntity>
+    ): Map<String, Int> {
+        val linked = refundsForExpenses(purchases.map { it.smsId })
+        if (linked.isEmpty()) return emptyMap()
+        return RefundLedger.reconcile(visibleIncomes(linked), purchases, linked).records
+            .filter { it.isLinked }
+            .groupBy { it.refund.refundExpenseSmsId.orEmpty() }
+            .mapValues { (_, rows) -> rows.sumOf { it.refund.amount } }
+    }
+
+    suspend fun refundLedger(
+        rows: List<IncomeEntity>,
+        visiblePurchases: (List<ExpenseEntity>) -> List<ExpenseEntity> = { it }
+    ): RefundLedger {
+        val refunds = rows.filter { it.isRefund }
+        if (refunds.isEmpty()) return RefundLedger()
+        val keys = refunds.mapNotNull { it.refundExpenseSmsId }.distinct()
+        val purchases = keys.chunked(500).flatMap { incomeDao.refundPurchases(it) }
+        return RefundLedger.reconcile(refunds, visiblePurchases(purchases), refundsForExpenses(keys))
+    }
+
+    suspend fun markRefundDeposit(id: Long) = incomeDao.markRefundDeposit(id)
 
     suspend fun getIncomeById(id: Long): IncomeEntity? = incomeDao.getIncomeById(id)
 
@@ -79,35 +118,30 @@ class IncomeRepository @Inject constructor(
     }
 
     private suspend fun deleteSemanticRefundDuplicates(): Int {
-        val kept = mutableListOf<IncomeEntity>()
-        val deleteIds = mutableSetOf<Long>()
-
-        incomeDao.getAllIncomesOnce()
-            .sortedBy { it.id }
-            .forEach { income ->
-                val duplicateIndex = kept.indexOfFirst { keptIncome ->
-                    RefundIncomeSemanticDedupe.isPotentialDuplicate(
-                        candidate = income,
-                        existing = keptIncome
-                    )
-                }
-
-                if (duplicateIndex < 0) {
+        var removed = 0
+        val groups = incomeDao.getAllIncomesOnce().groupBy { it.amount }
+        for (group in groups.values) {
+            if (group.size < 2 || group.none(RefundIncomeSemanticDedupe::isRefundNotice)) continue
+            val kept = mutableListOf<IncomeEntity>()
+            for (income in group.sortedBy { it.id }) {
+                val index = kept.indexOfFirst { RefundIncomeSemanticDedupe.isPotentialDuplicate(income, it) }
+                if (index == -1) {
                     kept += income
-                    return@forEach
+                    continue
                 }
-
-                val duplicate = kept[duplicateIndex]
-                if (RefundIncomeSemanticDedupe.shouldPreferCandidate(income, duplicate)) {
-                    if (duplicate.id > 0L) deleteIds += duplicate.id
-                    kept[duplicateIndex] = income
-                } else if (income.id > 0L) {
-                    deleteIds += income.id
+                val duplicate = kept[index]
+                val preferIncome = RefundIncomeSemanticDedupe.shouldPreferCandidate(income, duplicate)
+                val winner = if (preferIncome) income else duplicate
+                val loser = if (preferIncome) duplicate else income
+                if (incomeDao.mergeRefundDuplicate(winner, loser)) {
+                    kept[index] = if (winner.type == "입금") winner.copy(type = "환불") else winner
+                    removed++
+                } else {
+                    kept += income
                 }
             }
-
-        deleteIds.forEach { id -> incomeDao.deleteById(id) }
-        return deleteIds.size
+        }
+        return removed
     }
 
     /** 메모 업데이트 */
@@ -119,16 +153,21 @@ class IncomeRepository @Inject constructor(
         incomeDao.searchIncomes(query)
 
     /** 미분류 수입 조회 (분류 파이프라인용) */
-    suspend fun getUnclassifiedIncomes(): List<IncomeEntity> =
-        incomeDao.getUnclassifiedIncomes()
+    internal suspend fun getPendingClassifications(): List<PendingIncomeClassification> =
+        incomeDao.getPendingClassifications(Category.incomeEntries.map { it.displayName })
 
     /** 미분류 수입 수 조회 */
     suspend fun getUnclassifiedIncomeCount(): Int =
         incomeDao.getUnclassifiedIncomeCount()
 
-    /** source 기준 카테고리 일괄 변경 (미분류 항목만) */
-    suspend fun updateCategoryBySource(source: String, newCategory: String): Int =
-        incomeDao.updateCategoryBySource(source, newCategory)
+    /** SQLite 바인드 한도를 넘지 않도록 조회한 행 ID를 나눠 저장한다. */
+    internal suspend fun classifyPendingIncomes(group: IncomeClassificationGroup, category: String): Int {
+        if (category.isBlank() || category == Category.INCOME_UNCLASSIFIED.displayName) return 0
+        val sample = group.sample
+        return group.ids.chunked(500).sumOf { ids ->
+            incomeDao.classifyPendingIncomes(ids, sample.source, sample.type, sample.description, category)
+        }
+    }
 
     /** 설명/출처 키워드 기준 카테고리 일괄 변경 */
     suspend fun updateCategoryByKeyword(keyword: String, newCategory: String): Int =

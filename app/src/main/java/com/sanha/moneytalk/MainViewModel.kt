@@ -36,12 +36,15 @@ import com.sanha.moneytalk.core.sync.SyncCoverageRecordCounts
 import com.sanha.moneytalk.core.sync.SyncCoverageRecorder
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
+import com.sanha.moneytalk.feature.home.data.PersonalStoreIndex
+import com.sanha.moneytalk.core.firebase.PlayAiConsent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +79,7 @@ class MainViewModel @Inject constructor(
     private val expenseRepository: ExpenseRepository,
     private val storedIncomeSourceRepairer: StoredIncomeSourceRepairer,
     private val categoryClassifierService: CategoryClassifierService,
+    private val personalStoreIndex: PersonalStoreIndex,
     private val smsSyncMessageReader: SmsSyncMessageReader,
     private val settingsDataStore: SettingsDataStore,
     private val dataRefreshEvent: DataRefreshEvent,
@@ -132,8 +136,7 @@ class MainViewModel @Inject constructor(
                 showEngineSummary = state.showEngineSummary,
                 engineSummaryTotalSms = state.engineSummaryTotalSms,
                 engineSummaryPatterns = state.engineSummaryPatterns,
-                engineSummaryExpenses = state.engineSummaryExpenses,
-                engineSummaryIncomes = state.engineSummaryIncomes,
+                engineSummaryAdded = state.engineSummaryAdded,
                 showFullSyncAdDialog = state.showFullSyncAdDialog,
                 fullSyncAdYear = state.fullSyncAdYear,
                 fullSyncAdMonth = state.fullSyncAdMonth,
@@ -173,6 +176,11 @@ class MainViewModel @Inject constructor(
         normalizeStoredCardNames()
         observeSyncCoverage()
         observeDataRefreshEvents()
+        if (PlayAiConsent.isRelease) {
+            viewModelScope.launch {
+                PlayAiConsent.activated.collect { tryResumeClassification() }
+            }
+        }
         rewardAdManager.preloadAd()
     }
 
@@ -391,6 +399,7 @@ class MainViewModel @Inject constructor(
     private data class SyncResult(
         val expenseCount: Int,
         val incomeCount: Int,
+        val refundCount: Int = 0,
         val reconciledExpenseCount: Int = 0,
         val reconciledIncomeCount: Int = 0,
         val repairedIncomeSourceCount: Int = 0,
@@ -497,8 +506,7 @@ class MainViewModel @Inject constructor(
                                 showEngineSummary = true,
                                 engineSummaryTotalSms = result.stats.totalInput,
                                 engineSummaryPatterns = result.stats.newPatternsCreated,
-                                engineSummaryExpenses = result.expenseCount,
-                                engineSummaryIncomes = result.incomeCount
+                                engineSummaryAdded = buildResultMessage(result)
                             )
                         }
                     } else {
@@ -513,7 +521,7 @@ class MainViewModel @Inject constructor(
                             )
                         }
                         if (hasData) {
-                            snackbarBus.show(buildResultMessage(result.expenseCount, result.incomeCount))
+                            snackbarBus.show(buildResultMessage(result))
                         }
                     }
                 } else {
@@ -532,7 +540,7 @@ class MainViewModel @Inject constructor(
             } finally {
                 isSyncRunning.set(false)
                 if (syncCompleted && !pendingSilentSyncRequest) {
-                    scheduleResumeClassificationAfterSync()
+                    scheduleResumeClassificationAfterSync(registrationEpoch)
                 }
                 drainPendingSilentSyncIfNeeded()
             }
@@ -556,21 +564,24 @@ class MainViewModel @Inject constructor(
         )
     }
 
-    /** 결과 메시지 빌드 헬퍼 */
-    private fun buildResultMessage(
-        expenseCount: Int,
-        incomeCount: Int,
-        repairedIncomeSourceCount: Int = 0
-    ): String = when {
-        expenseCount > 0 && incomeCount > 0 ->
-            "${expenseCount}건의 지출, ${incomeCount}건의 수입이 추가되었습니다"
-        expenseCount > 0 ->
-            "${expenseCount}건의 새 지출이 추가되었습니다"
-        incomeCount > 0 ->
-            "${incomeCount}건의 새 수입이 추가되었습니다"
-        repairedIncomeSourceCount > 0 ->
-            appContext.getString(R.string.sync_income_source_repaired, repairedIncomeSourceCount)
-        else -> "새로운 내역이 없습니다"
+    /** 초기 안내와 이후 동기화 알림은 환불과 일반 수입을 구분한다. */
+    private fun buildResultMessage(result: SyncResult): String {
+        val income = result.incomeCount - result.refundCount
+        val parts = buildList {
+            if (result.expenseCount > 0) {
+                add(appContext.getString(R.string.engine_summary_expense_count, result.expenseCount))
+            }
+            if (result.refundCount > 0) {
+                add(appContext.getString(R.string.engine_summary_refund_count, result.refundCount))
+            }
+            if (income > 0) add(appContext.getString(R.string.engine_summary_income_count, income))
+        }
+        return when {
+            parts.isNotEmpty() -> appContext.getString(R.string.engine_summary_registered, parts.joinToString(" · "))
+            result.repairedIncomeSourceCount > 0 ->
+                appContext.getString(R.string.sync_income_source_repaired, result.repairedIncomeSourceCount)
+            else -> appContext.getString(R.string.sync_no_new_transactions)
+        }
     }
 
     /**
@@ -644,7 +655,10 @@ class MainViewModel @Inject constructor(
                 acquireSyncClassificationOwnership(registrationEpoch)
                 val preparedRequest = prepareSyncRequest(targetMonthRange, readPlan)
                 val result = withContext(Dispatchers.IO) {
-                    syncSmsV2Internal(preparedRequest.readPlan, updateLastSyncTime, silent, registrationEpoch)
+                    syncSmsV2Internal(
+                        preparedRequest.readPlan, updateLastSyncTime, silent, registrationEpoch,
+                        allowRemoteCategory = trigger == SyncCoverageTrigger.MANUAL_MONTH_UNLOCK
+                    )
                 }
 
                 recordSuccessfulSyncCoverage(preparedRequest.targetMonthRange, trigger, result)
@@ -661,7 +675,7 @@ class MainViewModel @Inject constructor(
             } finally {
                 isSyncRunning.set(false)
                 if (syncCompleted && !pendingSilentSyncRequest) {
-                    scheduleResumeClassificationAfterSync()
+                    scheduleResumeClassificationAfterSync(registrationEpoch)
                 }
                 drainPendingSilentSyncIfNeeded()
             }
@@ -711,11 +725,11 @@ class MainViewModel @Inject constructor(
     }
 
     /** 현재 sync Job의 completion callback이 소유권을 해제한 뒤 잔여 분류를 시도한다. */
-    private suspend fun scheduleResumeClassificationAfterSync() {
+    private suspend fun scheduleResumeClassificationAfterSync(registrationEpoch: Long) {
         val completedSyncJob = coroutineContext[Job] ?: return
         viewModelScope.launch {
             completedSyncJob.join()
-            tryResumeClassification()
+            tryResumeClassification(registrationEpoch)
         }
     }
 
@@ -738,7 +752,8 @@ class MainViewModel @Inject constructor(
         readPlan: SyncReadPlan,
         updateLastSyncTime: Boolean,
         silent: Boolean,
-        registrationEpoch: Long
+        registrationEpoch: Long,
+        allowRemoteCategory: Boolean = false
     ): SyncResult {
         // 제외 키워드 설정
         val userExcludeKeywords = smsExclusionRepository.getUserKeywords()
@@ -811,7 +826,8 @@ class MainViewModel @Inject constructor(
         val writeResult = smsIngestionWriter.write(
             expenses = targetFilteredResult.expenses,
             incomes = targetFilteredResult.incomes,
-            registrationEpoch = registrationEpoch
+            registrationEpoch = registrationEpoch,
+            allowRemoteCategory = allowRemoteCategory
         ) { progress ->
             _uiState.update {
                 it.copy(
@@ -837,6 +853,7 @@ class MainViewModel @Inject constructor(
         return SyncResult(
             expenseCount = expenseSaveResult.newCount,
             incomeCount = incomeSaveResult.newCount,
+            refundCount = incomeSaveResult.newRefundCount,
             reconciledExpenseCount = expenseSaveResult.reconciledCount,
             reconciledIncomeCount = incomeSaveResult.reconciledCount,
             repairedIncomeSourceCount = repairedIncomeSourceCount,
@@ -904,8 +921,7 @@ class MainViewModel @Inject constructor(
     /**
      * 동기화 후처리 (카테고리 캐시 정리, lastSyncTime 갱신)
      *
-     * 카테고리 분류는 saveExpenses()에서 DB INSERT 전에 완료하므로 여기서는 생략합니다.
-     * 잔여 미분류 항목은 tryResumeClassification()에서 백그라운드로 처리됩니다.
+     * 증분 저장은 로컬 분류만 기다린다. 미분류는 저장과 화면 갱신 후 tryResumeClassification()에서 처리한다.
      */
     private suspend fun postSyncCleanup(
         updateLastSyncTime: Boolean,
@@ -973,11 +989,7 @@ class MainViewModel @Inject constructor(
             notifyDataChanged()
         }
 
-        val resultMessage = buildResultMessage(
-            expenseCount = result.expenseCount,
-            incomeCount = result.incomeCount,
-            repairedIncomeSourceCount = result.repairedIncomeSourceCount
-        )
+        val resultMessage = buildResultMessage(result)
 
         if (silent || _uiState.value.syncDialogDismissed) {
             _uiState.update { it.copy(isSyncing = false) }
@@ -1344,30 +1356,32 @@ class MainViewModel @Inject constructor(
     // ========== resume 시 자동 분류 ==========
 
     /**
-     * resume 시 미분류 항목 자동 분류 시도
-     * 조건: (1) 동기화 미진행 (2) 분류 미진행 (3) 미분류 항목 존재
+     * resume 또는 Play 동의 시 미분류 항목과 누락된 가게명 임베딩을 확인한다.
+     * 미분류 항목이 없어도 기존 가게명 전환이 남아 있을 수 있다.
      *
      * 동기화 Job이 전역 분류 소유권을 유지하고 완료 뒤 이 경로를 다시 예약하므로,
      * 동기화 중에는 별도 분류를 시작하지 않는다.
      */
-    private fun tryResumeClassification() {
-        val registrationEpoch = classificationState.captureRegistrationEpoch() ?: return
+    private fun tryResumeClassification(registrationEpoch: Long? = classificationState.captureRegistrationEpoch()) {
+        if (registrationEpoch == null || !classificationState.isRegistrationEpochCurrent(registrationEpoch)) return
         if (_uiState.value.isSyncing) return
         if (classificationState.isRunning.value) return
         if (!isResumeClassificationChecking.compareAndSet(false, true)) return
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val canAttemptRemote = categoryClassifierService.canAttemptGeminiClassification()
+                val expenseCount = categoryClassifierService.getUnclassifiedCount()
+                val incomeCount = categoryClassifierService.getUnclassifiedIncomeCount()
+                MoneyTalkLogger.classificationCounts(expenseCount, incomeCount)
+                val hasUnclassified = expenseCount > 0 || incomeCount > 0
+                val canAttemptRemote = hasUnclassified && categoryClassifierService.canAttemptGeminiClassification()
                 if (canAttemptRemote) {
                     hasRunLocalOnlyResumeClassification.set(false)
-                } else if (hasRunLocalOnlyResumeClassification.get()) {
-                    return@launch
                 }
+                val shouldClassify = hasUnclassified && !hasRunLocalOnlyResumeClassification.get()
+                if (!shouldClassify && !personalStoreIndex.hasPending()) return@launch
 
                 if (!classificationState.isRegistrationEpochCurrent(registrationEpoch)) return@launch
-                val unclassifiedCount = categoryClassifierService.getUnclassifiedCount()
-                if (unclassifiedCount == 0) return@launch
                 if (classificationState.isRunning.value) return@launch
 
                 withContext(Dispatchers.Main) {
@@ -1375,10 +1389,16 @@ class MainViewModel @Inject constructor(
                         !classificationState.isRunning.value
                     ) {
                         launchBackgroundCategoryClassification(
+                            registrationEpoch = registrationEpoch,
+                            shouldClassify = shouldClassify,
                             markLocalOnlyRun = !canAttemptRemote
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MoneyTalkLogger.w("백그라운드 분류 대상 확인 실패: ${e.javaClass.simpleName}")
             } finally {
                 isResumeClassificationChecking.set(false)
             }
@@ -1388,11 +1408,24 @@ class MainViewModel @Inject constructor(
     /**
      * 카테고리 자동 분류를 백그라운드에서 실행 (얼럿 없이 자동)
      */
-    private fun launchBackgroundCategoryClassification(markLocalOnlyRun: Boolean) {
+    private fun launchBackgroundCategoryClassification(
+        registrationEpoch: Long,
+        shouldClassify: Boolean,
+        markLocalOnlyRun: Boolean
+    ) {
         val job = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            launchBackgroundCategoryClassificationInternal(markLocalOnlyRun)
+            if (shouldClassify) launchBackgroundCategoryClassificationInternal(markLocalOnlyRun)
+            coroutineContext.ensureActive()
+            if (!classificationState.isRegistrationEpochCurrent(registrationEpoch)) return@launch
+            try {
+                personalStoreIndex.migrate()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MoneyTalkLogger.w("가게명 임베딩 갱신 실패: ${e.javaClass.simpleName}")
+            }
         }
-        if (classificationState.tryRegisterJob(job)) {
+        if (classificationState.tryRegisterJob(job, expectedEpoch = registrationEpoch)) {
             job.start()
         } else {
             job.cancel()
@@ -1405,14 +1438,11 @@ class MainViewModel @Inject constructor(
     private suspend fun launchBackgroundCategoryClassificationInternal(markLocalOnlyRun: Boolean) {
         try {
             val count = categoryClassifierService.getUnclassifiedCount()
-            if (count == 0) {
-                return
+            val phase1Count = if (count > 0) {
+                categoryClassifierService.classifyUnclassifiedExpenses(maxStoreCount = 50)
+            } else {
+                0
             }
-
-
-            val phase1Count = categoryClassifierService.classifyUnclassifiedExpenses(
-                maxStoreCount = 50
-            )
             if (markLocalOnlyRun) {
                 hasRunLocalOnlyResumeClassification.set(true)
             }

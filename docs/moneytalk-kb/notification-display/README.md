@@ -30,18 +30,21 @@ Notification Display는 SMS/앱 알림/RCS 입력을 파싱해 거래를 저장�
 
 | 파일 | 역할 |
 |---|---|
-| `core/notification/SmsNotificationManager.kt` | 알림 채널 생성, 지출/수입 알림 표시, 앱 진입 시 거래 알림 정리 |
+| `core/notification/SmsNotificationManager.kt` | 알림 채널 생성, 지출/수입 알림 표시, 거래별 알림 정리 |
 | `core/notification/TransactionNotificationIntents.kt` | 본문 편집/삭제/통계 제외 버튼의 거래 유형·Long ID별 PendingIntent |
 | `core/notification/TransactionNotificationActionReceiver.kt` | 삭제/통계 제외 버튼에서 기존 단건 서비스 호출 후 해당 알림만 정리 |
 | `core/sms/SmsInstantProcessor.kt` | 거래 저장 성공 후 사용자 알림 표시 여부 결정 |
 | `MoneyTalkApplication.kt` | 앱 시작 시 알림 채널 생성 |
-| `MainActivity.kt` | 앱 진입 시 MoneyTalk 거래 알림 정리 |
+| `MainActivity.kt` | 앱 재진입 시 상단 거래 알림 정리와 미확인 전면 알림 복구 |
 | `SettingsScreen.kt`, `SettingsViewModel.kt` | 거래 알림 사용 여부와 알림 접근 설정 row |
 
 ## 핵심 경계
 
+- 지출·수입 모두 `R.drawable.ic_notification`을 작은 아이콘으로 지정한다. 체크 없이 영수증과 지갑을 분리한 흰색 벡터이며 투명 영역은 유지한다. 시스템이 상태바 색을 적용하므로 런처 배경이나 컬러 로고를 넣지 않는다. [시작 화면과 아이콘](../onboarding/README.md#시작-화면과-아이콘)을 참고한다.
+
 - 알림 채널은 `sms_transaction_v2`이며 importance는 HIGH다.
 - Android 13 이상은 `POST_NOTIFICATIONS` 권한이 없으면 표시하지 않는다.
+- 인트로와 [홈 안내](../coachmark/01-feature-flow.md#결제-알림-안내)에서 두 알림을 소개한다. 상단 거래 알림과 전면 소비 알림은 각각 기본 해제다. 앱의 알림 허용 여부와 거래 채널 차단 여부를 `NotificationAccessHelper.canPostTransactions`로 확인하고, 차단돼 있으면 해당 시스템 설정을 연다. 외부 알림을 읽는 앱 알림 접근 권한과 별개다.
 - 지출 알림은 설정의 거래 알림 toggle과 제외 카드 정책을 모두 통과해야 한다.
 - 수입 알림은 설정의 거래 알림 toggle을 통과해야 하며, 복원 중복/환불 중복 치환이면 표시하지 않는다.
 - listener 재연결에서 active notification을 재처리할 때는 `showUserNotification=false`로 저장만 보강한다.

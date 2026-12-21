@@ -15,6 +15,10 @@ status: draft
 
 App Functions 기능은 assistant/agent가 앱 내부 데이터를 조회하거나 일부 설정/거래를 수정할 수 있게 노출하는 기능이다.
 
+## 조회 금액 기준
+
+월간 요약, 지출 합계·분류·일별·월별·예산은 표시 대상 지출에서 원결제에 연결한 환불을 환불일에 뺀다. 수입에는 통계에 포함하는 이체 입금을 더하고 환불은 제외한다. [내 계좌 이체](../finance-data/README.md)로 묶은 두 건은 수입·지출 합계에서 모두 제외한다. 개별 거래 조회와 변경에는 원본 거래만 사용한다. `MoneyTalkFinanceSummaryReader`, `MoneyTalkChatAppFunctionReader`와 `RefundLedger`를 함께 확인한다.
+
 ## 먼저 볼 파일
 
 | 문서 | 역할 | 언제 보는가 |

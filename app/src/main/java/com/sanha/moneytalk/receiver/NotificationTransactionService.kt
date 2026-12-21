@@ -1,5 +1,6 @@
 package com.sanha.moneytalk.receiver
 
+import android.app.Notification
 import android.content.ComponentName
 import android.net.Uri
 import android.provider.Telephony
@@ -8,9 +9,11 @@ import android.service.notification.StatusBarNotification
 import com.sanha.moneytalk.core.notification.FinancialAppDiscoveryRepository
 import com.sanha.moneytalk.core.sms.SmsInstantProcessor
 import com.sanha.moneytalk.core.sms.SmsFallbackScheduler
+import com.sanha.moneytalk.core.sms.SmsInput
 import com.sanha.moneytalk.core.sms.SmsReaderV2
 import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertController
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -41,6 +44,7 @@ class NotificationTransactionService : NotificationListenerService() {
         fun smsReaderV2(): SmsReaderV2
         fun financialAppDiscoveryRepository(): FinancialAppDiscoveryRepository
         fun fallbackScheduler(): SmsFallbackScheduler
+        fun spendingAlerts(): SpendingAlertController
     }
 
     companion object {
@@ -58,11 +62,14 @@ class NotificationTransactionService : NotificationListenerService() {
         val address: String,
         val body: String,
         val timestamp: Long,
-        val channel: String
+        val channel: String,
+        val sentAt: Long? = null
     )
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val processedNotifications = ConcurrentHashMap<String, Long>()
+    // 메인 스레드에서 수신·통화 중 알림만 추적한다. 알림 내용이나 발신자는 읽지 않는다.
+    private val callKeys = mutableSetOf<String>()
 
     private val entryPoint: ServiceEntryPoint by lazy {
         EntryPointAccessors.fromApplication(
@@ -76,11 +83,19 @@ class NotificationTransactionService : NotificationListenerService() {
         NotificationContentParser.selfPackageName = applicationContext.packageName
         MoneyTalkLogger.i("[NotiService] 알림 리스너 연결")
 
-        scope.launch { processActiveNotifications() }
+        val current = runCatching { activeNotifications.toList() }.getOrElse { e ->
+            MoneyTalkLogger.w("[NotiService] 활성 알림 조회 실패: ${e.message}")
+            emptyList()
+        }
+        callKeys.clear()
+        current.filter { it.notification.category == Notification.CATEGORY_CALL }.mapTo(callKeys) { it.key }
+        entryPoint.spendingAlerts().callNotification(callKeys.isNotEmpty())
+        scope.launch { processActiveNotifications(current) }
         scope.launch { entryPoint.financialAppDiscoveryRepository().refreshRemoteAppsIfNeeded() }
     }
 
     override fun onListenerDisconnected() {
+        clearCalls()
         super.onListenerDisconnected()
         MoneyTalkLogger.w("[NotiService] 알림 리스너 연결 해제 → 재바인드 요청")
         val componentName = ComponentName(
@@ -96,6 +111,12 @@ class NotificationTransactionService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
+        if (sbn.notification.category == Notification.CATEGORY_CALL) {
+            if (callKeys.add(sbn.key)) entryPoint.spendingAlerts().callNotification(true)
+            return
+        }
+        // 일부 전화 앱은 같은 키의 수신 알림을 부재중 알림으로 교체한다.
+        removeCall(sbn.key)
 
         scope.launch {
             try {
@@ -106,16 +127,12 @@ class NotificationTransactionService : NotificationListenerService() {
         }
     }
 
-    private suspend fun processActiveNotifications() {
-        val notifications = runCatching { activeNotifications.toList() }
-            .getOrElse { e ->
-                MoneyTalkLogger.w("[NotiService] 활성 알림 조회 실패: ${e.message}")
-                emptyList()
-            }
+    private suspend fun processActiveNotifications(notifications: List<StatusBarNotification>) {
         if (notifications.isEmpty()) return
 
         MoneyTalkLogger.i("[NotiService] 활성 알림 재검사: ${notifications.size}건")
         notifications.forEach { sbn ->
+            if (sbn.notification.category == Notification.CATEGORY_CALL) return@forEach
             runCatching {
                 // 리스너 재연결은 기존 알림을 다시 보여주는 경로이므로 저장만 보강한다.
                 processNotification(
@@ -237,10 +254,21 @@ class NotificationTransactionService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        // no-op
+        sbn?.let { removeCall(it.key) }
+    }
+
+    private fun removeCall(key: String) {
+        if (callKeys.remove(key) && callKeys.isEmpty()) entryPoint.spendingAlerts().callNotification(false)
+    }
+
+    private fun clearCalls() {
+        if (callKeys.isEmpty()) return
+        callKeys.clear()
+        entryPoint.spendingAlerts().callNotification(false)
     }
 
     override fun onDestroy() {
+        clearCalls()
         scope.cancel()
         super.onDestroy()
     }
@@ -283,7 +311,8 @@ class NotificationTransactionService : NotificationListenerService() {
                 arrayOf(
                     Telephony.Sms.ADDRESS,
                     Telephony.Sms.BODY,
-                    Telephony.Sms.DATE
+                    Telephony.Sms.DATE,
+                    Telephony.Sms.DATE_SENT
                 ),
                 "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} <= ?",
                 arrayOf(start.toString(), end.toString()),
@@ -292,6 +321,7 @@ class NotificationTransactionService : NotificationListenerService() {
                 val addressIndex = cursor.getColumnIndex(Telephony.Sms.ADDRESS)
                 val bodyIndex = cursor.getColumnIndex(Telephony.Sms.BODY)
                 val dateIndex = cursor.getColumnIndex(Telephony.Sms.DATE)
+                val sentAtIndex = cursor.getColumnIndex(Telephony.Sms.DATE_SENT)
 
                 while (cursor.moveToNext()) {
                     val address = cursor.getString(addressIndex) ?: continue
@@ -302,7 +332,8 @@ class NotificationTransactionService : NotificationListenerService() {
                             address = address,
                             body = body,
                             timestamp = timestamp,
-                            channel = "sms_inbox"
+                            channel = "sms_inbox",
+                            sentAt = if (sentAtIndex >= 0) cursor.getLong(sentAtIndex) else 0L
                         )
                     }
                 }
@@ -405,10 +436,17 @@ class NotificationTransactionService : NotificationListenerService() {
         val dataRefreshEvent = entryPoint.dataRefreshEvent()
 
         try {
+            // 알림과 가까운 행은 수신 시각으로 찾고, 저장 키는 직접 수신·일괄 동기화와 맞춘다.
+            val input = message.sentAt?.let {
+                SmsInput.fromInbox(message.address, message.body, message.timestamp, it)
+            }
+            val previous = input?.previousId
+            if (previous != null && instantProcessor.alreadyHandled(previous)) return
+            val timestamp = input?.date ?: message.timestamp
             when (val result = instantProcessor.processAndSave(
                 address = message.address,
                 body = message.body,
-                timestampMillis = message.timestamp,
+                timestampMillis = timestamp,
                 showUserNotification = showUserNotification
             )) {
                 is SmsInstantProcessor.Result.Expense -> {
@@ -428,7 +466,7 @@ class NotificationTransactionService : NotificationListenerService() {
 
                 is SmsInstantProcessor.Result.Deferred -> {
                     entryPoint.fallbackScheduler().enqueue(
-                        message.address, message.body, message.timestamp, fallbackToken
+                        message.address, message.body, timestamp, fallbackToken
                     )
                     dataRefreshEvent.emitSuspend(DataRefreshEvent.RefreshType.SMS_RECEIVED)
                 }

@@ -10,6 +10,8 @@ import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.util.CardVisibilityFilter
 import com.sanha.moneytalk.core.util.DataQuery
+import com.sanha.moneytalk.core.util.RefundScope
+import java.time.ZoneId
 import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.core.util.QueryResult
 import com.sanha.moneytalk.core.util.QueryType
@@ -23,6 +25,13 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import android.content.Context
+import com.sanha.moneytalk.R
+import com.sanha.moneytalk.core.database.dao.LedgerSearchTerm
+import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
+import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.refund.isEarnedIncome
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 
@@ -34,7 +43,8 @@ class ChatQueryExecutor @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
     private val smsExclusionRepository: com.sanha.moneytalk.core.database.SmsExclusionRepository,
     private val budgetDao: BudgetDao,
-    private val analyticsCalculator: ChatAnalyticsCalculator
+    private val analyticsCalculator: ChatAnalyticsCalculator,
+    @ApplicationContext private val context: Context
 ) {
     private val numberFormat = NumberFormat.getNumberInstance(Locale.KOREA)
 
@@ -42,21 +52,69 @@ class ChatQueryExecutor @Inject constructor(
         expenses: List<ExpenseEntity>,
         statsOnly: Boolean = false
     ): List<ExpenseEntity> {
-        val excludedCardNames = ownedCardRepository.getExcludedCardNames()
-        val visibleExpenses = CardVisibilityFilter.filterVisibleExpenses(expenses, excludedCardNames)
-        if (!statsOnly) return visibleExpenses
-        return visibleExpenses.filter { it.isIncludedInExpenseStats() }
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+        val filtered = visible.expenses(expenses)
+        return if (statsOnly) filtered.filter { it.isIncludedInExpenseStats() } else filtered
     }
 
     private suspend fun getVisibleStatsExpensesByDateRange(
         startTimestamp: Long,
         endTimestamp: Long
     ): List<ExpenseEntity> {
-        return filterVisibleExpenses(
-            expenseRepository.getExpensesByDateRangeOnce(startTimestamp, endTimestamp),
-            statsOnly = true
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+        val expenses = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(startTimestamp, endTimestamp))
+        val refunds = visible.incomes(incomeRepository.refundsInPeriod(startTimestamp, endTimestamp))
+        return expenses.filter { it.isIncludedInExpenseStats() } +
+            incomeRepository.refundLedger(refunds, visible::expenses).adjustments()
+    }
+
+    private fun scoped(rows: List<ExpenseEntity>, query: DataQuery): List<ExpenseEntity> {
+        val issuer = query.cardName?.takeIf { it.isNotBlank() }?.let(LedgerSearchTerm::parse)
+        val names = query.category?.let { name ->
+            val category = Category.fromDisplayName(name)
+            if (category == Category.ETC && category.displayName != name) setOf(name)
+            else category.displayNamesIncludingSub.toSet()
+        }
+        return rows.filter { row ->
+            (issuer == null || issuer.matchesIssuer(row.cardName, row.senderAddress)) &&
+                (names == null || row.category in names)
+        }
+    }
+
+    /** 환불 질의는 기기 내에서만 계산하며 확정과 연결 대기를 분리한다. */
+    suspend fun refundSummary(scope: RefundScope): String {
+        val zone = ZoneId.systemDefault()
+        val (start, end) = scope.calendarMonth?.let { month ->
+            month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() to
+                month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+        } ?: getDefaultQueryDateRange(needsFullRange = false)
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+        val rows = visible.incomes(incomeRepository.refundsInPeriod(start, end))
+        val issuer = scope.issuer?.let(LedgerSearchTerm::parse)
+        val refunds = incomeRepository.refundLedger(rows, visible::expenses).records.filter { row ->
+            if (!row.isConfirmed) return@filter false
+            val purchase = row.purchase
+            issuer == null || issuer.matchesIssuer("", row.refund.senderAddress) ||
+                (purchase != null && issuer.matchesIssuer(purchase.cardName, purchase.senderAddress))
+        }
+        val linked = refunds.filter { it.isLinked }
+        val pending = refunds.filter { it.needsReview }
+        val dismissed = refunds.filter { it.isDismissed }
+        val period = context.getString(
+            R.string.analysis_scope, DateUtils.formatDateTime(start).take(10), DateUtils.formatDateTime(end).take(10)
+        )
+        return context.getString(
+            R.string.lookup_refund_summary,
+            listOfNotNull(period, scope.issuer).joinToString(" · "),
+            refunds.size, won(refunds.sumOf { it.refund.amount.toLong() }),
+            linked.size, won(linked.sumOf { it.refund.amount.toLong() }),
+            pending.size, won(pending.sumOf { it.refund.amount.toLong() })
+        ) + if (dismissed.isEmpty()) "" else context.getString(
+            R.string.lookup_refund_dismissed, dismissed.size, won(dismissed.sumOf { it.refund.amount.toLong() })
         )
     }
+
+    private fun won(amount: Long) = context.getString(R.string.review_money, amount)
 
     private fun categoryTotals(expenses: List<ExpenseEntity>): List<Pair<String, Int>> {
         return expenses
@@ -114,35 +172,36 @@ class ChatQueryExecutor @Inject constructor(
 
         return when (query.type) {
             QueryType.TOTAL_EXPENSE -> {
-                val expenses = getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp)
-                val total = if (query.category != null) {
-                    val cat = Category.fromDisplayName(query.category)
-                    val categoryNames = cat.displayNamesIncludingSub
-                    expenses.filter { it.category in categoryNames }.sumOf { it.amount }
-                } else {
-                    expenses.sumOf { it.amount }
+                val rows = scoped(getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp), query)
+                val category = query.category?.let {
+                    if (Category.fromDisplayName(it).subCategories.isNotEmpty()) context.getString(R.string.lookup_category, it)
+                    else it
                 }
-                val categoryLabel = query.category?.let {
-                    val cat = Category.fromDisplayName(it)
-                    val label = if (cat.subCategories.isNotEmpty()) "$it 하위 포함" else it
-                    " ($label)"
-                } ?: ""
+                val label = listOfNotNull(periodLabel, query.cardName, category).joinToString(" · ")
                 QueryResult(
                     queryType = QueryType.TOTAL_EXPENSE,
-                    data = "총 지출$categoryLabel: ${numberFormat.format(total)}원 ($periodLabel)"
+                    data = context.getString(
+                        R.string.lookup_net, won(rows.sumOf { it.amount.toLong() }), label,
+                        rows.count { it.amount > 0 }, rows.count { it.amount < 0 }
+                    )
                 )
             }
 
             QueryType.TOTAL_INCOME -> {
-                val total = incomeRepository.getTotalIncomeByDateRange(startTimestamp, endTimestamp)
+                val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+                val earned = visible.incomes(incomeRepository.getIncomesByDateRangeOnce(startTimestamp, endTimestamp))
+                    .filter { it.isEarnedIncome }
+                val deposits = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(startTimestamp, endTimestamp))
+                    .filter { it.isIncludedInTransferIncomeStats() }
+                val total = earned.sumOf { it.amount.toLong() } + deposits.sumOf { it.amount.toLong() }
                 QueryResult(
                     queryType = QueryType.TOTAL_INCOME,
-                    data = "총 수입: ${numberFormat.format(total)}원 ($periodLabel)"
+                    data = context.getString(R.string.lookup_income, won(total), periodLabel, earned.size + deposits.size)
                 )
             }
 
             QueryType.EXPENSE_BY_CATEGORY -> {
-                val expenses = getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp)
+                val expenses = scoped(getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp), query)
                 if (query.category != null) {
                     val cat = Category.fromDisplayName(query.category)
                     val categoryNames = cat.displayNamesIncludingSub
@@ -176,34 +235,22 @@ class ChatQueryExecutor @Inject constructor(
             }
 
             QueryType.EXPENSE_LIST -> {
-                val limit = query.limit ?: 50
-                val expenses = filterVisibleExpenses(
-                    if (query.category != null) {
-                        val cat = Category.fromDisplayName(query.category)
-                        val categoryNames = cat.displayNamesIncludingSub
-                        expenseRepository.getExpensesByCategoriesAndDateRangeOnce(
-                            categoryNames,
-                            startTimestamp,
-                            endTimestamp
-                        )
-                    } else {
-                        expenseRepository.getExpensesByDateRangeOnce(startTimestamp, endTimestamp)
-                    },
-                    statsOnly = true
-                )
-                    .take(limit)
-
-                val expenseList = expenses.joinToString("\n") { expense ->
-                    "${DateUtils.formatDateTime(expense.dateTime)} - ${expense.storeName}: ${
-                        numberFormat.format(
-                            expense.amount
-                        )
-                    }원 (${expense.category})${expense.memo?.let { " [메모: $it]" } ?: ""}"
-                }.ifEmpty { "해당 기간 지출 내역이 없습니다." }
-
+                val rows = scoped(getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp), query)
+                    .sortedByDescending { it.dateTime }
+                val selected = rows.take((query.limit ?: 50).coerceIn(1, 100))
+                val entries = selected.joinToString("\n") { row ->
+                    val store = if (row.amount < 0) context.getString(R.string.lookup_refund, row.storeName)
+                        else row.storeName
+                    val details = listOfNotNull(row.category, row.cardName, row.memo).filter { it.isNotBlank() }
+                    context.getString(
+                        R.string.lookup_row, DateUtils.formatDateTime(row.dateTime), store,
+                        won(row.amount.toLong()), details.joinToString(" · ")
+                    )
+                }.ifEmpty { context.getString(R.string.lookup_none) }
+                val label = listOfNotNull(periodLabel, query.cardName, query.category).joinToString(" · ")
                 QueryResult(
                     queryType = QueryType.EXPENSE_LIST,
-                    data = "지출 내역 ($periodLabel):\n$expenseList"
+                    data = context.getString(R.string.lookup_rows, label, rows.size, selected.size, entries)
                 )
             }
 
@@ -252,10 +299,8 @@ class ChatQueryExecutor @Inject constructor(
 
                 // StoreAliasManager를 사용하여 모든 별칭으로 검색
                 val aliases = StoreAliasManager.getAllAliases(storeName)
-                val allExpenses = filterVisibleExpenses(aliases.flatMap { alias ->
-                    expenseRepository.getExpensesByStoreNameContaining(alias)
-                        .filter { it.dateTime in startTimestamp..endTimestamp }
-                }.distinctBy { it.id }, statsOnly = true)
+                val allExpenses = getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp)
+                    .filter { row -> aliases.any { row.storeName.contains(it, ignoreCase = true) } }
                     .sortedByDescending { it.dateTime }
 
                 val total = allExpenses.sumOf { it.amount }
@@ -313,14 +358,15 @@ class ChatQueryExecutor @Inject constructor(
                     allExpenses
                 }
 
-                val totalExpense = allExpenses.sumOf { it.amount }  // 전체 지출 총액 (비율 계산용)
+                val totalExpense = allExpenses.sumOf { it.amount }
+                val positiveTotal = categoryTotals(allExpenses).sumOf { it.second.coerceAtLeast(0) }
 
                 val ratioBreakdown = if (selectedCategory != null) {
                     val categoryTotal = categoryExpenses.sumOf { it.amount }
                     val incomeRatio =
                         if (monthlyIncome > 0) (categoryTotal * 100.0 / monthlyIncome) else 0.0
                     val expenseRatio =
-                        if (totalExpense > 0) (categoryTotal * 100.0 / totalExpense) else 0.0
+                        if (positiveTotal > 0) (categoryTotal.coerceAtLeast(0) * 100.0 / positiveTotal) else 0.0
                     val scopedLabel = if (selectedCategory.subCategories.isNotEmpty()) {
                         "${selectedCategory.displayName} (하위 포함)"
                     } else {
@@ -350,7 +396,7 @@ class ChatQueryExecutor @Inject constructor(
                             val incomeRatio =
                                 if (monthlyIncome > 0) (total * 100.0 / monthlyIncome) else 0.0
                             val expenseRatio =
-                                if (totalExpense > 0) (total * 100.0 / totalExpense) else 0.0
+                                if (positiveTotal > 0) (total.coerceAtLeast(0) * 100.0 / positiveTotal) else 0.0
                             "${category.emoji} ${category.displayName}: ${numberFormat.format(total)}원 (수입의 ${
                                 String.format(
                                     Locale.KOREA,
@@ -385,7 +431,7 @@ class ChatQueryExecutor @Inject constructor(
                 val cardName = query.cardName ?: query.storeName ?: return null
                 val allExpenses =
                     getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp)
-                        .filter { it.cardName.contains(cardName, ignoreCase = true) }
+                        .filter { LedgerSearchTerm.parse(cardName).matchesIssuer(it.cardName, it.senderAddress) }
                         .sortedByDescending { it.dateTime }
 
                 val total = allExpenses.sumOf { it.amount }
@@ -443,9 +489,10 @@ class ChatQueryExecutor @Inject constructor(
 
             QueryType.INCOME_LIST -> {
                 val limit = query.limit ?: 20
-                val incomes =
-                    incomeRepository.getIncomesByDateRangeOnce(startTimestamp, endTimestamp)
-                        .take(limit)
+                val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+                val incomes = visible.incomes(incomeRepository.getIncomesByDateRangeOnce(startTimestamp, endTimestamp))
+                    .filter { it.isEarnedIncome }
+                    .take(limit)
                 val total = incomes.sumOf { it.amount }
                 val incomeList = incomes.joinToString("\n") { income ->
                     "${DateUtils.formatDateTime(income.dateTime)} - ${income.source}: ${

@@ -23,17 +23,18 @@ internal object HomeCategoryExpenseMapper {
         val ranked = expenses.filter { it.category != unclassified }
             .sortedByDescending { it.total }
         val unclassifiedTotal = expenses.filter { it.category == unclassified }.sumOf { it.total }
-        val merged = if (unclassifiedTotal > 0) {
+        val merged = if (unclassifiedTotal != 0) {
             ranked + CategorySum(unclassified, unclassifiedTotal)
         } else {
             ranked
         }
-        val totalExpense = merged.sumOf { it.total }
+        val totalExpense = merged.sumOf { it.total.coerceAtLeast(0) }
 
         return merged.map { item ->
             val budget = budgets[item.category] ?: 0
             val hasBudget = budget > 0
             val ratio = when {
+                item.total <= 0 -> 0f
                 hasBudget -> item.total.toFloat() / budget
                 totalExpense > 0 -> item.total.toFloat() / totalExpense
                 else -> 0f
@@ -42,7 +43,7 @@ internal object HomeCategoryExpenseMapper {
                 category = item.category,
                 total = item.total,
                 percentage = (ratio * 100).toInt(),
-                progress = if (hasBudget) ratio.coerceAtMost(1f) else ratio,
+                progress = ratio.coerceIn(0f, 1f),
                 hasBudget = hasBudget,
                 isOverBudget = hasBudget && item.total > budget,
                 isWarningBudget = hasBudget && ratio in 0.9f..1f

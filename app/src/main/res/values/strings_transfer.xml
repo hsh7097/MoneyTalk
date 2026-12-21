@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_candidates">내 계좌 이체 후보 %d건</string>
+    <string name="transfer_grouped">묶은 이체 %d건</string>
+    <string name="transfer_dismissed">제외한 이체 후보 다시 보기</string>
+    <string name="transfer_review_hint">내 계좌끼리 옮긴 돈이면 두 내역을 묶어 주세요. 기록은 남고 수입과 지출 합계에서 빠져요.</string>
+    <string name="transfer_label">내 계좌 이체</string>
+    <string name="transfer_review_status">가계부에 두 내역을 보관하고 합계에서 제외했어요.</string>
+    <string name="transfer_link">내 계좌 이체로 묶기</string>
+    <string name="transfer_no">아니에요</string>
+    <string name="transfer_unlink">묶기 해제</string>
+    <string name="transfer_restore">후보로 되돌리기</string>
+    <string name="transfer_skipped">이 조합만 후보에서 뺐어요.</string>
+    <string name="transfer_restored">다시 후보에 추가했어요.</string>
+    <string name="transfer_linked">내 계좌 이체로 묶었어요. 수입과 지출 합계에서 뺐어요.</string>
+    <string name="transfer_unlinked">묶기를 해제했어요. 각 거래의 원래 집계 설정을 적용했어요.</string>
+    <string name="transfer_ambiguous">같은 금액의 후보가 여러 개예요. 문자와 거래 상대를 확인하고 한 쌍을 선택해 주세요.</string>
+    <string name="transfer_select">이 두 건 선택</string>
+    <string name="transfer_confirm">이 두 건을 묶을까요?</string>
+    <string name="transfer_priority">문자 시각 차이 2초 이내</string>
+    <string name="transfer_delayed">문자 시각 차이 %d초 이내 · 이체 정보 일치</string>
+    <string name="transfer_expand">펼치기</string>
+    <string name="transfer_fold">접기</string>
+    <string name="transfer_details">%1$s · %2$s</string>
+    <string name="transfer_read_sms">문자 두 건 보기</string>
+    <string name="transfer_hide_sms">문자 접기</string>
+    <string name="transfer_edit_warning">내 계좌 이체로 묶은 거래예요. 금액·일시·유형을 바꾸거나 삭제하면 묶기가 해제돼요.</string>
+    <string name="transfer_notice_time">문자 시각 %s</string>
+</resources>

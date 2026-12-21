@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.sanha.moneytalk.core.firebase.ServiceTier
+import com.sanha.moneytalk.core.recurring.RecurringSettings
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -25,6 +27,9 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class SettingsDataStore @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
+    val recurring by lazy { RecurringSettings(context.dataStore) }
+    val spendingAlerts by lazy { SpendingAlertSettings(context.dataStore) }
+
     companion object {
         private val LEGACY_GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         private val LEGACY_CLAUDE_API_KEY = stringPreferencesKey("claude_api_key")
@@ -32,6 +37,7 @@ class SettingsDataStore @Inject constructor(
         private val LAST_SYNC_TIME = longPreferencesKey("last_sync_time")
         private val LAST_RCS_PROVIDER_SCAN_TIME = longPreferencesKey("last_rcs_provider_scan_time")
         private val MONTH_START_DAY = intPreferencesKey("month_start_day")
+        private val ANALYSIS_INCLUDE_REFUNDS = booleanPreferencesKey("analysis_include_refunds")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val SERVICE_TIER = stringPreferencesKey("service_tier")
         private val REWARD_CHAT_REMAINING = intPreferencesKey("reward_chat_remaining")
@@ -46,7 +52,9 @@ class SettingsDataStore @Inject constructor(
         private val APP_ENTRY_COUNT = intPreferencesKey("app_entry_count")
 
         // ===== 화면별 온보딩 (코치마크) =====
+        const val PAYMENT_ALERT_GUIDE = "payment_alerts"
         private val SCREEN_ONBOARDING_KEYS = mapOf(
+            PAYMENT_ALERT_GUIDE to booleanPreferencesKey("has_seen_payment_alerts_v1"),
             "home" to booleanPreferencesKey("has_seen_home_onboarding_v1"),
             "history" to booleanPreferencesKey("has_seen_history_onboarding_v1"),
             "chat" to booleanPreferencesKey("has_seen_chat_onboarding_v1"),
@@ -108,6 +116,14 @@ class SettingsDataStore @Inject constructor(
     // RCS provider 마지막 성공 scan 시간 가져오기
     suspend fun getLastRcsProviderScanTime(): Long {
         return context.dataStore.data.first()[LAST_RCS_PROVIDER_SCAN_TIME] ?: 0L
+    }
+
+    val analysisIncludeRefundsFlow: Flow<Boolean> = context.dataStore.data.map {
+        it[ANALYSIS_INCLUDE_REFUNDS] ?: true
+    }
+
+    suspend fun saveAnalysisIncludeRefunds(enabled: Boolean) {
+        context.dataStore.edit { it[ANALYSIS_INCLUDE_REFUNDS] = enabled }
     }
 
     // 월 시작일 저장 (1-31)
@@ -251,9 +267,12 @@ class SettingsDataStore @Inject constructor(
     }
 
     /** 온보딩 완료 상태 저장 */
-    suspend fun setOnboardingCompleted(completed: Boolean = true) {
+    suspend fun setOnboardingCompleted(completed: Boolean = true, alertsIntroduced: Boolean = false) {
         context.dataStore.edit { preferences ->
             preferences[ONBOARDING_COMPLETED] = completed
+            if (alertsIntroduced) {
+                preferences[SCREEN_ONBOARDING_KEYS.getValue(PAYMENT_ALERT_GUIDE)] = true
+            }
         }
     }
 

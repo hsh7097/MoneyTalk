@@ -103,15 +103,6 @@ class SmsIncomeFilter @Inject constructor() {
         "자동이체입금", "무통장입금", "계좌입금"
     )
 
-    /** 취소/환불 키워드 (결제 키워드를 포함하지만 실제로는 수입) */
-    private val cancellationKeywordPattern = Regex(
-        """(?:출금|승인|결제|사용|이용)\s*취소|취소\s*(?:승인|완료|처리|환불)?|환불"""
-    )
-
-    private val cancellationNoticePatterns = listOf(
-        Regex("""(?:0?[1-9]|1[0-2])월\s*(?:0?[1-9]|[12]\d|3[01])일\s*이용건\s*(?:0?[1-9]|1[0-2])월\s*(?:0?[1-9]|[12]\d|3[01])일\s*취소완료""")
-    )
-
     /** 수입 제외 키워드 (자동이체 출금 안내 등) */
     private val incomeExcludeKeywords = listOf(
         "자동이체출금", "출금예정", "결제예정", "납부",
@@ -133,8 +124,8 @@ class SmsIncomeFilter @Inject constructor() {
     )
 
     /** 금액 패턴 (사전 컴파일) */
-    private val AMOUNT_PATTERN_WITH_WON = Regex("""[\d,]+원""")
-    private val AMOUNT_PATTERN_NUMBER_ONLY = Regex("""\n[\d,]{3,}\n""")
+    private val AMOUNT_PATTERN_WITH_WON = Regex("""[\d,]+\h*원""")
+    private val debitAmount = Regex("""(?:^|\s)(?:승인|출금|결제)\s*[:：]?\s*\d[\d,]*\h*원(?=\s)""")
 
     // ===== 사용자 제외 키워드 =====
 
@@ -175,26 +166,31 @@ class SmsIncomeFilter @Inject constructor() {
             return SmsType.SKIP to "nonTransactionNotice"
         }
 
-        // 제외 키워드 (광고, 안내 등)
-        val matchedExclude = excludeKeywords.firstOrNull { bodyLower.contains(it) }
-        if (matchedExclude != null) return SmsType.SKIP to "excludeKw[$matchedExclude]"
         val matchedUserExclude = userExcludeKeywords.firstOrNull { bodyLower.contains(it) }
         if (matchedUserExclude != null) return SmsType.SKIP to "userExcludeKw[$matchedUserExclude]"
 
-        if (cancellationNoticePatterns.any { it.containsMatchIn(body) }) {
-            return SmsType.SKIP to "cancellationNotice"
+        val status = RefundSmsPolicy.status(body)
+        if (status == RefundSmsPolicy.Status.PENDING) return SmsType.SKIP to "refundPending"
+        if (status == RefundSmsPolicy.Status.REJECTED) return SmsType.SKIP to "refundRejected"
+
+        val matchedExclude = excludeKeywords.firstOrNull {
+            bodyLower.contains(it) && !(it == "결제금액" && status == RefundSmsPolicy.Status.CONFIRMED)
         }
+        if (matchedExclude != null) return SmsType.SKIP to "excludeKw[$matchedExclude]"
 
         // 2. 금융기관 키워드
         if (financialKeywords.none { bodyLower.contains(it) }) return SmsType.SKIP to "noFinancialKw"
 
         // 3. 금액 패턴
         val hasAmount = AMOUNT_PATTERN_WITH_WON.containsMatchIn(body)
-            || AMOUNT_PATTERN_NUMBER_ONLY.containsMatchIn(body)
+            || IncomeAmountParser.hasAmountLine(body)
         if (!hasAmount) return SmsType.SKIP to "noAmount"
 
         // 4. 취소 → 수입 (결제 키워드보다 우선)
-        if (cancellationKeywordPattern.containsMatchIn(bodyLower)) return SmsType.INCOME to "cancel"
+        if (status == RefundSmsPolicy.Status.CONFIRMED) {
+            return if (IncomeAmountParser.extract(body) > 0) SmsType.INCOME to "cancel"
+            else SmsType.SKIP to "refundAmountUnknown"
+        }
 
         // 5. 수입 제외 키워드 (자동이체 출금 안내 등)
         // 결제 키워드("출금")와 겹치는 안내성 문구를 먼저 제외하여 오분류 방지
@@ -203,7 +199,16 @@ class SmsIncomeFilter @Inject constructor() {
         // 6. 명확한 수입 키워드
         // "입금 ... 출금계좌"처럼 출금 키워드가 보조 설명으로 함께 오는 케이스를 우선 보정
         val matchedPriorityIncome = priorityIncomeKeywords.firstOrNull { bodyLower.contains(it) }
-        if (matchedPriorityIncome != null) return SmsType.INCOME to "incomeKw[$matchedPriorityIncome]"
+        if (matchedPriorityIncome != null) {
+            // 승인·출금 금액 뒤 가맹점명에 '상여'나 '보너스'가 들어갈 수 있다.
+            val debit = debitAmount.find(body)
+            if (debit != null && body.indexOf(matchedPriorityIncome) > debit.range.last &&
+                !body.contains("입금") && !body.contains("받으셨습니다")
+            ) {
+                return SmsType.PAYMENT to "paymentKw"
+            }
+            return SmsType.INCOME to "incomeKw[$matchedPriorityIncome]"
+        }
 
         // 7. 결제 → 지출
         if (paymentKeywords.any { bodyLower.contains(it) }) return SmsType.PAYMENT to "paymentKw"

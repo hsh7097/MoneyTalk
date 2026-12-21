@@ -27,6 +27,16 @@ class MoneyTalkAppFunctionAnalyticsCalculatorTest {
     }
 
     @Test
+    fun adjustmentsReduceSumWithoutCountingAsPurchases() {
+        val metrics = listOf("sum", "count", "avg", "min", "max").map { MoneyTalkAnalyticsMetric(it, "amount") }
+        val result = calculate(listOf(expense(12000), expense(20000), expense(-5000)), metrics = metrics)
+        assertEquals(2, result.filteredCount)
+        assertEquals(listOf(27000, 2, 16000, 12000, 20000), result.results.single().metrics.map { it.value })
+        val later = calculate(listOf(expense(-5000)), metrics = metrics)
+        assertEquals(listOf(-5000, 0, 0, 0, 0), later.results.single().metrics.map { it.value })
+    }
+
+    @Test
     fun filtersApplyBeforeGroupingSortingAndTopN() {
         val result = calculate(
             listOf(expense(2_000, "A"), expense(3_000, "A"), expense(4_500, "B"), expense(1_000, "B")),

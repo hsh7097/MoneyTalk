@@ -1,402 +1,175 @@
 package com.sanha.moneytalk.feature.chat.data
 
+import androidx.room.withTransaction
+import com.sanha.moneytalk.core.database.AppDatabase
+import com.sanha.moneytalk.core.database.OwnedCardRepository
+import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.database.entity.BudgetEntity
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.model.Category
-import com.sanha.moneytalk.core.util.ActionResult
-import com.sanha.moneytalk.core.util.ActionType
+import com.sanha.moneytalk.core.refund.VisibleTransactions
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
-import com.sanha.moneytalk.core.util.DataRefreshEvent
+import com.sanha.moneytalk.core.util.ActionType
 import com.sanha.moneytalk.core.util.CategoryReferenceProvider
 import com.sanha.moneytalk.core.util.DataAction
+import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.core.util.StoreAliasManager
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Locale
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
-/** 채팅에서 허용한 거래/분류/제외 키워드/예산 수정 액션을 실행한다. */
+sealed interface ChatChange {
+    data class Payment(val before: ExpenseEntity?, val after: ExpenseEntity?, val duplicate: Boolean = false) : ChatChange
+    data class Keyword(val keyword: String, val add: Boolean) : ChatChange
+    data class Budget(val before: BudgetEntity?, val after: BudgetEntity) : ChatChange
+}
+
+data class ChatChangePlan(
+    val actions: List<DataAction>,
+    val changes: List<ChatChange>,
+    val createdAt: Long
+)
+
+/** AI가 제안한 조건은 미리보기에서만 사용하고 쓰기는 확인한 개별 행에 한정한다. */
 class ChatActionExecutor @Inject constructor(
+    private val database: AppDatabase,
     private val expenseRepository: ExpenseRepository,
-    private val smsExclusionRepository: com.sanha.moneytalk.core.database.SmsExclusionRepository,
+    private val smsExclusionRepository: SmsExclusionRepository,
+    private val ownedCards: OwnedCardRepository,
     private val categoryReferenceProvider: CategoryReferenceProvider,
     private val dataRefreshEvent: DataRefreshEvent,
     private val budgetDao: BudgetDao
 ) {
-    private val numberFormat = NumberFormat.getNumberInstance(Locale.KOREA)
+    suspend fun preview(actions: List<DataAction>): ChatChangePlan? =
+        database.withTransaction { prepare(actions, System.currentTimeMillis()) }
 
-    private fun normalizeExpenseCategoryName(categoryName: String): String {
-        val trimmed = categoryName.trim()
-        val category = Category.fromDisplayName(trimmed)
-        return if (category == Category.ETC && trimmed != Category.ETC.displayName) {
-            trimmed
-        } else {
-            category.displayName
-        }
-    }
-
-    /**
-     * Gemini가 요청한 액션을 실행
-     */
-    suspend fun execute(action: DataAction): ActionResult {
-        return when (action.type) {
-            ActionType.UPDATE_CATEGORY -> {
-                val expenseId = action.expenseId
-                val newCategory = action.newCategory
-
-                if (expenseId == null || newCategory == null) {
-                    ActionResult(
-                        actionType = ActionType.UPDATE_CATEGORY,
-                        success = false,
-                        message = "지출 ID 또는 새 카테고리가 지정되지 않았습니다."
+    private suspend fun prepare(actions: List<DataAction>, now: Long): ChatChangePlan? {
+        if (actions.isEmpty()) return null
+        val changes = mutableListOf<ChatChange>()
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCards)
+        val ids = mutableSetOf<Long>()
+        val keywords = mutableSetOf<String>()
+        val budgets = mutableSetOf<String>()
+        actions.forEachIndexed { index, action ->
+            when (action.type) {
+                ActionType.ADD_EXPENSE -> {
+                    val store = action.storeName.clean() ?: return null
+                    val amount = action.amount?.takeIf { it > 0 } ?: return null
+                    val date = action.date.clean()?.let { value ->
+                        runCatching { LocalDate.parse(value).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                            .getOrNull() ?: return null
+                    } ?: now
+                    val entry = ExpenseEntity(
+                        amount = amount, storeName = store, category = category(action.newCategory)
+                            ?: Category.UNCLASSIFIED.displayName,
+                        cardName = action.cardName.clean().orEmpty(), dateTime = date, originalSms = "",
+                        smsId = "manual_${now}_$index", memo = action.memo, createdAt = now
                     )
-                } else {
-                    val normalizedCategory = normalizeExpenseCategoryName(newCategory)
-                    val affected = expenseRepository.updateCategoryById(expenseId, normalizedCategory)
-                    if (affected > 0) categoryReferenceProvider.invalidateCache()
-                    ActionResult(
-                        actionType = ActionType.UPDATE_CATEGORY,
-                        success = affected > 0,
-                        message = if (affected > 0) "ID $expenseId 항목의 카테고리를 '$normalizedCategory'(으)로 변경했습니다." else "해당 항목을 찾을 수 없습니다.",
-                        affectedCount = affected
-                    )
+                    if (database.expenseDao().getExpensesBySmsIds(listOf(entry.smsId)).isNotEmpty()) return null
+                    changes += ChatChange.Payment(null, entry)
                 }
-            }
-
-            ActionType.UPDATE_CATEGORY_BY_STORE -> {
-                val storeName = action.storeName
-                val newCategory = action.newCategory
-
-                if (storeName == null || newCategory == null) {
-                    ActionResult(
-                        actionType = ActionType.UPDATE_CATEGORY_BY_STORE,
-                        success = false,
-                        message = "가게명 또는 새 카테고리가 지정되지 않았습니다."
+                ActionType.ADD_SMS_EXCLUSION, ActionType.REMOVE_SMS_EXCLUSION -> {
+                    val key = action.searchKeyword.clean()?.lowercase() ?: return null
+                    val add = action.type == ActionType.ADD_SMS_EXCLUSION
+                    val existing = smsExclusionRepository.getAllKeywords().firstOrNull { it.keyword == key }
+                    if (add != (existing == null) || existing?.source == "default" || !keywords.add(key)) return null
+                    changes += ChatChange.Keyword(key, add)
+                }
+                ActionType.SET_BUDGET -> {
+                    val name = category(action.category ?: action.newCategory) ?: return null
+                    val amount = action.amount?.takeIf { it >= 0 } ?: return null
+                    if (!budgets.add(name)) return null
+                    val old = budgetDao.getBudgetByCategory(name, "default")
+                    changes += ChatChange.Budget(old, BudgetEntity(name, amount, "default"))
+                }
+                else -> {
+                    val rows = visible.expenses(targets(action)).sortedBy { it.id }
+                    if (rows.isEmpty()) return null
+                    val deleting = action.type in setOf(
+                        ActionType.DELETE_EXPENSE, ActionType.DELETE_BY_KEYWORD, ActionType.DELETE_DUPLICATES
                     )
-                } else {
-                    val normalizedCategory = normalizeExpenseCategoryName(newCategory)
-                    // StoreAliasManager를 사용하여 모든 별칭에 대해 업데이트
-                    val aliases = StoreAliasManager.getAllAliases(storeName)
-                    var totalAffected = 0
-                    for (alias in aliases) {
-                        totalAffected += expenseRepository.updateCategoryByStoreNameContaining(
-                            alias,
-                            normalizedCategory
-                        )
+                    if (deleting || action.type == ActionType.UPDATE_AMOUNT) {
+                        if (rows.any { it.transferPeerSmsId != null }) return null
+                        // 원결제의 삭제나 감액으로 환불 연결이 무효화되는 경우는 직접 편집으로 넘긴다.
+                        if (rows.map { it.smsId }.chunked(500).any {
+                                database.incomeDao().refundsForExpenses(it).isNotEmpty()
+                            }) return null
                     }
-                    if (totalAffected > 0) categoryReferenceProvider.invalidateCache()
-                    ActionResult(
-                        actionType = ActionType.UPDATE_CATEGORY_BY_STORE,
-                        success = totalAffected > 0,
-                        message = if (totalAffected > 0) "'$storeName' 관련 ${totalAffected}건의 카테고리를 '$normalizedCategory'(으)로 변경했습니다." else "'$storeName' 관련 항목을 찾을 수 없습니다.",
-                        affectedCount = totalAffected
-                    )
-                }
-            }
-
-            ActionType.UPDATE_CATEGORY_BY_KEYWORD -> {
-                val keyword = action.searchKeyword
-                val newCategory = action.newCategory
-
-                if (keyword == null || newCategory == null) {
-                    ActionResult(
-                        actionType = ActionType.UPDATE_CATEGORY_BY_KEYWORD,
-                        success = false,
-                        message = "검색 키워드 또는 새 카테고리가 지정되지 않았습니다."
-                    )
-                } else {
-                    val normalizedCategory = normalizeExpenseCategoryName(newCategory)
-                    // StoreAliasManager를 사용하여 모든 별칭에 대해 업데이트
-                    val aliases = StoreAliasManager.getAllAliases(keyword)
-                    var totalAffected = 0
-                    for (alias in aliases) {
-                        totalAffected += expenseRepository.updateCategoryByStoreNameContaining(
-                            alias,
-                            normalizedCategory
-                        )
-                    }
-                    if (totalAffected > 0) categoryReferenceProvider.invalidateCache()
-                    ActionResult(
-                        actionType = ActionType.UPDATE_CATEGORY_BY_KEYWORD,
-                        success = totalAffected > 0,
-                        message = if (totalAffected > 0) "'$keyword' 관련 ${totalAffected}건의 카테고리를 '$normalizedCategory'(으)로 변경했습니다." else "'$keyword' 관련 항목을 찾을 수 없습니다.",
-                        affectedCount = totalAffected
-                    )
-                }
-            }
-
-            ActionType.DELETE_EXPENSE -> {
-                val expenseId = action.expenseId
-
-                if (expenseId == null) {
-                    ActionResult(
-                        actionType = ActionType.DELETE_EXPENSE,
-                        success = false,
-                        message = "삭제할 지출 ID가 지정되지 않았습니다."
-                    )
-                } else {
-                    val expense = expenseRepository.getExpenseById(expenseId)
-                    if (expense != null) {
-                        DeletedSmsTracker.markDeleted(expense.smsId)
-                        expenseRepository.deleteById(expenseId)
-                        ActionResult(
-                            actionType = ActionType.DELETE_EXPENSE,
-                            success = true,
-                            message = "ID $expenseId 항목 (${expense.storeName}: ${
-                                numberFormat.format(
-                                    expense.amount
-                                )
-                            }원)을 삭제했습니다.",
-                            affectedCount = 1
-                        )
-                    } else {
-                        ActionResult(
-                            actionType = ActionType.DELETE_EXPENSE,
-                            success = false,
-                            message = "ID $expenseId 항목을 찾을 수 없습니다."
-                        )
-                    }
-                }
-            }
-
-            ActionType.DELETE_BY_KEYWORD -> {
-                val keyword = action.searchKeyword
-                if (keyword.isNullOrBlank()) {
-                    ActionResult(
-                        actionType = ActionType.DELETE_BY_KEYWORD,
-                        success = false,
-                        message = "삭제할 검색 키워드가 지정되지 않았습니다."
-                    )
-                } else {
-                    val deletedCount = expenseRepository.deleteByKeyword(keyword)
-                    ActionResult(
-                        actionType = ActionType.DELETE_BY_KEYWORD,
-                        success = deletedCount > 0,
-                        message = if (deletedCount > 0) "'$keyword' 포함 항목 ${deletedCount}건을 삭제했습니다." else "'$keyword' 포함 항목이 없습니다.",
-                        affectedCount = deletedCount
-                    )
-                }
-            }
-
-            ActionType.DELETE_DUPLICATES -> {
-                val deletedCount = expenseRepository.deleteDuplicates()
-                ActionResult(
-                    actionType = ActionType.DELETE_DUPLICATES,
-                    success = deletedCount > 0,
-                    message = if (deletedCount > 0) "중복 ${deletedCount}건을 삭제했습니다." else "중복 항목이 없습니다.",
-                    affectedCount = deletedCount
-                )
-            }
-
-            ActionType.ADD_EXPENSE -> {
-                val storeName = action.storeName
-                val amount = action.amount
-                val dateStr = action.date
-
-                if (storeName.isNullOrBlank() || amount == null || amount <= 0) {
-                    ActionResult(
-                        actionType = ActionType.ADD_EXPENSE,
-                        success = false,
-                        message = "가게명과 금액은 필수입니다."
-                    )
-                } else {
-                    val dateTime = if (!dateStr.isNullOrBlank()) {
-                        try {
-                            SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).parse(dateStr)?.time
-                                ?: System.currentTimeMillis()
-                        } catch (e: Exception) {
-                            System.currentTimeMillis()
+                    for (row in rows) {
+                        if (!ids.add(row.id)) return null
+                        val after = when (action.type) {
+                            ActionType.UPDATE_CATEGORY, ActionType.UPDATE_CATEGORY_BY_STORE,
+                            ActionType.UPDATE_CATEGORY_BY_KEYWORD -> row.copy(category = category(action.newCategory) ?: return null)
+                            ActionType.UPDATE_AMOUNT -> row.copy(amount = action.newAmount?.takeIf { it > 0 } ?: return null)
+                            ActionType.UPDATE_STORE_NAME -> row.copy(storeName = action.newStoreName.clean() ?: return null)
+                            ActionType.UPDATE_MEMO -> row.copy(memo = action.memo?.trim() ?: return null)
+                            else -> if (deleting) null else return null
                         }
-                    } else {
-                        System.currentTimeMillis()
+                        if (row != after) changes += ChatChange.Payment(row, after, action.type == ActionType.DELETE_DUPLICATES)
                     }
-
-                    val expense = ExpenseEntity(
-                        storeName = storeName,
-                        amount = amount,
-                        dateTime = dateTime,
-                        cardName = action.cardName ?: "수동입력",
-                        category = action.newCategory?.let(::normalizeExpenseCategoryName) ?: "미분류",
-                        originalSms = "",
-                        smsId = "manual_${System.currentTimeMillis()}",
-                        memo = action.memo
-                    )
-                    val id = expenseRepository.insert(expense)
-                    ActionResult(
-                        actionType = ActionType.ADD_EXPENSE,
-                        success = true,
-                        message = "'$storeName' ${numberFormat.format(amount)}원 지출을 추가했습니다. (ID: $id)",
-                        affectedCount = 1
-                    )
-                }
-            }
-
-            ActionType.UPDATE_MEMO -> {
-                val expenseId = action.expenseId
-                if (expenseId == null) {
-                    ActionResult(
-                        actionType = ActionType.UPDATE_MEMO,
-                        success = false,
-                        message = "수정할 지출 ID가 지정되지 않았습니다."
-                    )
-                } else {
-                    val expense = expenseRepository.getExpenseById(expenseId)
-                    if (expense != null) {
-                        val count = expenseRepository.updateMemo(expenseId, action.memo)
-                        ActionResult(
-                            actionType = ActionType.UPDATE_MEMO,
-                            success = count > 0,
-                            message = "ID $expenseId (${expense.storeName})의 메모를 '${action.memo ?: ""}'(으)로 수정했습니다.",
-                            affectedCount = count
-                        )
-                    } else {
-                        ActionResult(
-                            actionType = ActionType.UPDATE_MEMO,
-                            success = false,
-                            message = "ID $expenseId 항목을 찾을 수 없습니다."
-                        )
-                    }
-                }
-            }
-
-            ActionType.UPDATE_STORE_NAME -> {
-                val id = action.expenseId
-                val name = action.newStoreName
-                if (id == null || name.isNullOrBlank()) {
-                    ActionResult(
-                        actionType = ActionType.UPDATE_STORE_NAME,
-                        success = false,
-                        message = "수정할 지출 ID와 새 가게명은 필수입니다."
-                    )
-                } else {
-                    val expense = expenseRepository.getExpenseById(id)
-                    if (expense != null) {
-                        val oldName = expense.storeName
-                        val count = expenseRepository.updateStoreName(id, name)
-                        ActionResult(
-                            actionType = ActionType.UPDATE_STORE_NAME,
-                            success = count > 0,
-                            message = "ID ${id}의 가게명을 '$oldName' → '$name'(으)로 수정했습니다.",
-                            affectedCount = count
-                        )
-                    } else {
-                        ActionResult(
-                            actionType = ActionType.UPDATE_STORE_NAME,
-                            success = false,
-                            message = "ID $id 항목을 찾을 수 없습니다."
-                        )
-                    }
-                }
-            }
-
-            ActionType.UPDATE_AMOUNT -> {
-                val expenseId = action.expenseId
-                val newAmount = action.newAmount
-                if (expenseId == null || newAmount == null || newAmount <= 0) {
-                    ActionResult(
-                        actionType = ActionType.UPDATE_AMOUNT,
-                        success = false,
-                        message = "수정할 지출 ID와 새 금액은 필수입니다."
-                    )
-                } else {
-                    val expense = expenseRepository.getExpenseById(expenseId)
-                    if (expense != null) {
-                        val oldAmount = expense.amount
-                        val count = expenseRepository.updateAmount(expenseId, newAmount)
-                        ActionResult(
-                            actionType = ActionType.UPDATE_AMOUNT,
-                            success = count > 0,
-                            message = "ID $expenseId (${expense.storeName})의 금액을 ${
-                                numberFormat.format(
-                                    oldAmount
-                                )
-                            }원 → ${numberFormat.format(newAmount)}원으로 수정했습니다.",
-                            affectedCount = count
-                        )
-                    } else {
-                        ActionResult(
-                            actionType = ActionType.UPDATE_AMOUNT,
-                            success = false,
-                            message = "ID $expenseId 항목을 찾을 수 없습니다."
-                        )
-                    }
-                }
-            }
-
-            ActionType.ADD_SMS_EXCLUSION -> {
-                val keyword = action.searchKeyword
-                if (keyword.isNullOrBlank()) {
-                    ActionResult(
-                        actionType = ActionType.ADD_SMS_EXCLUSION,
-                        success = false,
-                        message = "추가할 제외 키워드가 필요합니다."
-                    )
-                } else {
-                    val added = smsExclusionRepository.addKeyword(keyword, source = "chat")
-                    ActionResult(
-                        actionType = ActionType.ADD_SMS_EXCLUSION,
-                        success = added,
-                        message = if (added) "\"$keyword\" 키워드를 SMS 제외 목록에 추가했습니다. 다음 동기화부터 적용됩니다."
-                        else "\"$keyword\" 키워드가 이미 존재합니다.",
-                        affectedCount = if (added) 1 else 0
-                    )
-                }
-            }
-
-            ActionType.REMOVE_SMS_EXCLUSION -> {
-                val keyword = action.searchKeyword
-                if (keyword.isNullOrBlank()) {
-                    ActionResult(
-                        actionType = ActionType.REMOVE_SMS_EXCLUSION,
-                        success = false,
-                        message = "삭제할 제외 키워드가 필요합니다."
-                    )
-                } else {
-                    val deleted = smsExclusionRepository.removeKeyword(keyword)
-                    ActionResult(
-                        actionType = ActionType.REMOVE_SMS_EXCLUSION,
-                        success = deleted > 0,
-                        message = if (deleted > 0) "\"$keyword\" 키워드를 SMS 제외 목록에서 삭제했습니다."
-                        else "\"$keyword\" 키워드를 찾을 수 없거나 기본 키워드라 삭제할 수 없습니다.",
-                        affectedCount = deleted
-                    )
-                }
-            }
-
-            ActionType.SET_BUDGET -> {
-                val targetCategory = action.category ?: action.newCategory
-                val amount = action.amount
-                if (targetCategory.isNullOrBlank() || amount == null) {
-                    ActionResult(
-                        actionType = ActionType.SET_BUDGET,
-                        success = false,
-                        message = "카테고리 또는 금액이 지정되지 않았습니다."
-                    )
-                } else {
-                    val normalizedCategory = if (targetCategory == "전체") {
-                        targetCategory
-                    } else {
-                        normalizeExpenseCategoryName(targetCategory)
-                    }
-                    budgetDao.insert(
-                        BudgetEntity(
-                            category = normalizedCategory,
-                            monthlyLimit = amount,
-                            yearMonth = "default"
-                        )
-                    )
-                    dataRefreshEvent.emit(DataRefreshEvent.RefreshType.TRANSACTION_ADDED)
-                    ActionResult(
-                        actionType = ActionType.SET_BUDGET,
-                        success = true,
-                        message = "'$normalizedCategory' 카테고리의 월 예산을 ${numberFormat.format(amount)}원으로 설정했습니다.",
-                        affectedCount = 1
-                    )
                 }
             }
         }
+        if (changes.isEmpty()) return null
+        return ChatChangePlan(actions, changes, now)
     }
 
+    private suspend fun targets(action: DataAction): List<ExpenseEntity> = when (action.type) {
+        ActionType.DELETE_DUPLICATES -> expenseRepository.getDuplicateExpenses()
+        ActionType.DELETE_BY_KEYWORD -> {
+            val keyword = action.searchKeyword.clean()
+            if (keyword == null) emptyList() else expenseRepository.getAllExpensesOnce().filter { row ->
+                listOf(row.storeName, row.category, row.cardName, row.memo.orEmpty()).any { it.contains(keyword, true) }
+            }
+        }
+        ActionType.UPDATE_CATEGORY_BY_STORE, ActionType.UPDATE_CATEGORY_BY_KEYWORD -> {
+            val store = if (action.type == ActionType.UPDATE_CATEGORY_BY_STORE) action.storeName else action.searchKeyword
+            val aliases = store.clean()?.let { StoreAliasManager.getAllAliases(it) }.orEmpty().filter { it.isNotBlank() }
+            expenseRepository.getAllExpensesOnce().filter { row -> aliases.any { row.storeName.contains(it, true) } }
+        }
+        else -> listOfNotNull(action.expenseId?.let { expenseRepository.getExpenseById(it) })
+    }
+
+    suspend fun applyConfirmed(plan: ChatChangePlan, selected: Set<Int>): Boolean {
+        if (selected.isEmpty() || selected.any { it !in plan.changes.indices }) return false
+        val rows = selected.sorted().map { plan.changes[it] }
+        val applied = database.withTransaction {
+            if (prepare(plan.actions, plan.createdAt) != plan) return@withTransaction false
+            for (change in rows) {
+                when (change) {
+                    is ChatChange.Payment -> when {
+                        change.after == null -> expenseRepository.delete(requireNotNull(change.before))
+                        change.before == null -> expenseRepository.insert(change.after)
+                        else -> expenseRepository.update(change.after)
+                    }
+                    is ChatChange.Budget -> budgetDao.insert(change.after)
+                    is ChatChange.Keyword -> if (change.add) {
+                        check(smsExclusionRepository.addKeyword(change.keyword, source = "chat"))
+                    } else {
+                        check(smsExclusionRepository.removeKeyword(change.keyword) == 1)
+                    }
+                }
+            }
+            true
+        }
+        if (applied) {
+            val payments = rows.filterIsInstance<ChatChange.Payment>()
+            payments.filter { it.after == null && !it.duplicate }.forEach { row ->
+                row.before?.let { DeletedSmsTracker.markDeleted(it.smsId) }
+            }
+            if (payments.any { it.before?.category != it.after?.category }) categoryReferenceProvider.invalidateCache()
+            dataRefreshEvent.emit(DataRefreshEvent.RefreshType.TRANSACTION_ADDED)
+        }
+        return applied
+    }
+
+    private fun String?.clean() = this?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun category(input: String?): String? {
+        val value = input.clean() ?: return null
+        val category = Category.fromDisplayName(value)
+        return if (category == Category.ETC && value != Category.ETC.displayName) value else category.displayName
+    }
 }

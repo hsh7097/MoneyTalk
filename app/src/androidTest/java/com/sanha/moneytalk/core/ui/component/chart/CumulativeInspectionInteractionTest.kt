@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -60,6 +61,7 @@ class CumulativeInspectionInteractionTest {
     @get:Rule val compose = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val period = mutableStateOf(LocalDate.parse("2026-08-19"))
+    private val primaryColor = Color(0xFF1D5FC4)
 
     @Test fun tapAndHeldDragInspectActualDatesAndEnabledRawAmountsThenCloseOrMonthChangeClears() {
         showChart()
@@ -158,12 +160,24 @@ class CumulativeInspectionInteractionTest {
                 }
             }
         }
-        compose.waitForIdle()
+        // Vico의 모델 갱신은 Compose idle 후에도 진행될 수 있다. 첫 선이 그려진 뒤에만 터치한다.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            val bitmap = compose.onNodeWithTag("cumulative-inspection-chart").captureToImage().asAndroidBitmap()
+            try {
+                val row = IntArray(bitmap.width)
+                (0 until bitmap.height step 2).any { y ->
+                    bitmap.getPixels(row, 0, row.size, 0, y, row.size, 1)
+                    primaryColor.toArgb() in row
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
     }
 
     private fun fixture() = object : SpendingTrendInfo {
         override val title = "Cumulative inspection fixture"
-        override val primaryLine = line("current fixture", 10_000, Color(0xFF1D5FC4))
+        override val primaryLine = line("current fixture", 10_000, primaryColor)
         override val toggleableLines = listOf(
             ToggleableLine(line("previous fixture", 5_000, Color.Gray), true),
             ToggleableLine(line("average fixture", 2_000, Color(0xFF8E24AA)), false)

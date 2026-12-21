@@ -40,7 +40,15 @@ History는 내역 탭의 목록/달력/필터/상세 다이얼로그와 거래 �
 4. `ExpenseRepository`, `IncomeRepository`, `OwnedCardRepository`, `SettingsDataStore`
 5. `HistoryPageData`, `TransactionListItem`
 6. `HistoryCalendar`, `HistoryFilter`, `HistoryDialogs`, `HistoryHeader`
-7. `TransactionEditActivity` 또는 거래 상세 다이얼로그
+7. 일반 거래는 `TransactionEditActivity` 또는 거래 상세 다이얼로그, 환불 행은 `TransactionReviewSheet`
+
+## 금액과 검색
+
+- `HistoryViewModel.buildPage`에서 월·검색 공통으로 표시 카드, 제외 키워드, 거래 유형, 분류와 고정 상태를 적용한다. 순지출은 원결제에 연결한 금액만 환불일에 차감한다. 부분 환불을 포함해 원결제 행에는 전체 기간 반환 상태를 표시한다.
+- `LedgerSearchTerm`은 원 단위 숫자, 천 단위 쉼표와 발신번호 별칭을 처리한다. 국가코드가 붙었던 기존 카카오뱅크·국민은행·국민카드 행도 조회한다. 환불 차감액이 결제를 넘는 날짜나 검색 결과에는 음수 순지출을 표시한다. 검색어의 `%`와 `_`는 일반 문자다. 가게 검색에서 원결제에 연결한 환불도 보이며 지출과 수입의 동일한 행 번호는 충돌하지 않는다.
+- 검색 비어 있음, 필터 적용, 결과 없음은 별도로 표시한다. 빈 검색 결과에는 월 수집 버튼을 붙이지 않는다.
+
+- `내 계좌 이체` 검색과 이체 필터에서 묶은 출금·입금 원본을 함께 찾는다. 양쪽 행의 기존 분류는 보존하며 표시에는 내 계좌 이체와 통계 제외를 쓴다. 날짜순·금액순·사용처순, 달력과 날짜 상세에서 같은 집계 규칙을 쓴다. 필터 결과가 비면 금액순 헤더도 숨긴다.
 
 ## 작업 판단
 

@@ -29,6 +29,18 @@
         }
       },
       "expense": {
+        "1d4cc92dd97858bdeb7e12ec": {
+          "type": "expense",
+          "priority": 941,
+          "bodyRegex": "\\A\\s*(?:\\[Web발신\\]\\s*)?\\[(?<card>KB)\\]\\h*(?<date>\\d{2}/\\d{2}\\h+\\d{2}:\\d{2})\\h*\\n\\h*\\d+\\*+\\d+\\h*\\n\\h*(?<store>[^\\n]+?)\\h*\\n\\h*(?![^\\n]*(?:취소|예정|거절|실패))[^\\n]*(?:출금[^\\n]*|출)\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\h*\\n\\h*잔액\\h*[-+]?[\\d,]+\\h*원?\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "5055c87dc698bfdc4ce01438": {
           "type": "expense",
           "priority": 930,
@@ -45,18 +57,6 @@
           "type": "expense",
           "priority": 935,
           "bodyRegex": "(?s)(?:\\[Web\\ubc1c\\uc2e0\\]\\s*)?\\[(?<card>KB)\\](?<date>\\d{2}/\\d{2}\\s+\\d{2}:\\d{2})\\s*\\n\\d+\\*+\\d+\\s*(?<store>[^\\n]+?)\\s*\\ucd9c\\uae08\\s*\\n\\s*(?<amount>[\\d,]+)\\s*\\n\\s*\\uc794\\uc561[\\d,]+\\s*$",
-          "amountGroup": "amount",
-          "storeGroup": "store",
-          "cardGroup": "card",
-          "dateGroup": "date",
-          "status": "ACTIVE",
-          "source": "asset",
-          "version": 1
-        },
-        "b14ea5f9b414f6b85541b8a9": {
-          "type": "expense",
-          "priority": 900,
-          "bodyRegex": "(?s)(?:\\[Web\\ubc1c\\uc2e0\\]\\s*)?\\[(?<card>KB)\\](?<date>\\d{2}/\\d{2}\\s+\\d{2}:\\d{2})\\s*\\n\\d+\\*+\\d+\\s*\\n(?<store>[^\\n]+)\\s*\\n(?:(?:[^\\n]*\\ucd9c\\uae08[^\\n]*|[^\\n]*\\ucd9c\\s*))\\s*\\n(?<amount>[\\d,]+)\\s*\\n\\uc794\\uc561[\\d,]+",
           "amountGroup": "amount",
           "storeGroup": "store",
           "cardGroup": "card",
@@ -308,7 +308,33 @@
           "version": 1
         }
       },
+      "payment": {
+        "59c4f3867a390682e81f3c4c": {
+          "type": "payment",
+          "priority": 925,
+          "bodyRegex": "\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>KB국민카드)[\\d*]+\\h+승인\\h*\\n\\h*\\S+\\*+\\S+\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h+(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01]))\\h*\\n\\h*(?<store>[^\\n]+?)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      },
       "expense": {
+        "371bb24801373ec51d2c9e9f": {
+          "type": "expense",
+          "priority": 927,
+          "bodyRegex": "(?m)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>KB국민체크)[\\d*]+\\h*\\n\\h*승인\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h*\\n\\h*(?<store>[^\\n]+?)\\h*\\n\\h*고객명\\h*\\n\\h*\\S+님\\h*\\n\\h*승인시각\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "540e3ec97cfb58e8ff2be667": {
           "type": "expense",
           "priority": 870,
@@ -777,6 +803,30 @@
     },
     "15993333": {
       "expense": {
+        "934da2e433048f8416939af4": {
+          "type": "expense",
+          "priority": 935,
+          "bodyRegex": "\\A\\s*(?:\\[Web발신\\]\\s*)?\\[(?<card>카카오뱅크)\\]\\h*\\h*\\n\\h*[^\\n]+\\([\\d*]+\\)\\h*\\n\\h*(?<date>\\d{2}/\\d{2}\\h+\\d{2}:\\d{2})\\h*\\n\\h*출금\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h*\\n\\h*(?<store>[^\\n]+?)\\h*\\n\\h*잔액\\h*[-+]?[\\d,]+\\h*원\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
+        "5c61af690fdd00a76b2dc16c": {
+          "type": "expense",
+          "priority": 935,
+          "bodyRegex": "\\A\\s*(?:\\[Web발신\\]\\s*)?\\[(?<card>카카오뱅크)\\]\\h*카드\\h*결제\\h*\\n\\h*[^\\n]+\\([\\d*]+\\)\\h*\\n\\h*(?<date>\\d{2}/\\d{2}\\h+\\d{2}:\\d{2})\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h*\\n\\h*(?<store>[^\\n]+?)\\h*\\n\\h*잔액\\h*[-+]?[\\d,]+\\h*원\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "b8b27604d590f5fea1de7cc2": {
           "type": "expense",
           "priority": 920,
@@ -786,30 +836,6 @@
           "cardGroup": "card",
           "dateGroup": "date",
           "status": "INACTIVE",
-          "source": "asset",
-          "version": 1
-        },
-        "35af1f3115a125845d1294ec": {
-          "type": "expense",
-          "priority": 930,
-          "bodyRegex": "(?s)(?:\\[Web\\ubc1c\\uc2e0\\]\\s*)?\\[(?<card>\\uce74\\uce74\\uc624\\ubc45\\ud06c)\\]\\s*\\uce74\\ub4dc\\uacb0\\uc81c\\s*\\n\\s*[^\\n]+\\([\\d*]+\\)\\s*\\n\\s*(?<date>\\d{2}/\\d{2}\\s+\\d{2}:\\d{2})\\s*\\n\\s*(?<amount>[\\d,]+)\\uc6d0\\s*\\n\\s*(?<store>[^\\n]+?)\\s*\\n\\s*\\uc794\\uc561\\s*[-+]?[\\d,]+\\uc6d0\\s*$",
-          "amountGroup": "amount",
-          "storeGroup": "store",
-          "cardGroup": "card",
-          "dateGroup": "date",
-          "status": "ACTIVE",
-          "source": "asset",
-          "version": 1
-        },
-        "f66aea16b79deef0b86bf689": {
-          "type": "expense",
-          "priority": 920,
-          "bodyRegex": "(?s)(?:\\[Web\\ubc1c\\uc2e0\\]\\s*)?\\[(?<card>\\uce74\\uce74\\uc624\\ubc45\\ud06c)\\]\\s*\\n\\s*[^\\n]+\\([\\d*]+\\)\\s*\\n\\s*(?<date>\\d{2}/\\d{2}\\s+\\d{2}:\\d{2})\\s*\\n\\s*\\ucd9c\\uae08\\s+(?<amount>[\\d,]+)\\uc6d0\\s*\\n\\s*(?<store>[^\\n]+?)\\s*\\n\\s*\\uc794\\uc561\\s*[-+]?[\\d,]+\\uc6d0\\s*$",
-          "amountGroup": "amount",
-          "storeGroup": "store",
-          "cardGroup": "card",
-          "dateGroup": "date",
-          "status": "ACTIVE",
           "source": "asset",
           "version": 1
         }

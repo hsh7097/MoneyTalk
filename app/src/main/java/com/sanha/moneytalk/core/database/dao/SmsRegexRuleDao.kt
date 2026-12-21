@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.sanha.moneytalk.core.database.entity.SmsRegexRuleEntity
 
 /**
@@ -19,6 +20,30 @@ interface SmsRegexRuleDao {
     /** 다건 룰 upsert */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(rules: List<SmsRegexRuleEntity>)
+
+    /** 앱을 다시 열 때 기존 원격 규칙과 로컬 학습 이력을 초기화하지 않는다. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(rules: List<SmsRegexRuleEntity>)
+
+    /** 원격 정책(활성 여부, 우선순위)과 기기에 쌓인 매칭 통계를 분리한다. */
+    @Transaction
+    suspend fun mergeRemote(rules: List<SmsRegexRuleEntity>) {
+        val updates = rules.mapNotNull { incoming ->
+            val local = getRule(incoming.senderAddress, incoming.type, incoming.ruleKey)
+                ?: return@mapNotNull incoming
+            when {
+                local.version > incoming.version -> null
+                local.bodyRegex != incoming.bodyRegex -> incoming
+                else -> incoming.copy(
+                    matchCount = local.matchCount,
+                    failCount = local.failCount,
+                    lastMatchedAt = local.lastMatchedAt,
+                    createdAt = local.createdAt
+                )
+            }
+        }
+        if (updates.isNotEmpty()) insertAll(updates)
+    }
 
     /** sender 기준 ACTIVE 룰 조회 (우선순위 높은 순) */
     @Query(

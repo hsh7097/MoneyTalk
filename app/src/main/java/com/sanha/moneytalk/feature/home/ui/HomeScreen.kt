@@ -1,6 +1,7 @@
 package com.sanha.moneytalk.feature.home.ui
 
 import androidx.activity.ComponentActivity
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +20,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sanha.moneytalk.feature.home.recurring.FixedReviewState
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.sanha.moneytalk.core.refund.isRefund
+import com.sanha.moneytalk.feature.review.ReviewPeriod
+import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.sanha.moneytalk.MainViewModel
+import com.sanha.moneytalk.feature.spendingalert.PaymentAlertGuide
 import com.sanha.moneytalk.ScreenSyncUiState
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionDialog
@@ -67,10 +75,22 @@ fun HomeScreen(
 ) {
     HomeTheme {
     val context = LocalContext.current
+    var reviewPeriod by remember(context) { mutableStateOf<ReviewPeriod?>(null) }
+    reviewPeriod?.let { range ->
+        TransactionReviewSheet(
+            period = range,
+            onRequestSmsPermission = onRequestSmsPermission,
+            onDismiss = { reviewPeriod = null }
+        )
+    }
     val quickActions: TransactionQuickActionViewModel = hiltViewModel(key = "HomeQuickActions")
     TransactionQuickActionDialog(quickActions)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshForDateChange() }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val fixedState by viewModel.fixedReview.state.collectAsStateWithLifecycle(initialValue = FixedReviewState())
+    LaunchedEffect(viewModel.fixedReview) {
+        viewModel.fixedReview.notices.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
 
     // Activity-scoped MainViewModel (동기화/권한/광고 상태 참조)
     val mainViewModel: MainViewModel = hiltViewModel(
@@ -135,16 +155,22 @@ fun HomeScreen(
     val currentMonthKey = MonthKey(uiState.selectedYear, uiState.selectedMonth)
     val currentPageData = uiState.pageCache[currentMonthKey]
     val isCurrentPageLoading = currentPageData?.isLoading ?: true
-    val hasData = (currentPageData?.monthlyExpense ?: 0) > 0 ||
+    val hasData = (currentPageData?.grossExpense ?: 0) > 0 ||
+        !currentPageData?.refundLedger?.records.isNullOrEmpty() ||
         (currentPageData?.monthlyIncome ?: 0) > 0
 
-    LaunchedEffect(hasSeenHomeOnboarding, isCurrentPageLoading, hasData) {
-        if (!hasSeenHomeOnboarding && !isCurrentPageLoading && hasData) {
+    val showingClassifyDialog = uiState.showClassifyDialog || uiState.isClassifying
+    LaunchedEffect(hasSeenHomeOnboarding, isCurrentPageLoading, hasData, showingClassifyDialog) {
+        if (isCurrentPageLoading || showingClassifyDialog) return@LaunchedEffect
+        if (!hasSeenHomeOnboarding && hasData) {
+            PaymentAlertGuide.defer(context)
             delay(1000) // 레이아웃 안정화 + 화면 인지 여유
             val visibleSteps = allHomeSteps.filter { it.targetKey in coachMarkRegistry.targets }
             if (visibleSteps.isNotEmpty()) {
                 coachMarkState.show(visibleSteps)
             }
+        } else {
+            PaymentAlertGuide.offer(context, mainViewModel)
         }
     }
 
@@ -172,6 +198,13 @@ fun HomeScreen(
                 MonthPagerUtils.pageToYearMonth(page - 1)
             }
 
+            val openReview: (Long?) -> Unit = { focus ->
+                val current = DateUtils.getEffectiveCurrentMonth(uiState.monthStartDay)
+                val canScan = current == (pageYear to pageMonth) ||
+                    (mainViewModel.isMonthSynced(pageYear, pageMonth) &&
+                        !mainViewModel.isPagePartiallyCovered(pageYear, pageMonth))
+                reviewPeriod = ReviewPeriod.month(pageYear, pageMonth, uiState.monthStartDay, canScan, focus)
+            }
             HomePageContent(
                 pageData = pageData,
                 year = pageYear,
@@ -237,13 +270,17 @@ fun HomeScreen(
                     TransactionEditActivity.open(context, expenseId = expense.id)
                 },
                 onIncomeSelected = { income ->
-                    TransactionEditActivity.open(context, incomeId = income.id)
+                    if (income.isRefund) openReview(income.id)
+                    else TransactionEditActivity.open(context, incomeId = income.id)
                 },
+                onReview = { openReview(null) },
                 onTransactionLongClick = quickActions::open,
                 onWeeklyEvidenceSelected = { comparison, category, initiallyRecent ->
                     WeeklyEvidenceActivity.open(context, WeeklyEvidenceRequest.from(comparison, category, initiallyRecent))
                 },
                 onForecastTransactionClick = { TransactionEditActivity.open(context, expenseId = it) },
+                fixedState = fixedState,
+                onFixedReview = viewModel::reviewFixed,
                 coachMarkRegistry = coachMarkRegistry,
                 isCurrentPage = page == pagerState.currentPage,
                 coroutineScope = coroutineScope

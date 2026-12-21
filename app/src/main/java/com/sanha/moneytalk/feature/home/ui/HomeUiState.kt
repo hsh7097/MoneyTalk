@@ -3,6 +3,8 @@ package com.sanha.moneytalk.feature.home.ui
 import com.sanha.moneytalk.core.database.dao.CategorySum
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.recurring.RecurringSuggestion
+import com.sanha.moneytalk.core.refund.RefundLedger
 import com.sanha.moneytalk.core.ui.component.MonthKey
 import com.sanha.moneytalk.core.util.DateUtils
 import androidx.compose.runtime.Stable
@@ -17,7 +19,14 @@ import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecast
 data class HomePageData(
     val isLoading: Boolean = true,
     val monthlyIncome: Int = 0,
+    /** 결제액에서 이 기간에 연결한 환불을 차감한 금액. */
     val monthlyExpense: Int = 0,
+    val grossExpense: Int = monthlyExpense,
+    val refundLedger: RefundLedger = RefundLedger(),
+    val transferCandidates: Int = 0,
+    val linkedTransfers: Int = 0,
+    val hasTransferReview: Boolean = false,
+    val returnedByPurchase: Map<String, Int> = emptyMap(),
     val categoryExpenses: List<CategorySum> = emptyList(),
     val recentExpenses: List<ExpenseEntity> = emptyList(),
     val todayExpenses: List<ExpenseEntity> = emptyList(),
@@ -29,6 +38,7 @@ data class HomePageData(
     val periodLabel: String = "",
     val spendingBriefing: SpendingBriefing? = null,
     val recurringForecast: RecurringExpenseForecast? = null,
+    val recurringSuggestions: List<RecurringSuggestion> = emptyList(),
     /** 이번 달 일별 누적 지출 (index = dayOffset, value = 누적 금액) */
     val dailyCumulativeExpenses: List<Long> = emptyList(),
     /** 전월 일별 누적 지출 */

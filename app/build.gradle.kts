@@ -44,8 +44,8 @@ android {
         applicationId = "com.sanha.moneytalk"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.0.5"
+        versionCode = 25
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -69,7 +69,16 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
         }
+        create("personal") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            // 개인 기기에서는 수익화 테스트 옵션을 전달해도 광고를 켜지 않는다.
+            buildConfigField("boolean", "MONETIZATION_TEST_OVERRIDE", "false")
+        }
     }
+    // 개인 설치본도 운영용 Play Integrity 제공자를 사용한다.
+    sourceSets.getByName("personal").java.srcDir("src/release/java")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

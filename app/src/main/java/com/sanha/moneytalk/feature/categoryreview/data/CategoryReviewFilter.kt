@@ -11,7 +11,7 @@ internal object CategoryReviewFilter {
         exclusionKeywords: Set<String>,
         excludedCardNames: Set<String>
     ): List<ExpenseEntity> = expenses.filter { expense ->
-        expense.category == Category.UNCLASSIFIED.displayName &&
+        expense.transferPeerSmsId == null && expense.category == Category.UNCLASSIFIED.displayName &&
             !CardVisibilityFilter.isExcluded(expense.cardName, excludedCardNames) &&
             exclusionKeywords.none { keyword -> expense.originalSms.contains(keyword, ignoreCase = true) }
     }.sortedWith(compareByDescending<ExpenseEntity> { it.dateTime }.thenByDescending { it.id })

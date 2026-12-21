@@ -16,10 +16,10 @@ fun ExpenseEntity.isTransferDeposit(): Boolean {
 
 /** 지출 통계 포함 여부 */
 fun ExpenseEntity.isIncludedInExpenseStats(): Boolean {
-    return !isExcludedFromStats && !isTransferDeposit()
+    return transferPeerSmsId == null && !isExcludedFromStats && !isTransferDeposit()
 }
 
 /** 이체 입금이 수입 통계에 포함될 수 있는지 여부 */
 fun ExpenseEntity.isIncludedInTransferIncomeStats(): Boolean {
-    return !isExcludedFromStats && isTransferDeposit()
+    return transferPeerSmsId == null && !isExcludedFromStats && isTransferDeposit()
 }

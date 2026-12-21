@@ -35,8 +35,6 @@ object SmsIncomeParser {
     private val AMOUNT_EXTRACT_WITH_WON = Regex("""([\d,]+)원(?![가-힣])""")
     /** 순수 숫자 패턴 */
     private val PURE_NUMBER_PATTERN = Regex("""[\d,]+""")
-    /** 숫자+원+한글 (가게명 등 제외용) */
-    private val AMOUNT_WON_HANGUL_PATTERN = Regex(""".*\d+원[가-힣]+.*""")
 
     /** "OOO님으로부터" 패턴 */
     private val FROM_PATTERN = Regex("""([가-힣a-zA-Z0-9]+)(님)?으?로부터""")
@@ -58,12 +56,26 @@ object SmsIncomeParser {
     private val BRACKET_PATTERN = Regex("""\[.+\]""")
     /** 대괄호+날짜시간 복합 패턴 (출처 추출 시 제외) */
     private val BRACKET_DATETIME_PATTERN = Regex("""^\[.+\]\d{1,2}[/.-]\d{1,2}\s+\d{1,2}:\d{2}$""")
-    private val CANCEL_COMPLETED_DATE_PATTERN =
-        Regex("""(0?[1-9]|1[0-2])월\s*(0?[1-9]|[12]\d|3[01])일\s*취소완료""")
-    private val REFUND_HINT_PATTERN =
-        Regex("""(?:출금|승인|결제|사용|이용)\s*취소|취소\s*(?:승인|완료|처리|환불)?|환불""")
+    private val CANCEL_COMPLETED_DATE_PATTERN = Regex(
+        """(?<!\d)(0?[1-9]|1[0-2])(?:월\s*|[/.-])(0?[1-9]|[12]\d|3[01])일?(?:\s+([01]?\d|2[0-3]):([0-5]\d))?\s*(?:부분\s*)?(?:취소|환불)\s*완료"""
+    )
 
-    /** 수입 키워드 (extractIncomeSource에서 출처 제외용) */
+    private val REFUND_AMOUNT_LINE = Regex("""[-+]?[\d,]+\s*원""")
+    private val REFUND_STORE_AFTER_TIME = Regex(
+        """\d{1,2}[/.-]\d{1,2}\s+\d{1,2}:\d{2}\h+(.{1,60}?)\h+(?:(?:원승인|원거래|원결제|부분취소|승인취소)\h*)?[-+]?[\d,]+\h*원"""
+    )
+    // 국민은행 체크카드 출금취소는 마스킹된 계좌와 거래 구분 사이에만 상호가 올 수 있다.
+    private val KB_REFUND_STORE = Regex(
+        """(?m)^\h*\[(?:KB|KB국민은행|국민은행)]\h*\d{1,2}[/.-]\d{1,2}\h+\d{1,2}:\d{2}\h*\r?\n""" +
+            """\h*\d+\*+\d+\h*\r?\n\h*([^\r\n]{1,60}?)\h*\r?\n\h*체크카드\h*출금\h*\r?\n\h*출금\h*취소"""
+    )
+    private val REFUND_STORE_BEFORE_USAGE = Regex(
+        """님\h+(.{1,60}?)\h+\d{1,2}(?:월\h*|[/.-])\d{1,2}일?\h*이용건"""
+    )
+    private val REFUND_INVALID_STORE = Regex(
+        """[*•●]|님(?:\s|$)|\d{5,}|승인|취소|누적|잔액|일시불|가맹점명$|거래금액|고객명|할부|결제|환불|이용건|발신|출금|입금"""
+    )
+
     private val incomeKeywords = listOf(
         "입금", "이체입금", "급여", "월급", "보너스", "상여",
         "환급", "정산", "송금", "받으셨습니다", "입금되었습니다",
@@ -89,7 +101,7 @@ object SmsIncomeParser {
      * @return 입금 금액 (추출 실패 시 0)
      */
     fun extractIncomeAmount(message: String): Int {
-        return extractAmount(message) ?: 0
+        return IncomeAmountParser.extract(message)
     }
 
     /**
@@ -101,7 +113,7 @@ object SmsIncomeParser {
     fun extractIncomeType(message: String): String {
         return when {
             // 취소/환불 (결제 키워드와 겹치므로 우선 체크)
-            REFUND_HINT_PATTERN.containsMatchIn(message) -> "환불"
+            RefundSmsPolicy.status(message) == RefundSmsPolicy.Status.CONFIRMED -> "환불"
             message.contains("급여") || message.contains("월급") -> "급여"
             message.contains("보너스") || message.contains("상여") -> "보너스"
             message.contains("환급") -> "환급"
@@ -121,6 +133,9 @@ object SmsIncomeParser {
     fun extractIncomeSource(message: String): String {
         // 패턴 0: KB 스타일 멀티라인 - "입금" 줄 위에서 출처 탐색
         val lines = message.split("\n").map { it.trim() }
+        if (RefundSmsPolicy.status(message) == RefundSmsPolicy.Status.CONFIRMED) {
+            extractRefundMerchant(message, lines)?.let { return it }
+        }
         for (i in lines.indices) {
             if (lines[i] == "입금") {
                 for (j in (i - 1) downTo 0) {
@@ -197,81 +212,23 @@ object SmsIncomeParser {
     }
 
     private fun extractCancelCompletedDateTime(message: String, smsTimestamp: Long): String? {
-        if (!message.contains("취소완료")) return null
-
         val match = CANCEL_COMPLETED_DATE_PATTERN.find(message) ?: return null
         val month = match.groupValues[1].toIntOrNull() ?: return null
         val day = match.groupValues[2].toIntOrNull() ?: return null
         if (month !in 1..12 || day !in 1..31) return null
 
         val calendar = Calendar.getInstance().apply { timeInMillis = smsTimestamp }
+        calendar.set(Calendar.DAY_OF_MONTH, 1)
         calendar.set(Calendar.YEAR, DateUtils.resolveYearForMonthDay(smsTimestamp, month, day))
         calendar.set(Calendar.MONTH, month - 1)
-        calendar.set(Calendar.DAY_OF_MONTH, day.coerceAtMost(calendar.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        if (day > calendar.getActualMaximum(Calendar.DAY_OF_MONTH)) return DateUtils.formatDateTime(smsTimestamp)
+        calendar.set(Calendar.DAY_OF_MONTH, day)
+        match.groupValues[3].toIntOrNull()?.let { calendar.set(Calendar.HOUR_OF_DAY, it) }
+        match.groupValues[4].toIntOrNull()?.let { calendar.set(Calendar.MINUTE, it) }
         return DateUtils.formatDateTime(calendar.timeInMillis)
     }
 
     // ========== 내부 헬퍼 ==========
-
-    /**
-     * KB 스타일 출금 유형 줄인지 판별
-     */
-    private fun isKbWithdrawalLine(line: String): Boolean {
-        val trimmed = line.trim()
-        return trimmed.contains("체크카드출금") ||
-                trimmed == "출금" ||
-                trimmed.contains("FBS출금") ||
-                trimmed.contains("공동CMS출")
-    }
-
-    /**
-     * SMS에서 금액 추출
-     */
-    private fun extractAmount(message: String): Int? {
-        val lines = message.split("\n").map { it.trim() }
-
-        // KB 스타일 우선 처리
-        for (i in lines.indices) {
-            if (isKbWithdrawalLine(lines[i])) {
-                if (i + 1 < lines.size) {
-                    val nextLine = lines[i + 1]
-                    if (nextLine.matches(PURE_NUMBER_PATTERN)) {
-                        val amount = nextLine.replace(",", "").toIntOrNull()
-                        if (amount != null && amount >= 100) {
-                            return amount
-                        }
-                    }
-                }
-            }
-        }
-
-        // 패턴1: 숫자+원
-        val matchWithWon = AMOUNT_EXTRACT_WITH_WON.find(message)
-        if (matchWithWon != null) {
-            val amount = matchWithWon.groupValues[1].replace(",", "").toIntOrNull()
-            if (amount != null && amount >= 100) {
-                return amount
-            }
-        }
-
-        // 패턴2: 줄바꿈 사이의 금액
-        for (i in lines.indices) {
-            val line = lines[i]
-            if (line.startsWith("잔액")) continue
-            if (line.matches(AMOUNT_WON_HANGUL_PATTERN)) continue
-            if (line.matches(PURE_NUMBER_PATTERN)) {
-                val stripped = line.replace(",", "")
-                if (stripped.length >= 3) {
-                    val amount = stripped.toIntOrNull()
-                    if (amount != null && amount >= 100) {
-                        return amount
-                    }
-                }
-            }
-        }
-
-        return null
-    }
 
     /**
      * 가게명/출처명 정리
@@ -283,12 +240,24 @@ object SmsIncomeParser {
         return cleaned.trim()
     }
 
+    /** 결제 취소 문구의 위치가 명확한 상호만 사용하고 번호·고객명·잔액은 표시하지 않는다. */
+    private fun extractRefundMerchant(message: String, lines: List<String>): String? {
+        val candidate = KB_REFUND_STORE.find(message)?.groupValues?.get(1)
+            ?: REFUND_STORE_BEFORE_USAGE.find(message)?.groupValues?.get(1)
+            ?: REFUND_STORE_AFTER_TIME.find(message)?.groupValues?.get(1)
+            ?: lines.indexOfFirst { it.matches(REFUND_AMOUNT_LINE) }
+                .takeIf { it >= 0 }?.let { lines.getOrNull(it + 1) }
+            ?: return null
+        val store = cleanSourceCandidate(candidate)
+        return store.takeIf { it.any(Char::isLetter) && !REFUND_INVALID_STORE.containsMatchIn(candidate) }
+    }
+
     private fun extractAccountIncomeSource(
         message: String,
         lines: List<String>
     ): String? {
         DEPOSIT_AMOUNT_SOURCE_PATTERN.find(message)?.let { match ->
-            val source = cleanSourceCandidate(match.groupValues.getOrNull(1).orEmpty())
+            val source = cleanSourceCandidate(match.groupValues[1].substringBefore("잔액").trim())
             if (source.isNotBlank()) return source
         }
 

@@ -19,7 +19,9 @@ status: draft
 | filter | 사전 필터와 결제/수입/스킵 분류 | `SmsPreFilter.kt`, `SmsIncomeFilter.kt` |
 | fast path | sender regex 룰 로드/매칭/동기화 | `SmsRegexRuleMatcher.kt`, `SmsRegexRuleAssetLoader.kt`, `SmsRegexRuleSyncService.kt` |
 | vector/llm | 임베딩, 패턴 매칭, LLM 추출, regex 생성 | `SmsPipeline.kt`, `SmsPatternMatcher.kt`, `SmsGroupClassifier.kt`, `GeminiSmsExtractor.kt` |
-| privacy | 외부 AI/RTDB 표본의 직접 식별정보 최소화와 원문 수집 게이트 | `SmsSensitiveDataSanitizer.kt`, `SmsOriginSampleCollector.kt`, `PremiumManager.kt` |
+| privacy | Gemini 문자 분석 전 식별정보 최소화. release·personal의 문자 규칙 진단은 금융사·처리 단계별 건수만 집계 | `SmsSensitiveDataSanitizer.kt`, `GeminiSmsExtractor.kt`, `SmsRuleCounters.kt` |
+| review | 월별 원문 대조, 확인 후 개별 추가 | `SmsReviewService.kt`, `feature/review/**` |
+| reconciliation | 승인·출금과 환불의 출처 대조 | `KbCheckCardPayments.kt`, `RefundIncomeSemanticDedupe.kt`, `DeletedSmsTracker.kt` |
 | realtime | 실시간 1건 처리 | `SmsInstantProcessor.kt`, `receiver/*` |
 | sync coverage | 동기화 기간과 coverage 기록 | `core/sync/*` |
 
@@ -33,8 +35,8 @@ status: draft
 | `SmsReaderV2.kt` | SMS/MMS/RCS provider에서 원본을 읽어 `SmsInput`으로 변환 | `SmsSyncMessageReader.kt`, `receiver/*` |
 | `SmsTransactionDateResolver.kt` | 본문 날짜/시간 해석 공통 유틸 | `SmsIncomeParser.kt`, `SmsParser.kt` |
 | `SmsInstantProcessor.kt` | 실시간 1건 처리 | `receiver/SmsReceiver.kt`, `NotificationTransactionService.kt` |
-| `SmsSensitiveDataSanitizer.kt` | Gemini 요청과 RTDB 마스킹 표본에서 사용자명, 계좌/카드 식별정보를 제거 | `GeminiSmsExtractor.kt`, `SmsOriginSampleCollector.kt` |
-| `SmsOriginSampleCollector.kt` | RTDB 표본 upsert와 `send_origin_message` 원문 포함 제어 | `PremiumManager.kt`, `06-rule-json-guide.md` |
+| `SmsSensitiveDataSanitizer.kt` | Gemini 요청에서 사용자명과 계좌·카드 식별정보를 가능한 범위에서 제거 | `GeminiSmsExtractor.kt`, `06-rule-json-guide.md` |
+| `SmsRuleCounters.kt` | 허용된 금융사와 처리 단계 조합에 해당하는 RTDB 건수만 증가. debug에서는 전송하지 않음 | `06-rule-json-guide.md` |
 
 ## AI Reference Order
 
@@ -43,5 +45,5 @@ status: draft
 | 파싱 순서 변경 | `README.md` -> `01-purpose-architecture.md` -> `SmsSyncCoordinator.kt` |
 | Fast Path 룰 변경 | `README.md` -> `03-extension-points.md` -> `SmsRegexRuleMatcher.kt` |
 | LLM 추출 변경 | `README.md` -> `00-structure-map.md` -> `GeminiSmsExtractor.kt` |
-| SMS 외부 전송/표본 변경 | `README.md` -> `06-rule-json-guide.md` -> `SmsSensitiveDataSanitizer.kt` -> `SmsOriginSampleCollector.kt` |
+| SMS 외부 전송 확인 | `README.md` -> `06-rule-json-guide.md` -> `SmsRuleCounters.kt`, `SmsSensitiveDataSanitizer.kt`, `GeminiSmsExtractor.kt` |
 | 실시간 수신 변경 | `README.md` -> `05-file-inventory.md` -> `SmsInstantProcessor.kt` -> `receiver/*` |

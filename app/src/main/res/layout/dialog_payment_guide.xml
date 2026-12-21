@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_payment_guide"
+    android:orientation="vertical"
+    android:paddingHorizontal="18dp">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:overScrollMode="ifContentScrolls">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="22dp"
+            android:paddingBottom="4dp">
+
+            <TextView
+                android:id="@+id/tv_payment_guide_title"
+                style="@style/PaymentGuideExample"
+                android:layout_marginTop="0dp"
+                android:text="@string/payment_guide_title"
+                android:textSize="22sp" />
+
+            <TextView
+                style="@style/PaymentGuideBody"
+                android:text="@string/payment_guide_path" />
+
+            <LinearLayout style="@style/PaymentGuideCard">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="12dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_moneytalk_wallet" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/PaymentGuideLabel"
+                            android:text="@string/settings_notification_title" />
+                        <TextView
+                            style="@style/PaymentGuideExample"
+                            android:text="@string/payment_guide_notification_example" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/PaymentGuideLabel"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/spending_alert_sample"
+                        android:textColor="@color/spending_muted" />
+                </LinearLayout>
+                <TextView
+                    style="@style/PaymentGuideBody"
+                    android:text="@string/payment_guide_notification_detail" />
+                <Button
+                    android:id="@+id/btn_payment_guide_notification"
+                    style="@style/PaymentGuideAction"
+                    android:text="@string/payment_guide_notification_enable" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/PaymentGuideCard">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/PaymentGuideLabel"
+                            android:text="@string/spending_alert_title" />
+                        <TextView
+                            style="@style/PaymentGuideExample"
+                            android:text="@string/payment_guide_fullscreen_example" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="78dp"
+                        android:layout_height="58dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/spending_delivery_still" />
+                </LinearLayout>
+                <TextView
+                    style="@style/PaymentGuideBody"
+                    android:text="@string/payment_guide_fullscreen_detail" />
+                <Button
+                    android:id="@+id/btn_payment_guide_fullscreen"
+                    style="@style/PaymentGuideAction"
+                    android:text="@string/payment_guide_fullscreen_open" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <Button
+        android:id="@+id/btn_payment_guide_close"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="50dp"
+        android:text="@string/payment_guide_done"
+        android:textAllCaps="false"
+        android:textColor="@android:color/white"
+        android:textSize="15sp" />
+</LinearLayout>

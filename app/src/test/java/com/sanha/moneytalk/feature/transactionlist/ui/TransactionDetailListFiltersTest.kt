@@ -3,6 +3,8 @@ package com.sanha.moneytalk.feature.transactionlist.ui
 import androidx.lifecycle.SavedStateHandle
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.refund.RefundRecord
 import com.sanha.moneytalk.feature.history.ui.FixedExpenseFilter
 import com.sanha.moneytalk.feature.history.ui.SortOrder
 import org.junit.Assert.assertEquals
@@ -162,6 +164,24 @@ class TransactionDetailListFiltersTest {
             TransactionDetailFilter.EXTRA_FIXED_FILTER to "unknown"
         ))
         assertEquals(TransactionDetailFilter(), TransactionDetailFilter.fromSavedStateHandle(state))
+    }
+
+    @Test
+    fun refundsFollowExpenseFiltersEvenWhenPurchasedLastMonth() {
+        val purchase = expense(1, card = "KB국민", category = "식비", fixed = true)
+        val refund = income(3).copy(type = "환불", refundExpenseSmsId = purchase.smsId)
+        val open = income(2).copy(type = "환불")
+        val ledger = RefundLedger(listOf(RefundRecord(refund, purchase), RefundRecord(open, null)))
+        fun visible(filter: TransactionDetailFilter) = TransactionDetailListFilters.buildItems(
+            emptyList(), listOf(refund, open, income(4)), filter, emptySet(), emptySet(), ledger
+        ).ids()
+        val expenses = TransactionDetailFilter(showIncomes = false)
+        assertEquals(listOf("I3", "I2"), visible(expenses))
+        assertEquals(listOf("I4"), visible(TransactionDetailFilter(showExpenses = false)))
+        assertEquals(listOf("I3"), visible(expenses.copy(cardNames = setOf("KB국민"))))
+        assertEquals(listOf("I3"), visible(expenses.copy(expenseCategories = setOf("식비"))))
+        assertEquals(emptyList<String>(), visible(expenses.copy(expenseCategories = setOf("교통"))))
+        assertEquals(listOf("I2"), visible(expenses.copy(fixedExpenseFilter = FixedExpenseFilter.EXCLUDE_FIXED)))
     }
 
     private fun build(expenses: List<ExpenseEntity>, incomes: List<IncomeEntity>, filter: TransactionDetailFilter) =

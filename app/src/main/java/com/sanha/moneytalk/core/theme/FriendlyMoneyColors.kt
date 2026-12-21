@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.luminance
  * 기존 Material 색상 스킴은 유지하되, 홈/가계부 핵심 카드에만 따뜻한 톤을 입힌다.
  */
 object FriendlyMoneyColors {
+    val Forest = Color(0xFF0C362F)
+    val Sea = Color(0xFF125849)
+    val Lime = Color(0xFFD1F6B5)
     val Cream = Color(0xFFFFF7EA)
     val Ink = Color(0xFF20302A)
     val Mint = Color(0xFF43B883)
@@ -29,6 +32,21 @@ object FriendlyMoneyColors {
         @Composable
         @ReadOnlyComposable
         get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    val action: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (isDark) Lime else Sea
+
+    val onAction: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (isDark) Forest else Color.White
+
+    val controlSurface: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (isDark) DarkCardElevated else Color(0xFFEAF2EE)
 
     val cardBackground: Color
         @Composable
@@ -48,7 +66,7 @@ object FriendlyMoneyColors {
     val textSecondary: Color
         @Composable
         @ReadOnlyComposable
-        get() = if (isDark) DarkMuted else Color(0xFF6B7D72)
+        get() = if (isDark) DarkMuted else Color(0xFF52695E)
 
     val border: Color
         @Composable

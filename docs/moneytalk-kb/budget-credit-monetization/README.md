@@ -48,5 +48,6 @@ release 빌드이고 RTDB gate가 켜진 FREE 사용자에게만 크레딧 UI/�
 
 - AI 크레딧 기능이 활성화된 FREE 사용자는 앱 첫 실행 보상으로 5크레딧을 1회 지급받는다.
 - 일반 debug/develop 빌드에서는 수익화/크레딧 gate가 닫힌다.
+- 개인 휴대폰에 설치하는 `personal`은 기존 앱 ID와 서명을 유지한다. 배너·보상형 광고와 광고에 연동된 크레딧 기능은 항상 꺼진다. Play용 `release`의 운영 설정에는 영향을 주지 않는다.
 - 실기기 검증 전용 APK는 `-Pmoneytalk.monetizationTestOverride=true`로 빌드한다. 이때만 debug 빌드에서도 크레딧 UI와 차감/충전 흐름이 노출된다.
 - 테스트 override 빌드는 release 광고 ID 대신 Google rewarded test ad unit을 사용한다.

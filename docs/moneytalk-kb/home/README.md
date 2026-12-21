@@ -44,14 +44,19 @@ NavGraph -> HomeScreen
 -> ExpenseRepository / IncomeRepository / BudgetDao / SettingsDataStore
 -> SpendingBriefingCalculator / RecurringExpenseForecastCalculator
 -> HomePageContent
-   -> MonthlyOverviewSection
-   -> SpendingBriefingCard
-   -> RecurringExpenseForecastCard (현재 회계월, 근거 있는 후보)
-   -> SpendingTrendSection
+   -> MonthlyOverviewSection (해당 월 순지출과 수입)
+   -> HomeReviewCard / TransactionReviewSheet
+   -> SpendingTrendSection (당월 오늘까지, 과거 월은 월말까지)
+   -> 오늘 내역 (원본 거래와 환불 상태)
+   -> SpendingBriefingCard (고정 제외 주간 결제 기준)
    -> CategoryExpenseSection
-   -> today transaction list
+   -> RecurringExpenseForecastCard (향후 30일) → RecurringPeriodDetails (현재 회계월)
 -> CategoryDetailActivity / TransactionEditActivity / TransactionQuickActionDialog
 ```
+
+### 내 계좌 이체
+
+`HomeReviewCard`는 [이체 후보](../finance-data/README.md)를 출금 건 기준으로 세며, 확인한 쌍과 거절한 후보를 다시 열 수 있다. 여러 후보를 접고 문자 대조와 환불로 이동할 수 있다. 사용자가 묶은 두 건은 오늘 내역에 통계 제외로 남고, 순지출·수입·고정 지출 예상에는 더하지 않는다.
 
 ## 작업 판단
 
@@ -63,4 +68,4 @@ NavGraph -> HomeScreen
 - 오늘 거래 롱클릭의 단건 수정/삭제는 [transaction-mutation/01-feature-flow.md](../transaction-mutation/01-feature-flow.md)를 본다.
 - 기능 선택 근거와 미검증 제품 효과는 [제품 개선 검토](../project-context/04-product-improvements-20260908.md)에 둔다.
 
-- 다가올 고정 지출은 현재 회계월의 오늘 거래 다음, 홈 최하단에 표시한다. 실제 소비 확인을 먼저 두며 후보 없음 숨김·근거 거래 진입·80dp 하단 여백은 유지한다.
+- 현재 회계월 홈 최하단에 다가올 고정 지출을 최대 3건 표시한다. 전체 보기에서 월 시작일 기준 납부 현황을 연다. 미리보기 없이 이번 기간 내역만 있으면 전체 보기 버튼을 유지한다. 둘 다 없으면 숨긴다. 근거 거래 진입과 80dp 하단 여백은 유지한다.

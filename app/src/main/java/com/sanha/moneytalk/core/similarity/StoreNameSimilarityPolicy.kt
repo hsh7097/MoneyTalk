@@ -17,6 +17,9 @@ package com.sanha.moneytalk.core.similarity
  */
 object StoreNameSimilarityPolicy : SimilarityPolicy {
 
+    // 개인용 text-embedding-3-large(768) 전용. 로컬 모델과 임계값을 공유하지 않는다.
+    const val PERSONAL_AUTO_APPLY = 0.97f
+
     override val profile = SimilarityProfile(
         autoApply = 0.92f,   // STORE_SIMILARITY_THRESHOLD: 가게명 → 카테고리 자동 적용
         confirm = 0.92f,     // STORE_SIMILARITY_THRESHOLD: 매칭 확정

@@ -44,6 +44,20 @@ import com.sanha.moneytalk.core.util.toDpTextUnit
 import java.text.NumberFormat
 import java.util.Locale
 
+@Composable
+internal fun TransactionCardInfo.refundTag(numberFormat: NumberFormat): String? {
+    refundLabel?.let { label ->
+        return listOfNotNull(stringResource(label), refundIssuer?.let { stringResource(it) }).joinToString(" · ")
+    }
+    if (returnedAmount <= 0) return null
+    return if (returnedAmount == amount) {
+        stringResource(R.string.history_linked_payment)
+    } else {
+        val returned = stringResource(R.string.common_won, numberFormat.format(returnedAmount))
+        stringResource(R.string.history_partial_payment, returned)
+    }
+}
+
 /** 거래명과 금액을 먼저 보여주는 공통 행. 거래 변경은 상위 클릭/롱클릭에 위임한다. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -55,7 +69,12 @@ fun TransactionCardCompose(
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
     val resolvedCategoryEmoji = rememberCategoryEmoji(info.categoryTag.orEmpty())
-    val amountPrefix = if (info.isIncome) "+" else "-"
+    val status = if (info.isOwnTransfer) stringResource(R.string.transfer_label) else info.refundTag(numberFormat)
+    val amountPrefix = when {
+        info.refundLabel != null -> ""
+        info.isIncome -> "+"
+        else -> "-"
+    }
     val formattedAmount =
         "${amountPrefix}${stringResource(R.string.common_won, numberFormat.format(info.amount))}"
     val contentPrimary = if (info.isExcludedFromStats) {
@@ -64,12 +83,14 @@ fun TransactionCardCompose(
         FriendlyMoneyColors.textPrimary
     }
     val contentSecondary = if (info.isExcludedFromStats) {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+        MaterialTheme.colorScheme.onSurfaceVariant
     } else {
         FriendlyMoneyColors.textSecondary
     }
     val amountColor = if (info.isExcludedFromStats) {
         contentSecondary
+    } else if (info.refundLabel != null) {
+        MaterialTheme.colorScheme.primary
     } else if (info.isIncome) {
         MaterialTheme.moneyTalkColors.income
     } else {
@@ -86,7 +107,7 @@ fun TransactionCardCompose(
             addStyle(SpanStyle(color = contentSecondary), start, length)
         }
     }
-    val metadata = listOfNotNull(info.categoryTag, info.time, info.cardNameText)
+    val metadata = listOfNotNull(status ?: info.categoryTag, info.time, info.cardNameText)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
         .ifBlank { info.subtitle }

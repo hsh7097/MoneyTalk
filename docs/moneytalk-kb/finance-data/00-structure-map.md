@@ -28,6 +28,8 @@ status: draft
 | `core/database/AppDatabase.kt` | Room entity/DAO 등록, DB version, migration 정의 | `core/di/DatabaseModule.kt`, entity/dao 파일 |
 | `core/database/dao/ExpenseDao.kt` | 지출 CRUD/query | `ExpenseEntity.kt`, `ExpenseRepository.kt` |
 | `core/database/dao/IncomeDao.kt` | 수입 CRUD/query | `IncomeEntity.kt`, `IncomeRepository.kt` |
+| `core/refund/RefundLedger.kt`, `RefundLinkService.kt` | 환불일 차감, 원결제 연결과 해제, 확인 제외 및 복원 | `IncomeDao.kt`, `IncomeEntity.kt`, `RefundReviewQueue.kt` |
+| `core/transfer/OwnTransferMatcher.kt`, `OwnTransferService.kt` | 내 계좌 이체 후보, 두 거래 동시 변경과 복원 | `OwnTransferDao.kt`, `TransferPairKey.kt` |
 | `feature/home/data/ExpenseRepository.kt` | 지출 Repository | `ExpenseDao.kt`, History/Home ViewModel |
 | `feature/home/data/IncomeRepository.kt` | 수입 Repository | `IncomeDao.kt`, History/Home ViewModel |
 | `feature/home/data/CategoryClassifierServiceImpl.kt` | 카테고리 분류 서비스 구현 | Gemini/category repository, store embedding |

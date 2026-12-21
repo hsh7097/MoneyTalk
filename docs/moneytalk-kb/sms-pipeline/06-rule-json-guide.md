@@ -30,7 +30,7 @@ status: draft
 
 ```text
 sms_rules_v1.json asset load
--> RTDB sms_rules overlay
+-> Room seed (최초 매칭 전 완료), RTDB sms_rules overlay는 백그라운드에서 갱신
 -> 결제 후보 SMS에 Step 1.5 SenderRegex 적용
    -> sms_regex_rules(asset/rtdb/local_learned)
    -> sms_patterns sender 보조 regex(amountRegex/storeRegex)
@@ -41,6 +41,8 @@ RTDB overlay에서 동일 key가 있으면 RTDB 룰이 asset 룰을 덮어쓴다
 `income`, `cancel` 타입 룰은 새로 추가하지 않는다. 기존 asset/DB에 남은 `cancel` 룰은 `SmsRegexRuleMatcher` 허용 타입 필터에서 제외되며, 취소 본문은 그보다 앞선 `SmsIncomeFilter`와 `AppNotificationTypeClassifier`에서 `INCOME`으로 분기된다.
 
 주의: MoneyTalk에는 RTDB regex 경로가 두 갈래 있다.
+기본 규칙은 `SmsRegexRuleDao.insertMissing`으로 없는 키만 추가한다. 앱 재시작으로 원격 비활성 처리와 기기 매칭 횟수를 덮어쓰지 않는다. 규칙 본문을 바꿀 때는 새 fingerprint를 사용한다. `mergeRemote`는 이전 버전의 덮어쓰기를 막고 같은 정규식의 매칭·실패 횟수와 마지막 성공 시각을 유지한다. 원격 갱신 실패는 다음 시도까지 로컬 경로를 그대로 둔다.
+
 Step 1.5 Fast Path overlay는 `/sms_rules/{sender}/{type}/{ruleKey}` 구조를 쓰고, 벡터 매칭 보조 원격 룰은 `RemoteSmsRuleRepository`의 `/sms_regex_rules/v1/{sender}/{ruleId}` 구조를 쓴다.
 `sms_rules_v1.json` 갱신 작업에서는 이 둘을 섞지 않는다.
 
@@ -111,27 +113,24 @@ PowerShell에서는 별도 스크립트나 해시 유틸을 써도 되지만, �
 운영 중 match/fail 통계에 따라 local learned 룰의 우선순위가 보정될 수 있다.
 asset 초기값은 위 범위에서 시작한다.
 
-## RTDB 표본 정책
+## RTDB 진단 정책
 
-`sms_origin`은 룰 개선에 필요한 성공/실패 표본을 제한적으로 수집하는 운영 진단 데이터다.
-release 빌드도 표본을 수집하며, 원문 포함 여부는 RTDB `/config/send_origin_message`로 제어한다.
+카카오뱅크와 국민은행·국민카드 대표번호는 `SmsFilter.bankSender`를 통해 국가코드 표기를 해석한다. 국민은행의 15889999·15999999에는 별도 활성 규칙과 로컬 패턴이 없고 `[KB]` 계좌 헤더까지 확인된 경우에만 16449999의 규칙을 대조한다. 거래 원문과 발신번호, 기존 ID는 그대로 유지한다.
 
-| 표본 | 경로 | 정책 |
-|---|---|---|
-| 성공 표본 | `/sms_origin/{sender}/{type}/{sampleKey}` | sender+type 버킷당 세션 기준 고유 fingerprint 최대 3개 |
-| 실패 표본 | `/sms_origin/{sender}/{type}/{sampleKey}` | Fast Path 실패 사유와 함께 fingerprint 기준 upsert. 동일 fingerprint는 같은 row의 count/lastSeen을 갱신 |
+2026-12-16 작업본의 `SmsRuleCounters`는 release·personal에서 RTDB `/sms_origin/aggregate_v3/{bank}/{event}`의 누계만 `ServerValue.increment(1L)`로 원자적으로 증가시킨다. debug이거나 데이터베이스가 없으면 전송하지 않는다. 경로는 다음 고정값으로만 구성한다.
 
-template/masked body는 `SmsSensitiveDataSanitizer`를 거쳐 사용자명과 계좌/카드 식별정보를 최소화한다.
-`send_origin_message=true`이면 `originBody` 원문도 포함하고, `false`이면 신규 원문 저장을 중단하며 다시 관측된 row의 `originBody`를 제거한다.
-단, `false` 전환만으로 과거 모든 row가 즉시 삭제되지는 않으므로 수집 종료 후 RTDB 일괄 정리가 필요하다.
+| 구분 | 허용값 |
+|---|---|
+| `bank` | `kakao`, `kb_bank`, `kb_card`, `other` |
+| `event` | `no_rule`, `local_miss`, `learned_single`, `learned_group` |
 
-운영 갱신에서는 `outcome=fail` 표본을 `count` 높은 순서로 우선 처리한다.
-분석 전 `scripts/sms_origin_rule_audit.py`로 현재 asset 커버 여부와 비거래 후보를 먼저 분리한다.
-실제 import 이력과 보류 판단은 [07-rtdb-sms-origin-import-log.md](07-rtdb-sms-origin-import-log.md)를 본다.
+문자 진단의 경로나 값에 원문, 마스킹한 일부, 발신번호, 추출 필드, 거래 정보, 템플릿, 본문 해시나 식별자를 넣지 않는다. 이 건수는 처리 단계별 발생 횟수로 거래 건수나 사용자 수를 의미하지 않는다. 원격 파싱 룰 읽기, 기기 내 거래 저장, [AI 요청과 사용량 집계](../onboarding/01-sms-permission-policy.md)는 별도 경로다.
+
+새 건수 집계는 과거 RTDB 문자 표본을 수정하거나 삭제하지 않는다. 구버전 앱의 동작과 과거 자료의 보관·정리는 별도 운영 검토 대상이다. 과거 export를 분석할 때 `scripts/sms_origin_rule_audit.py`의 기본 출력만 사용하고 원문과 사용자 식별정보를 저장소에 복사하지 않는다.
 
 ### `sms_origin` 후보 승격 금지 조건
 
-`sms_origin` failure sample에는 `bodyRegex`, `ruleKey`가 들어 있을 수 있지만 이는 collector가 만든 후보 shape일 뿐이다.
+과거 `sms_origin` 실패 표본의 `bodyRegex`와 `ruleKey`는 구버전 수집기가 만든 후보로만 취급한다.
 아래 조건 중 하나라도 해당하면 asset rule 또는 RTDB `/sms_rules`로 승격하지 않는다.
 
 | 조건 | 이유 |
@@ -165,7 +164,7 @@ template/masked body는 `SmsSensitiveDataSanitizer`를 거쳐 사용자명과 �
 
 1. 입력 표본을 준비한다.
    - 초기 구축: `moneytalk_backup_*.csv`의 `유형`, `전화번호`, `문자원본`, 선택 `카드/출처`
-   - 운영 갱신: Firebase RTDB `sms_origin` JSON export
+   - 새 규칙은 비식별 테스트 사례로 검증한다. 기존 재현 사례를 대조할 때는 허용된 과거 `sms_origin` JSON export를 사용할 수 있다.
 2. `SmsPreFilter -> SmsIncomeFilter` 기준으로 입력 정책을 먼저 분류한다. 취소/환불, 예정/요약 알림은 룰 후보에서 제외한다.
 3. sender/type별로 그룹화한다.
 4. 같은 구조인데 가게명/금액/날짜만 다른 표본은 하나의 룰로 통합한다.
@@ -194,9 +193,9 @@ python scripts/sms_origin_rule_audit.py --origin <sms_origin-export.json> --asse
 .\gradlew.bat :app:assembleDebug
 ```
 
-감사 결과는 표본 row와 `count` 누적 관측치를 구분해서 읽는다.
+위 Python 명령은 과거 표본이 있는 경우에만 사용한다. 감사 결과는 표본 row와 `count` 누적 관측치를 구분해서 읽는다.
 
-`sms_origin`은 실패 중심으로 수집될 수 있으므로 이 표본의 매칭률을 전체 사용자의 정확도로 표현하지 않는다. 감사 스크립트는 Vector/Gemini를 실행하지 않는다. `pipeline_*`라는 출력 이름도 로컬 지출 룰·수입·SKIP 재생 결과이며 앱 전체 파이프라인의 최종 성공률을 뜻하지 않는다. 2026-09-07 추가 표본 결과와 보류 항목은 [07-rtdb-sms-origin-import-log.md](07-rtdb-sms-origin-import-log.md)를 본다.
+과거 `sms_origin` 표본은 실패 사례에 치우칠 수 있으므로 이 표본의 매칭률을 전체 사용자의 정확도로 표현하지 않는다. 감사 스크립트는 Vector/Gemini를 실행하지 않는다. `pipeline_*`라는 출력 이름도 로컬 지출 룰·수입·SKIP 재생 결과이며 앱 전체 파이프라인의 최종 성공률을 뜻하지 않는다. 2026-09-07 추가 표본 결과와 보류 항목은 [07-rtdb-sms-origin-import-log.md](07-rtdb-sms-origin-import-log.md)를 본다.
 
 런타임 priority는 DAO의 실제 성공/실패 이벤트에서 조정한다. 조회할 때마다 누적 match/fail 점수를 다시 더하지 않는다. 일반적인 regex 불일치는 실패 카운터를 올리는 이벤트가 아니며, 기존 비활성화 임계값과 sender/type별 ACTIVE 상한은 유지한다.
 

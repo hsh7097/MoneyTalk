@@ -49,6 +49,7 @@ import com.sanha.moneytalk.feature.home.briefing.BriefingWeeklyComparison
 import com.sanha.moneytalk.feature.home.briefing.SpendingBriefing
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecast
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecastItem
+import com.sanha.moneytalk.feature.home.recurring.RecurringExpensePeriod
 import com.sanha.moneytalk.feature.home.ui.HomePageContent
 import com.sanha.moneytalk.feature.home.ui.HomePageData
 import com.sanha.moneytalk.feature.home.ui.theme.HomeTheme
@@ -119,6 +120,18 @@ class HomeFocusInteractionTest {
         val lastTransaction = compose.onNodeWithText("home-fixture oldest expense").fetchSemanticsNode().boundsInRoot
         val forecastTitle = compose.onNodeWithText(text(R.string.home_recurring_title)).fetchSemanticsNode().boundsInRoot
         assertTrue("Forecast must follow today's final transaction", forecastTitle.top >= lastTransaction.bottom)
+    }
+
+    @Test fun aLinkedDepositFromLastMonthStillAppearsWhenBothTotalsAreZero() {
+        val receipt = richPage(withToday = true).todayIncomes.single()
+            .copy(smsId = "deposit", transferPeerSmsId = "previous-month")
+        val page = HomePageData(
+            isLoading = false, todayIncomes = listOf(receipt), todayExpenseCount = 1,
+            hasTransferReview = true, linkedTransfers = 1
+        )
+        showHome(mutableStateOf(fixture(page)))
+        scrollTo(receipt.description).assertIsDisplayed()
+        scrollTo(text(R.string.transfer_label)).assertIsDisplayed()
     }
 
     @Test fun everyTodayRowPreservesExpenseAndIncomeIdsForClicksAndLongClicks() {
@@ -358,6 +371,7 @@ class HomeFocusInteractionTest {
             recurringForecast = RecurringExpenseForecast(
                 asOfDate = today,
                 untilDate = today.plusDays(7),
+                period = RecurringExpensePeriod(today.withDayOfMonth(1), today, emptyList()),
                 items = listOf(
                     RecurringExpenseForecastItem(
                         sourceExpenseId = 91L,

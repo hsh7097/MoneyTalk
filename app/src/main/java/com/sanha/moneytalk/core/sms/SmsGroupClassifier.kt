@@ -62,7 +62,6 @@ import javax.inject.Singleton
  *   ※ LLM 호출 자체는 독립적이므로 core/sms 참조 허용
  * - SmsPatternDao (core/database) — 패턴 DB 등록
  * - SmsPatternMatcher (sms) — regex 파싱 + 코사인 유사도
- * - SmsOriginSampleCollector — RTDB 표본 수집
  */
 @Singleton
 class SmsGroupClassifier @Inject constructor(
@@ -70,7 +69,7 @@ class SmsGroupClassifier @Inject constructor(
     private val smsExtractor: GeminiSmsExtractor,
     private val patternMatcher: SmsPatternMatcher,
     private val templateEngine: SmsTemplateEngine,
-    private val originSampleCollector: SmsOriginSampleCollector
+    private val ruleCounters: SmsRuleCounters
 ) {
 
     companion object {
@@ -173,13 +172,6 @@ class SmsGroupClassifier @Inject constructor(
         private const val LEARNING_QUEUE_MAX_SIZE = 1000
         private const val LEARNING_PROCESSOR_BATCH_LOG = 20
 
-        /** maskSmsBody용 사전 컴파일 정규식 (매 호출마다 컴파일 방지) */
-        private val MASK_CARD_NUM = Regex("""\d+\*+\d+""")
-        private val MASK_DATE = Regex("""\d{1,2}([/.\-])\d{1,2}""")
-        private val MASK_TIME = Regex("""\d{1,2}:\d{2}""")
-        private val MASK_AMOUNT = Regex("""(\d{1,3})(,\d{3})*""")
-        private val MASK_REMAINING_DIGITS = Regex("""\d+""")
-        private val MASK_SINGLE_DIGIT = Regex("""\d""")
     }
 
     data class ClassificationResult(
@@ -367,7 +359,7 @@ class SmsGroupClassifier @Inject constructor(
             val storeRegex: String,
             val cardRegex: String,
             val isMainGroup: Boolean,
-            val groupMemberCount: Int,
+            val learnedFromGroup: Boolean,
             override val reasonCode: String,
             override val dedupKey: String
         ) : DeferredLearningTask()
@@ -754,7 +746,7 @@ class SmsGroupClassifier @Inject constructor(
                                     storeRegex = task.storeRegex,
                                     cardRegex = task.cardRegex,
                                     isMainGroup = task.isMainGroup,
-                                    groupMemberCount = task.groupMemberCount
+                                    learnedFromGroup = task.learnedFromGroup
                                 )
                             }
                             is DeferredLearningTask.NonPayment -> {
@@ -1498,7 +1490,7 @@ class SmsGroupClassifier @Inject constructor(
                 storeRegex = storeRegex,
                 cardRegex = cardRegex,
                 isMainGroup = isMainGroup,
-                groupMemberCount = group.members.size
+                learnedFromGroup = group.members.size > 1
             )
             MoneyTalkLogger.i("[processGroup] 패턴 등록 완료: addr=*$addr, source=$parseSource, hasRegex=${amountRegex.isNotBlank()}")
         } else {
@@ -1511,7 +1503,7 @@ class SmsGroupClassifier @Inject constructor(
                     storeRegex = storeRegex,
                     cardRegex = cardRegex,
                     isMainGroup = isMainGroup,
-                    groupMemberCount = group.members.size,
+                    learnedFromGroup = group.members.size > 1,
                     reasonCode = outcome.ifBlank { "DIRECT_LLM" },
                     dedupKey = "PAY:${representative.input.id}"
                 )
@@ -2087,24 +2079,6 @@ class SmsGroupClassifier @Inject constructor(
         return normalized
     }
 
-    /**
-     * 표본 타입 추론
-     *
-     * sender별 룰 생성 입력을 단순화하기 위해 본문 키워드로 1차 타입을 추론합니다.
-     */
-    private fun inferSampleType(body: String): String {
-        val normalized = body.lowercase(Locale.ROOT)
-        return when {
-            normalized.contains("취소") -> "cancel"
-            normalized.contains("해외") ||
-                normalized.contains("usd") ||
-                normalized.contains("jpy") ||
-                normalized.contains("eur") -> "overseas"
-            normalized.contains("입금") || normalized.contains("이체입금") -> "income"
-            else -> "expense"
-        }
-    }
-
     // ===== [5-3] 패턴 등록 =====
 
     /**
@@ -2126,7 +2100,7 @@ class SmsGroupClassifier @Inject constructor(
         storeRegex: String = "",
         cardRegex: String = "",
         isMainGroup: Boolean = false,
-        groupMemberCount: Int = 1
+        learnedFromGroup: Boolean
     ) {
         try {
             val pattern = SmsPatternEntity(
@@ -2150,14 +2124,10 @@ class SmsGroupClassifier @Inject constructor(
                 isMainGroup = isMainGroup
             )
             smsPatternDao.insert(pattern)
-
-            // RTDB 표본 수집: regex가 검증된 경우만 (원격 룰로 활용 가능한 표본만 수집)
             if (amountRegex.isNotBlank() && storeRegex.isNotBlank()) {
-                collectSampleToRtdb(
-                    embedded = embedded,
-                    cardName = analysis.cardName,
-                    parseSource = source,
-                    groupMemberCount = groupMemberCount
+                ruleCounters.increment(
+                    SmsRuleCounters.Bank.fromSender(pattern.senderAddress),
+                    if (learnedFromGroup) SmsRuleCounters.Event.LEARNED_GROUP else SmsRuleCounters.Event.LEARNED_SINGLE
                 )
             }
         } catch (e: Exception) {
@@ -2184,93 +2154,6 @@ class SmsGroupClassifier @Inject constructor(
         } catch (e: Exception) {
             MoneyTalkLogger.e("비결제 패턴 등록 실패: ${e.message}")
         }
-    }
-
-    // ===== [5-3] RTDB 표본 수집 =====
-
-    /**
-     * RTDB에 SMS 성공 샘플 수집
-     *
-     * 실제 적재 정책은 SmsOriginSampleCollector에서 통합 관리한다.
-     */
-    private fun collectSampleToRtdb(
-        embedded: EmbeddedSms,
-        cardName: String,
-        parseSource: String,
-        groupMemberCount: Int
-    ) {
-        val normalizedSender = normalizeAddress(embedded.input.address)
-        if (normalizedSender.isBlank()) return
-
-        runCatching {
-            originSampleCollector.collectSuccess(
-                SmsOriginSampleCollector.SuccessSample(
-                    normalizedSenderAddress = normalizedSender,
-                    type = inferSampleType(embedded.input.body),
-                    template = embedded.template,
-                    originBody = embedded.input.body,
-                    maskedBody = maskSmsBody(embedded.input.body),
-                    parseSource = parseSource,
-                    cardName = cardName,
-                    groupMemberCount = groupMemberCount
-                )
-            )
-        }.onFailure { e ->
-            MoneyTalkLogger.w("RTDB 성공 표본 수집 예외(무시): ${e.message}")
-        }
-    }
-
-    /**
-     * PII 마스킹: 원본 SMS에서 개인정보를 제거
-     *
-     * 마스킹 순서 (중요: 순서가 바뀌면 패턴 충돌 발생):
-     * 1. 가게명 마스킹 (4줄 이상 SMS에서 가게명 줄 판별)
-     * 2. 카드번호 마스킹 (1234x5678 형태)
-     * 3. 날짜 마스킹 (01/15 형태)
-     * 4. 시간 마스킹 (12:30 형태)
-     * 5. 금액 마스킹 (4,500 형태, 쉼표 보존)
-     * 6. 남은 숫자 마스킹
-     */
-    private fun maskSmsBody(smsBody: String): String {
-        var masked = smsBody
-
-        // 1) 가게명 마스킹
-        val lines = masked.split("\n")
-        if (lines.size >= 4) {
-            var storeReplaced = false
-            val result = lines.map { line ->
-                val trimmed = line.trim()
-                if (!storeReplaced && templateEngine.isLikelyStoreName(trimmed)) {
-                    storeReplaced = true
-                    "*".repeat(trimmed.length.coerceAtMost(10))
-                } else {
-                    line
-                }
-            }
-            masked = result.joinToString("\n")
-        }
-        // 2) 카드번호 마스킹
-        masked = masked.replace(MASK_CARD_NUM) { match ->
-            "*".repeat(match.value.length)
-        }
-        // 3) 날짜 마스킹
-        masked = masked.replace(MASK_DATE) { match ->
-            match.value.replace(MASK_SINGLE_DIGIT, "*")
-        }
-        // 4) 시간 마스킹
-        masked = masked.replace(MASK_TIME) { match ->
-            match.value.replace(MASK_SINGLE_DIGIT, "*")
-        }
-        // 5) 금액 마스킹 (쉼표 보존)
-        masked = masked.replace(MASK_AMOUNT) { match ->
-            match.value.replace(MASK_SINGLE_DIGIT, "*")
-        }
-        // 6) 남은 숫자 마스킹
-        masked = masked.replace(MASK_REMAINING_DIGITS) { match ->
-            "*".repeat(match.value.length)
-        }
-
-        return masked
     }
 
     // ===== [5-3] regex 검증 =====

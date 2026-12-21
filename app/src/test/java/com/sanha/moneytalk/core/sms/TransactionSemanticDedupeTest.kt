@@ -57,6 +57,21 @@ class TransactionSemanticDedupeTest {
     }
 
     @Test
+    fun `issuer notice copied verbatim into a wallet push uses the original merchant`() {
+        val text = "KB국민체크1234\n승인\n12,000원\n동네서점\n승인시각\n12/18 12:10"
+        val sms = expense(senderAddress = "15881688", body = text, smsId = "sms",
+            cardName = "KB국민", storeName = "동네서점")
+        val push = sms.copy(senderAddress = "app:wallet", smsId = "app",
+            cardName = "지갑", storeName = "KB국민체크1234")
+        assertTrue(TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(sms, push))
+        assertTrue(TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(push, sms))
+        assertFalse(TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(sms, push.copy(originalSms = text + " 변경")))
+        assertFalse(TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(sms, push.copy(dateTime = baseTime + 60_001)))
+        assertFalse(TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(sms.copy(storeName = "다른가게"), push))
+        assertFalse(TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(sms, sms.copy(smsId = "other")))
+    }
+
+    @Test
     fun `different card name is not duplicate`() {
         val sms = expense(
             senderAddress = "15889955",

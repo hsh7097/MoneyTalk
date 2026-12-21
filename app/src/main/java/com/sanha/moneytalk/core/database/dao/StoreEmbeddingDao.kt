@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.sanha.moneytalk.core.database.entity.StoreEmbeddingEntity
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,23 @@ interface StoreEmbeddingDao {
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(embeddings: List<StoreEmbeddingEntity>)
+
+    @Query(
+        """
+        SELECT storeName FROM store_embeddings WHERE source = 'user'
+        UNION SELECT storeName FROM category_mappings WHERE source = 'user'
+        """
+    )
+    suspend fun userStoreNames(): List<String>
+
+    /** 분류 중 사용자가 학습시킨 가게는 임베딩 생성 순서와 관계없이 우선한다. */
+    @Transaction
+    suspend fun insertClassifications(embeddings: List<StoreEmbeddingEntity>) {
+        if (embeddings.isEmpty()) return
+        fun key(name: String) = name.replace(" ", "").lowercase()
+        val manual = userStoreNames().mapTo(mutableSetOf(), ::key)
+        insertAll(embeddings.filter { it.source == "user" || key(it.storeName) !in manual })
+    }
 
     /** 임베딩 정보 업데이트 (카테고리 변경 등) */
     @Update

@@ -42,7 +42,9 @@ import androidx.navigation.compose.rememberNavController
 import com.sanha.moneytalk.core.ad.RewardAdManager
 import com.sanha.moneytalk.core.firebase.AnalyticsEvent
 import com.sanha.moneytalk.core.firebase.AnalyticsHelper
+import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
 import com.sanha.moneytalk.core.ui.AppSnackbarBus
+import com.sanha.moneytalk.core.ui.component.FittedText
 import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.navigation.NavGraph
 import com.sanha.moneytalk.navigation.Screen
@@ -223,14 +225,14 @@ fun MoneyTalkApp(
                                     )
                                 },
                                 label = {
-                                    Text(text = title, style = MaterialTheme.typography.labelSmall)
+                                    FittedText(text = title, style = MaterialTheme.typography.labelSmall)
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                    indicatorColor = MaterialTheme.colorScheme.surface
+                                    selectedIconColor = FriendlyMoneyColors.action,
+                                    selectedTextColor = FriendlyMoneyColors.action,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    indicatorColor = FriendlyMoneyColors.controlSurface
                                 )
                             )
                         }

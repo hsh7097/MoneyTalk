@@ -7,7 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,8 @@ import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
 import com.patrykandpatrick.vico.core.cartesian.layer.LineCartesianLayer
+import com.sanha.moneytalk.R
+import java.util.Locale
 
 /**
  * Vico 기반 누적 곡선 차트.
@@ -73,19 +77,25 @@ fun VicoCumulativeChart(
 
     // index 0은 기간 시작의 0원, index N은 N일차 누적이므로 말일까지 포함한다.
     val xAxisMax = daysInMonth.coerceAtLeast(1)
+    // 이전 달 결제가 이달에 환불되면 누적 순지출이 음수가 될 수 있다.
+    val visiblePoints = remember(primaryLine.points, todayDayIndex) {
+        if (todayDayIndex >= 0) primaryLine.points.take(todayDayIndex + 1) else primaryLine.points
+    }
+    val yAxisMin = minOf(
+        0L,
+        visiblePoints.minOrNull() ?: 0L,
+        comparisonLines.mapIndexedNotNull { index, line ->
+            if (comparisonAlphas.getOrElse(index) { 1f } > 0f) line.points.minOrNull() else null
+        }.minOrNull() ?: 0L
+    )
 
     // 데이터 변경 시 모델 업데이트
     LaunchedEffect(primaryLine, comparisonLines, daysInMonth, todayDayIndex) {
         modelProducer.runTransaction {
             lineSeries {
                 // 메인 곡선: 실선일 때 오늘까지만 표시
-                val primaryPoints = if (todayDayIndex >= 0) {
-                    primaryLine.points.take(todayDayIndex + 1)
-                } else {
-                    primaryLine.points
-                }
-                if (primaryPoints.isNotEmpty()) {
-                    series(y = primaryPoints.map { it.toDouble() })
+                if (visiblePoints.isNotEmpty()) {
+                    series(y = visiblePoints.map { it.toDouble() })
                 }
 
                 // 비교 곡선들
@@ -149,14 +159,17 @@ fun VicoCumulativeChart(
     }
 
     // Y축 라벨 포매터
-    val startValueFormatter = remember {
+    val thousand = stringResource(R.string.chart_axis_thousand)
+    val isKorean = LocalConfiguration.current.locales[0].language == Locale.KOREAN.language
+    val tenThousand = if (isKorean) stringResource(R.string.chart_axis_ten_thousand) else null
+    val startValueFormatter = remember(thousand, tenThousand) {
         CartesianValueFormatter { y, _, _ ->
-            formatCompactAmountSimple(y.toLong())
+            formatCompactAmountSimple(y.toLong(), thousand, tenThousand)
         }
     }
 
     val guidelineColor = onSurfaceColor.copy(alpha = 0.08f)
-    val labelColor = onSurfaceColor.copy(alpha = 0.45f)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     // 스크롤/줌 비활성화 — 차트 전체를 화면 폭에 맞춤
     val scrollState = rememberVicoScrollState(scrollEnabled = false)
@@ -169,11 +182,11 @@ fun VicoCumulativeChart(
         chart = rememberCartesianChart(
             rememberLineCartesianLayer(
                 lineProvider = lineProvider,
-                axisValueOverrider = remember(yAxisMax, xAxisMax) {
+                axisValueOverrider = remember(yAxisMin, yAxisMax, xAxisMax) {
                     AxisValueOverrider.fixed(
                         minX = 0.0,
                         maxX = xAxisMax.toDouble(),
-                        minY = 0.0,
+                        minY = yAxisMin.toDouble(),
                         maxY = yAxisMax.toDouble(),
                     )
                 },
@@ -224,11 +237,9 @@ fun VicoCumulativeChart(
 /**
  * 금액을 간결하게 표시 (만원/천원 단위).
  */
-private fun formatCompactAmountSimple(value: Long): String {
-    return when {
-        value >= 10_000L -> "${value / 10_000}만"
-        value >= 1_000L -> "${value / 1_000}천"
-        value > 0L -> "$value"
-        else -> "0"
+internal fun formatCompactAmountSimple(value: Long, thousand: String, tenThousand: String?): String =
+    when {
+        tenThousand != null && value !in -9_999L..9_999L -> "${value / 10_000}$tenThousand"
+        value !in -999L..999L -> "${value / 1_000}$thousand"
+        else -> value.toString()
     }
-}

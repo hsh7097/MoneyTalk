@@ -35,9 +35,7 @@ object TransactionSemanticDedupe {
             candidate.transferDirection != existing.transferDirection
         ) return false
 
-        val candidateReceivedAt = smsReceivedAt(candidate) ?: return false
-        val existingReceivedAt = smsReceivedAt(existing) ?: return false
-        return abs(candidateReceivedAt - existingReceivedAt) <= CROSS_SOURCE_WINDOW_MS
+        return withinRedeliveryWindow(candidate.senderAddress, candidate.originalSms, candidate.smsId, existing.smsId)
     }
 
     /** 분 단위 승인시각과 상호만 같은 정상 반복 결제를 합치지 않는다. */
@@ -46,11 +44,16 @@ object TransactionSemanticDedupe {
             smsRedeliveryBalancePattern.containsMatchIn(candidateBody)
     }
 
-    private fun smsReceivedAt(entity: ExpenseEntity): Long? {
-        val prefix = "${entity.senderAddress}_"
-        val suffix = "_${entity.originalSms.hashCode()}"
-        if (!entity.smsId.startsWith(prefix) || !entity.smsId.endsWith(suffix)) return null
-        return entity.smsId.removePrefix(prefix).removeSuffix(suffix).toLongOrNull()
+    internal fun withinRedeliveryWindow(sender: String, body: String, first: String, second: String): Boolean {
+        val prefix = "${sender}_"
+        val suffix = "_${body.hashCode()}"
+        fun receivedAt(key: String): Long? {
+            if (!key.startsWith(prefix) || !key.endsWith(suffix)) return null
+            return key.removePrefix(prefix).removeSuffix(suffix).toLongOrNull()
+        }
+        val firstTime = receivedAt(first) ?: return false
+        val secondTime = receivedAt(second) ?: return false
+        return abs(firstTime - secondTime) <= CROSS_SOURCE_WINDOW_MS
     }
 
     fun isPotentialCrossSourceDuplicate(
@@ -66,6 +69,14 @@ object TransactionSemanticDedupe {
         if (timeDiff > CROSS_SOURCE_WINDOW_MS) return false
 
         if (!hasSameCardSuffixWhenPresent(candidate, existing)) return false
+
+        // 앱이 카드사 문구를 그대로 전달하면 앱 라벨이나 첫 줄을 상호로 오인할 수 있다.
+        // 원문, 승인시각, 카드 식별 숫자와 문자 쪽 상호까지 확인되는 경우에 한한다.
+        val sms = if (isAppGenerated(candidate)) existing else candidate
+        if (candidate.originalSms == existing.originalSms &&
+            sms.storeName.isNotBlank() && sms.originalSms.contains(sms.storeName) &&
+            extractCardSuffix(sms.originalSms) != null && approvalTime.containsMatchIn(sms.originalSms)
+        ) return true
 
         return hasSameMeaningfulCardName(candidate, existing) &&
             hasSameMeaningfulStoreName(candidate, existing)
@@ -147,6 +158,7 @@ object TransactionSemanticDedupe {
             .replace(Regex("""[\s\p{Punct}]"""), "")
     }
 
+    private val approvalTime = Regex("""\b\d{1,2}:\d{2}\b""")
     private val appLabelStoreKeywords = listOf(
         "카드",
         "은행",

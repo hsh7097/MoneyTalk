@@ -1,9 +1,7 @@
 package com.sanha.moneytalk.feature.home.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.TextButton
+import com.sanha.moneytalk.feature.home.ui.component.HomeReviewCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,19 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,10 +28,12 @@ import com.sanha.moneytalk.R
 import com.sanha.moneytalk.feature.home.briefing.SpendingBriefingCard
 import com.sanha.moneytalk.feature.home.briefing.BriefingWeeklyComparison
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecastCard
+import com.sanha.moneytalk.feature.home.recurring.FixedReviewAction
+import com.sanha.moneytalk.feature.home.recurring.FixedReviewState
+import com.sanha.moneytalk.feature.home.recurring.FixedSuggestionEntry
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.feature.home.ui.component.HomeFullSyncCta
 import com.sanha.moneytalk.feature.home.ui.component.HomeImportDataCta
 import com.sanha.moneytalk.feature.home.ui.component.SpendingTrendSection
@@ -48,7 +41,6 @@ import com.sanha.moneytalk.feature.home.ui.model.HomeSpendingTrendInfo
 import com.sanha.moneytalk.core.ui.component.transaction.card.ExpenseTransactionCardInfo
 import com.sanha.moneytalk.core.ui.component.transaction.card.IncomeTransactionCardInfo
 import com.sanha.moneytalk.feature.home.ui.component.HomeTransactionCard
-import com.sanha.moneytalk.core.theme.moneyTalkColors
 import com.sanha.moneytalk.core.ui.coachmark.CoachMarkTargetRegistry
 import com.sanha.moneytalk.core.ui.coachmark.onboardingTarget
 import com.sanha.moneytalk.core.util.DateUtils
@@ -87,17 +79,14 @@ fun HomePageContent(
     coachMarkRegistry: CoachMarkTargetRegistry? = null,
     isCurrentPage: Boolean = false,
     coroutineScope: kotlinx.coroutines.CoroutineScope,
+    onReview: (() -> Unit)? = null,
     onTransactionLongClick: ((TransactionTarget) -> Unit)? = null,
     onForecastTransactionClick: (Long) -> Unit = {},
-    onWeeklyEvidenceSelected: (BriefingWeeklyComparison, String?, Boolean) -> Unit = { _, _, _ -> }
+    onWeeklyEvidenceSelected: (BriefingWeeklyComparison, String?, Boolean) -> Unit = { _, _, _ -> },
+    fixedState: FixedReviewState? = null,
+    onFixedReview: (FixedReviewAction) -> Unit = {}
 ) {
     val listState = rememberLazyListState()
-    val showScrollToTop by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 ||
-                    (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset > 200)
-        }
-    }
 
     // 오늘 지출 + 수입을 시간순 통합 (pageData 기준)
     val todayTransactions = remember(
@@ -123,15 +112,16 @@ fun HomePageContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            // 마지막 거래도 맨 위로 버튼(48dp) 위까지 스크롤할 수 있게 여유를 둔다.
-            contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // CTA 표시 조건 계산
             val (effYearCta, effMonthCta) = DateUtils.getEffectiveCurrentMonth(monthStartDay)
             val isCurrentMonth = year == effYearCta && month == effMonthCta
             val hasNoData = !pageData.isLoading &&
-                    pageData.monthlyExpense == 0 && pageData.monthlyIncome == 0
+                pageData.grossExpense == 0 && pageData.monthlyIncome == 0 &&
+                pageData.refundLedger.records.isEmpty() && pageData.recentExpenses.isEmpty() &&
+                pageData.todayIncomes.isEmpty() && !pageData.hasTransferReview
 
             // 데이터 가져오기 CTA:
             // 현재월 + 권한 없음 또는 아직 해당 월 전체 확인 전의 빈 화면
@@ -188,6 +178,8 @@ fun HomePageContent(
                         periodLabel = pageData.periodLabel,
                         income = pageData.monthlyIncome,
                         expense = pageData.monthlyExpense,
+                        grossExpense = pageData.grossExpense,
+                        linkedAmount = pageData.refundLedger.linkedAmount,
                         onPreviousMonth = onPreviousMonth,
                         onNextMonth = onNextMonth
                     )
@@ -195,13 +187,37 @@ fun HomePageContent(
             }
 
             // ━━━ BLOCK 3: Spending Trend (누적 추이 차트) ━━━
-            if (pageData.dailyCumulativeExpenses.isNotEmpty()) {
+            val canScan = hasSmsPermission && (isCurrentMonth || (isMonthSynced && !isPartiallyCovered))
+            val hasRefunds = pageData.refundLedger.records.isNotEmpty()
+            val activeDays = pageData.dailyCumulativeExpenses.zipWithNext().count { (a, b) -> a != b }
+            val hasComparison = isPreviousMonthSynced && pageData.lastMonthDailyCumulative.any { it != 0L }
+            val currentComplete = isMonthSynced && !isPartiallyCovered && hasSmsPermission && !isSyncing
+            if (onReview != null && (canScan && !showImportCta || hasRefunds || pageData.hasTransferReview) && !pageData.isLoading) {
+                item {
+                    HomeReviewCard(
+                        count = pageData.refundLedger.reviewCount,
+                        transferCandidates = pageData.transferCandidates,
+                        linkedTransfers = pageData.linkedTransfers,
+                        hasTransfers = pageData.hasTransferReview,
+                        hasRefunds = hasRefunds,
+                        allowScan = canScan, empty = hasNoData, onReview = onReview
+                    )
+                }
+            }
+            if (!hasNoData && activeDays == 1 && !hasComparison && pageData.todayDayIndex >= 0) {
+                item {
+                    Text(
+                        stringResource(R.string.home_one_day_chart),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else if (!hasNoData && (activeDays > 0 || hasComparison)) {
                 item {
                     val trendInfo = HomeSpendingTrendInfo.from(
                         pageData = pageData,
                         year = year,
                         month = month,
-                        isCurrentPeriodComplete = isMonthSynced && !isPartiallyCovered && hasSmsPermission,
+                        isCurrentPeriodComplete = currentComplete,
                         isPreviousPeriodComplete = isPreviousMonthSynced
                     )
                     if (trendInfo != null) {
@@ -224,34 +240,8 @@ fun HomePageContent(
                 }
             }
 
-            pageData.spendingBriefing?.takeIf { it.weeklyComparison != null }?.let { briefing ->
-                item {
-                    SpendingBriefingCard(
-                        briefing = briefing,
-                        isPartialCoverage = isPartiallyCovered || !isMonthSynced,
-                        hasSmsPermission = hasSmsPermission,
-                        onEvidenceClick = onWeeklyEvidenceSelected
-                    )
-                }
-            }
-            // ━━━ BLOCK 4: Category ━━━
-
-            item {
-                val targetModifier = if (isCurrentPage && coachMarkRegistry != null) {
-                    Modifier.onboardingTarget("home_category", coachMarkRegistry)
-                } else Modifier
-                Box(modifier = targetModifier) {
-                    CategoryExpenseSection(
-                        categoryExpenses = pageData.categoryExpenses,
-                        categoryBudgets = pageData.categoryBudgets,
-                        selectedCategory = selectedCategory,
-                        onCategorySelected = onCategorySelected
-                    )
-                }
-            }
-
-            // ━━━ BLOCK 5: Recent Transactions (오늘 내역 + 오늘 지출 요약) ━━━
-            if (isCurrentMonth) {
+            // 오늘의 원본 거래는 통계용 환불 조정 행과 분리한다.
+            if (isCurrentMonth && !hasNoData) {
                 item {
                     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
                     Row(
@@ -320,14 +310,19 @@ fun HomePageContent(
                     ) { index ->
                         when (val item = todayTransactions[index]) {
                             is TodayItem.Expense -> HomeTransactionCard(
-                                info = ExpenseTransactionCardInfo(item.expense),
+                                info = ExpenseTransactionCardInfo(
+                                    item.expense, pageData.returnedByPurchase[item.expense.smsId] ?: 0
+                                ),
                                 onLongClick = onTransactionLongClick?.let { open ->
                                     { open(TransactionTarget.Expense(item.expense.id)) }
                                 },
                                 onClick = { onExpenseSelected(item.expense) }
                             )
                             is TodayItem.Income -> HomeTransactionCard(
-                                info = IncomeTransactionCardInfo(item.income),
+                                info = IncomeTransactionCardInfo(
+                                    item.income,
+                                    pageData.refundLedger.records.any { it.refund.id == item.income.id && it.isLinked }
+                                ),
                                 onLongClick = onTransactionLongClick?.let { open ->
                                     { open(TransactionTarget.Income(item.income.id)) }
                                 },
@@ -338,47 +333,61 @@ fun HomePageContent(
                 }
             }
 
+            pageData.spendingBriefing?.takeIf { it.weeklyComparison != null && !hasNoData }?.let { briefing ->
+                item {
+                    if (pageData.refundLedger.linkedAmount > 0) {
+                        Text(stringResource(R.string.home_briefing_gross), style = MaterialTheme.typography.bodySmall)
+                    }
+                    SpendingBriefingCard(
+                        briefing = briefing,
+                        isPartialCoverage = isPartiallyCovered || !isMonthSynced,
+                        hasSmsPermission = hasSmsPermission,
+                        onEvidenceClick = onWeeklyEvidenceSelected
+                    )
+                }
+            }
+            if (!hasNoData) item {
+                val targetModifier = if (isCurrentPage && coachMarkRegistry != null) {
+                    Modifier.onboardingTarget("home_category", coachMarkRegistry)
+                } else Modifier
+                Box(modifier = targetModifier) {
+                    CategoryExpenseSection(
+                        categoryExpenses = pageData.categoryExpenses,
+                        categoryBudgets = pageData.categoryBudgets,
+                        selectedCategory = selectedCategory,
+                        onCategorySelected = onCategorySelected
+                    )
+                }
+            }
+
             // 이미 기록된 오늘 거래를 확인한 뒤 앞으로 예정된 고정 지출을 보여준다.
             if (isCurrentMonth) {
-                pageData.recurringForecast?.takeIf { it.items.isNotEmpty() }?.let { forecast ->
+                if (fixedState != null && !pageData.isLoading && (!hasNoData ||
+                    pageData.recurringSuggestions.isNotEmpty() || fixedState.options.rules.isNotEmpty())
+                ) {
+                    item(key = "fixed-suggestions") {
+                        FixedSuggestionEntry(pageData.recurringSuggestions, fixedState, onFixedReview)
+                    }
+                }
+                pageData.recurringForecast?.takeIf {
+                    it.items.isNotEmpty() || it.period.payments.isNotEmpty()
+                }?.let { forecast ->
                     item {
                         RecurringExpenseForecastCard(
                             forecast = forecast,
+                            canCompare = currentComplete && isPreviousMonthSynced,
                             onTransactionClick = onForecastTransactionClick
                         )
                     }
                 }
             }
-        }
-
-        // Scroll to Top FAB
-        AnimatedVisibility(
-            visible = showScrollToTop,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        ) {
-            SmallFloatingActionButton(
-                onClick = {
-                    coroutineScope.launch {
-                        listState.animateScrollToItem(0)
-                    }
-                },
-                shape = CircleShape,
-                containerColor = MaterialTheme.moneyTalkColors.income,
-                contentColor = Color.White,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 4.dp,
-                    pressedElevation = 8.dp
-                )
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_arrow_up),
-                    contentDescription = stringResource(R.string.common_scroll_to_top),
-                    modifier = Modifier.size(24.dp)
-                )
+            if (!hasNoData && !pageData.isLoading) {
+                item {
+                    TextButton(
+                        onClick = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(R.string.common_scroll_to_top)) }
+                }
             }
         }
     } // Box

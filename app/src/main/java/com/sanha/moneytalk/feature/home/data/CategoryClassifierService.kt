@@ -7,14 +7,14 @@ package com.sanha.moneytalk.feature.home.data
  *
  * ```
  * Tier 1:   Room DB 정확 매핑 (CategoryMappingEntity) → 즉시 반환 (비용 0)
- * Tier 1.5: 벡터 유사도 매칭 (StoreEmbeddingEntity)  → 임베딩 API 1회 (~0.001$)
+ * Tier 1.5: 벡터 유사도 매칭 (StoreEmbeddingEntity)  → 기기 내 계산 (API 비용 0)
  * Tier 2:   SmsParser 로컬 키워드 (250+ 키워드)       → 즉시 반환 (비용 0)
  * Tier 3:   Gemini 배치 API (시맨틱 그룹핑 후)         → API 호출 (비용 절감)
  * ```
  *
  * 자가 학습 피드백 루프:
  * - 사용자가 카테고리를 수동 수정하면 벡터 DB에 저장 + 유사 가게에 전파
- * - Gemini 분류 결과는 벡터 DB에도 캐싱 → 다음 유사 가게는 Tier 1.5에서 즉시 반환
+ * - 대량 분류 중 계산한 가게 벡터는 유사 가게 분류에 재사용
  * - 벡터 매칭 성공 시 Room에도 정확 매핑 저장 (캐시 프로모션: Tier 1.5 → Tier 1)
  *
  * @see CategoryClassifierServiceImpl 기본 구현체
@@ -42,32 +42,34 @@ interface CategoryClassifierService {
      *
      * @param storeName 가게명
      * @param originalSms 원본 SMS (키워드 매칭 보조 정보)
+     * @param parsedCategory SMS 분석 중 얻은 분류. 학습된 정확 매핑이 없을 때만 사용한다.
      * @return 분류된 카테고리
      */
-    suspend fun getCategory(storeName: String, originalSms: String = ""): String
+    suspend fun getCategory(storeName: String, originalSms: String = "", parsedCategory: String? = null): String
 
     /**
      * DB INSERT 전 가게명 목록을 인메모리에서 분류 (이체 감지 + 로컬 룰 + 시맨틱 그룹핑 + Gemini)
      *
-     * SMS 동기화 시 DB INSERT 전에 호출하여, 미분류 상태로 저장되는 것을 방지합니다.
-     * 분류 결과는 Room 매핑 + 벡터 DB에도 저장합니다.
+     * 증분 동기화는 이체·기기 규칙까지만 사용한다. 남은 항목은 저장 후 기존 분류 작업에서 처리한다.
      *
      * @param storeNames 분류할 가게명 목록
+     * @param allowRemote 월별 가져오기에서만 저장 전 원격 분류를 허용한다.
      * @param onStepProgress 세부 진행 콜백
      * @return 가게명 → 카테고리 매핑 (분류된 항목만 포함)
      */
     suspend fun classifyStoreNamesInMemory(
         storeNames: List<String>,
+        allowRemote: Boolean,
         onStepProgress: (suspend (step: String, current: Int, total: Int) -> Unit)? = null
     ): Map<String, String>
 
     /**
-     * 미분류("기타") 항목들을 Gemini로 일괄 분류 (시맨틱 그룹핑 최적화)
+     * 미분류 항목에 기존 규칙과 매핑을 적용하고 남은 가게를 일괄 분류한다.
      *
      * 1. 가게명을 총 지출액 기준 내림차순 정렬 (중요도 우선)
      * 2. maxStoreCount가 설정되면 상위 N개만 처리 (나머지는 다음 라운드)
      * 3. 로컬 룰 사전 분류 → 시맨틱 그룹핑 → Gemini 배치
-     * 4. 결과를 Room + 벡터 DB에 모두 저장
+     * 4. 결과는 Room에 저장하고 그룹핑에 사용한 벡터가 있으면 함께 저장
      *
      * @param onStepProgress 세부 진행 콜백 (단계명, 현재, 전체)
      * @param maxStoreCount 이번 라운드에서 처리할 최대 가게명 수 (null이면 전체)
@@ -119,11 +121,11 @@ interface CategoryClassifierService {
     suspend fun getVectorCacheCount(): Int
 
     /**
-     * 미분류 수입을 Gemini로 일괄 분류
+     * 미분류 수입을 유형과 과거 분류로 먼저 처리한다.
      *
      * 1. type 기반 사전 분류 (급여→급여, 보너스→상여금)
-     * 2. 나머지 → source별 그룹핑 → Gemini API
-     * 3. 결과를 IncomeDao에 저장
+     * 2. 출처·유형·설명이 같은 과거 분류가 일치하면 재사용하고 나머지 묶음만 원격 요청
+     * 3. 환불과 연결 이체를 제외하고 여전히 미분류인 원래 행만 갱신
      *
      * @param onStepProgress 세부 진행 콜백 (단계명, 현재, 전체)
      * @return 분류된 항목 수

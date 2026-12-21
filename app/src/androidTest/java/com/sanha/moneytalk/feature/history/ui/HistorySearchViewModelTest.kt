@@ -82,6 +82,49 @@ class HistorySearchViewModelTest {
     }
 
     @Test
+    fun exactAmountAndIssuerSearchApplyExpenseFilterAndLiteralWildcard() = runBlocking<Unit>(Dispatchers.IO) {
+        val card = expense().copy(amount = 19_800, senderAddress = "15881688", cardName = "KB국민체크")
+        val bank = expense(2).copy(amount = 19_800, senderAddress = "16449999", category = "도서")
+        expenses.insertAll(listOf(card, bank))
+        incomes.insert(income().copy(amount = 19_800))
+        startViewModel()
+        assertEquals(listOf(bank), search("국민은행").expenses)
+        assertEquals(listOf(card), search("국민카드").expenses)
+        assertTrue(search("%").expenses.isEmpty())
+        assertEquals(2, search("19,800원").expenses.size)
+        assertEquals(1, search("19800").incomes.size)
+        onMain {
+            viewModel.applyFilter(
+                SortOrder.DATE_DESC, true, false, false, setOf("도서"),
+                emptySet(), emptySet(), emptySet(), FixedExpenseFilter.ALL
+            )
+        }
+        val filtered = awaitSearchPage("19800")
+        assertEquals(listOf(bank), filtered.expenses)
+        assertTrue(filtered.incomes.isEmpty())
+    }
+
+    @Test
+    fun linkedRefundAppearsWithPaymentButNeverInEarnedIncome() = runBlocking<Unit>(Dispatchers.IO) {
+        val payment = expense().copy(storeName = "합성상점")
+        expenses.insert(payment)
+        val refund = income().copy(
+            type = "환불", description = "환불", amount = 5_000,
+            dateTime = payment.dateTime + 1, refundExpenseSmsId = payment.smsId
+        )
+        incomes.insert(refund)
+        startViewModel()
+        val page = search("합성상점")
+        assertEquals(7_000, page.monthlyTotal)
+        assertEquals(0, page.monthlyIncomeTotal)
+        assertEquals(5_000, page.refundLedger.linkedAmount)
+        assertEquals(listOf(refund), page.incomes)
+        val only = search("환불")
+        assertEquals(-5_000, only.monthlyTotal)
+        assertEquals(0, only.monthlyIncomeTotal)
+    }
+
+    @Test
     fun incomeOnlySearchFindsDescriptionSourceCategoryAndMemoAcrossAllDates() = runBlocking<Unit>(Dispatchers.IO) {
         val row = income().copy(
             description = "설명검색", source = "출처검색", category = "사용자수입검색", memo = "메모검색",

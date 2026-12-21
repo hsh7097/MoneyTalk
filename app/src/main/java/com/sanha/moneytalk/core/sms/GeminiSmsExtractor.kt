@@ -180,7 +180,7 @@ class GeminiSmsExtractor @Inject constructor(
     }
 
     private suspend fun getModel(): GenerativeModel? {
-        if (!configProvider.isServiceAvailable()) return null
+        if (!configProvider.isAvailableForSync()) return null
 
         val currentModelConfig = configProvider.modelConfig
         if (extractorModel == null || currentModelConfig != cachedModelConfig) {
@@ -204,7 +204,7 @@ class GeminiSmsExtractor @Inject constructor(
 
     /** 배치 추출용 모델 (maxOutputTokens가 더 큼) */
     private suspend fun getBatchModel(): GenerativeModel? {
-        if (!configProvider.isServiceAvailable()) return null
+        if (!configProvider.isAvailableForSync()) return null
 
         val currentModelConfig = configProvider.modelConfig
         if (batchExtractorModel == null || currentModelConfig != cachedModelConfig) {
@@ -227,7 +227,7 @@ class GeminiSmsExtractor @Inject constructor(
 
     /** 컨텍스트 포함 단건 추출용 모델 */
     private suspend fun getContextModel(): GenerativeModel? {
-        if (!configProvider.isServiceAvailable()) return null
+        if (!configProvider.isAvailableForSync()) return null
 
         val currentModelConfig = configProvider.modelConfig
         if (contextualExtractorModel == null || currentModelConfig != cachedModelConfig) {
@@ -252,7 +252,7 @@ class GeminiSmsExtractor @Inject constructor(
 
     /** 컨텍스트 포함 배치 추출용 모델 */
     private suspend fun getContextBatchModel(): GenerativeModel? {
-        if (!configProvider.isServiceAvailable()) return null
+        if (!configProvider.isAvailableForSync()) return null
 
         val currentModelConfig = configProvider.modelConfig
         if (contextualBatchExtractorModel == null || currentModelConfig != cachedModelConfig) {
@@ -277,7 +277,7 @@ class GeminiSmsExtractor @Inject constructor(
 
     /** 정규식 생성용 모델 */
     private suspend fun getRegexModel(): GenerativeModel? {
-        if (!configProvider.isServiceAvailable()) return null
+        if (!configProvider.isAvailableForSync()) return null
 
         val currentModelConfig = configProvider.modelConfig
         if (regexExtractorModel == null || currentModelConfig != cachedModelConfig) {

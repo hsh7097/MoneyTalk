@@ -6,10 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
+import com.sanha.moneytalk.core.refund.VisibleTransactions
 import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
+import com.sanha.moneytalk.feature.review.ReviewPeriod
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,10 +28,15 @@ private const val EXTRA_DATE = "extra_date"
 @Stable
 data class TransactionDetailListUiState(
     val isLoading: Boolean = true,
+    val fromSpendingAlert: Boolean = false,
+    val spendingGroup: String? = null,
     val dateString: String = "",
     val monthStr: String = "",
     val dayNum: Int = 0,
-    val items: List<TransactionDetailListItem> = emptyList()
+    val items: List<TransactionDetailListItem> = emptyList(),
+    val reviewPeriod: ReviewPeriod? = null,
+    val linkedRefundIds: Set<Long> = emptySet(),
+    val returnedByPurchase: Map<String, Int> = emptyMap()
 )
 
 /**
@@ -50,9 +58,15 @@ class TransactionDetailListViewModel @Inject constructor(
     private val dateString: String =
         savedStateHandle[EXTRA_DATE] ?: ""
     private val filter = TransactionDetailFilter.fromSavedStateHandle(savedStateHandle)
+    private val spendingIds: LongArray? = savedStateHandle[TransactionDetailListActivity.EXTRA_SPENDING_IDS]
+    private val spendingHistory = spendingIds?.let { SpendingHistoryFilter.from(savedStateHandle) }
 
-    private val _uiState = MutableStateFlow(TransactionDetailListUiState())
+    private val _uiState = MutableStateFlow(
+        TransactionDetailListUiState(fromSpendingAlert = spendingIds != null, spendingGroup = spendingHistory?.group)
+    )
     val uiState: StateFlow<TransactionDetailListUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
 
     init {
         parseDateAndLoad()
@@ -72,7 +86,24 @@ class TransactionDetailListViewModel @Inject constructor(
     }
 
     private fun loadTransactions() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            if (spendingIds != null) {
+                val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+                val expenses = visible.expenses(expenseRepository.getExpensesByIds(spendingIds.asList()))
+                val returned = incomeRepository.returnedByPurchase(expenses, visible::incomes)
+                val selected = if (spendingHistory == null) expenses else expenses.filter {
+                    spendingHistory.includes(it, returned)
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        items = selected.map { row -> TransactionDetailListItem.Expense(row) },
+                        returnedByPurchase = returned
+                    )
+                }
+                return@launch
+            }
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA)
             val date = try {
                 dateFormat.parse(dateString)
@@ -104,18 +135,22 @@ class TransactionDetailListViewModel @Inject constructor(
             } else {
                 emptySet()
             }
+            val visible = VisibleTransactions(exclusionKeywords, excludedCardNames)
+            val expenses = expenseRepository.getExpensesByDateRangeOnce(startTime, endTime)
+            val incomes = incomeRepository.getIncomesByDateRangeOnce(startTime, endTime)
+            val ledger = incomeRepository.refundLedger(visible.incomes(incomes), visible::expenses)
+            val returned = incomeRepository.returnedByPurchase(visible.expenses(expenses), visible::incomes)
             val items = TransactionDetailListFilters.buildItems(
-                expenseRepository.getExpensesByDateRangeOnce(startTime, endTime),
-                incomeRepository.getIncomesByDateRangeOnce(startTime, endTime),
-                filter,
-                exclusionKeywords,
-                excludedCardNames
+                expenses, incomes, filter, exclusionKeywords, excludedCardNames, ledger
             )
 
             _uiState.update {
                 it.copy(
                     isLoading = false,
-                    items = items
+                    items = items,
+                    reviewPeriod = ReviewPeriod(startTime, endTime, allowScan = false),
+                    linkedRefundIds = ledger.records.filter { it.isLinked }.map { it.refund.id }.toSet(),
+                    returnedByPurchase = returned
                 )
             }
         }

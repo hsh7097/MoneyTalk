@@ -25,9 +25,15 @@ SettingsScreen 알림 접근 권한 row
 -> DataRefreshEvent.TRANSACTION_ADDED or SMS_RECEIVED
 ```
 
+## 전화 수신과 통화 중 알림
+
+알림 접근을 허용한 경우 `NotificationTransactionService`는 [통화 알림](https://developer.android.com/reference/android/app/Notification#CATEGORY_CALL)을 금융 거래 파싱 전에 분리한다. 알림 키를 연결 중 메모리에만 보관하고 하나라도 남아 있는지 [전면 알림](../notification-display/01-feature-flow.md)에 전달한다. 같은 키가 부재중 알림 등으로 교체되거나 알림이 제거되면 해당 키를 지운다. 연결이 끊기면 비우고 재연결 시 활성 알림으로 복구한다. 수신자·전화번호·통화 본문을 파싱하거나 저장하지 않는다.
+
 ## 메시지 앱 알림
 
 메시지 앱 알림은 provider row를 찾기 위한 힌트로 쓴다.
+
+SMS 수신함에서 가까운 행을 찾을 때는 `DATE`를 쓰고, 그 행을 저장하거나 재처리할 때는 `SmsInput.fromInbox`가 검증한 `DATE_SENT` 기준 키를 쓴다. 이전 `DATE` 기반 키로 저장·삭제된 행도 먼저 확인한다. 같은 문자가 직접 수신과 메시지 앱 알림에서 모두 감지돼도 저장·전면 알림을 반복하지 않는다.
 
 ```text
 NotificationContentParser.isMessagePackage()
@@ -46,6 +52,10 @@ NotificationContentParser.isMessagePackage()
 ## 금융앱 알림
 
 금융앱 알림은 SMS provider row가 없으므로 알림 본문 자체를 파싱한다.
+
+문자와 앱 알림 간 공통 중복 검사에서 금액과 시간 범위, 카드 식별 숫자를 확인한다. 카드사 원문이 완전히 같고 카드 식별 숫자, 시각, 문자 쪽 상호가 모두 본문에서 확인되면 앱의 상호 추출이 달라도 같은 결제로 처리한다. 같은 출처 반복 결제에는 이 규칙을 적용하지 않는다.
+
+앱 전용 규칙에 맞지 않는 KB국민체크·KB국민카드·[KB]·[카카오뱅크] 안내는 일반 상호 추정 전에 해당 문자 규칙으로 읽기 전용 매칭을 시도한다. 일치하면 가게명과 승인 시각을 문자와 동일하게 읽는다. 예를 들어 15시 16분 59초에 온 문자와 15시 17분 1초에 전달된 동일 안내는 15시 16분 승인으로 대조한다. 60초 판정 범위는 유지한다. 실제 발신 출처·키는 앱 그대로 보존하고 SMS 정본으로 교체될 때 거래 ID를 유지한다. 기존 장부는 일괄 수정하지 않는다.
 
 ```text
 FinancialAppDiscoveryRepository.isSupportedFinancialApp()

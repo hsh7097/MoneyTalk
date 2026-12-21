@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_candidates">Possible transfers between your accounts (%d)</string>
+    <string name="transfer_grouped">Linked transfers (%d)</string>
+    <string name="transfer_dismissed">Review dismissed transfers</string>
+    <string name="transfer_review_hint">Link the two records if you moved money between your own accounts. Both stay in your ledger and are excluded from income and spending.</string>
+    <string name="transfer_label">Between my accounts</string>
+    <string name="transfer_review_status">Both records stay in your ledger, outside your totals.</string>
+    <string name="transfer_link">Link as my transfer</string>
+    <string name="transfer_no">Not mine</string>
+    <string name="transfer_unlink">Unlink</string>
+    <string name="transfer_restore">Restore suggestion</string>
+    <string name="transfer_skipped">Only this pair was dismissed.</string>
+    <string name="transfer_restored">Suggestion restored.</string>
+    <string name="transfer_linked">Linked as a transfer and excluded from income and spending.</string>
+    <string name="transfer_unlinked">Unlinked. The original settings for each record apply again.</string>
+    <string name="transfer_ambiguous">Several records match. Check the messages and names, then select a pair.</string>
+    <string name="transfer_select">Select this pair</string>
+    <string name="transfer_confirm">Link these two records?</string>
+    <string name="transfer_priority">Message times within 2 seconds</string>
+    <string name="transfer_delayed">Messages up to %d sec apart · transfer details match</string>
+    <string name="transfer_expand">Show</string>
+    <string name="transfer_fold">Hide</string>
+    <string name="transfer_details">%1$s · %2$s</string>
+    <string name="transfer_read_sms">Show both messages</string>
+    <string name="transfer_hide_sms">Hide both messages</string>
+    <string name="transfer_edit_warning">This transfer will be unlinked if you change the amount, time or type, or delete the record.</string>
+    <string name="transfer_notice_time">Message time %s</string>
+</resources>
