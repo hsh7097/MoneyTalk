@@ -6,6 +6,7 @@ import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.database.entity.withIngestedTransferDirection
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.notification.SmsNotificationManager
 import com.sanha.moneytalk.core.util.CardNameNormalizer
@@ -624,7 +625,7 @@ class SmsInstantProcessor @Inject constructor(
         return updated.copy(
             isExcludedFromStats = matchedRule?.isExcludedFromStats
                 ?: StatsExclusionClassifier.shouldExcludeExpense(updated)
-        )
+        ).withIngestedTransferDirection()
     }
 
     /** 수입 type → category 초기 매핑 (MainViewModel.mapIncomeTypeToCategory와 동일) */

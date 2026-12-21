@@ -6,6 +6,7 @@ import com.sanha.moneytalk.core.database.dao.ExpenseDao
 import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.dao.MonthlySum
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.withIngestedTransferDirection
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.recurring.withRecurringRule
 import com.sanha.moneytalk.core.sms.TransactionSemanticDedupe
@@ -86,12 +87,13 @@ class ExpenseRepository @Inject constructor(
         reconcileExisting: Boolean = false
     ): ExpenseIngestionResult {
         val rules = settings?.recurring?.rulesForIngestion().orEmpty()
-        return expenseDao.insertIngested(expense.withRecurringRule(rules), reconcileExisting)
+        val row = expense.withIngestedTransferDirection().withRecurringRule(rules)
+        return expenseDao.insertIngested(row, reconcileExisting)
     }
 
     suspend fun insertAllIngested(expenses: List<ExpenseEntity>): List<ExpenseIngestionResult> {
         val rules = settings?.recurring?.rulesForIngestion().orEmpty()
-        val rows = if (rules.isEmpty()) expenses else expenses.map { it.withRecurringRule(rules) }
+        val rows = expenses.map { it.withIngestedTransferDirection().withRecurringRule(rules) }
         return expenseDao.insertAllIngested(rows)
     }
 

@@ -6,9 +6,7 @@ import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
-import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.IncomeCategoryMapper
-import com.sanha.moneytalk.core.model.TransferDirection
 import com.sanha.moneytalk.core.ui.ClassificationState
 import com.sanha.moneytalk.core.util.CardNameNormalizer
 import com.sanha.moneytalk.core.util.DateUtils
@@ -510,15 +508,7 @@ class SmsIngestionWriter @Inject constructor(
                         if (entity.category == "미분류") {
                             val newCategory = classificationResults[entity.storeName]
                             if (newCategory != null) {
-                                val isTransfer = newCategory == Category.TRANSFER_GENERAL.displayName
-                                val updated = entity.copy(
-                                    category = newCategory,
-                                    transactionType = if (isTransfer) "TRANSFER" else entity.transactionType,
-                                    transferDirection = if (isTransfer) TransferDirection.WITHDRAWAL.dbValue else entity.transferDirection
-                                )
-                                entities[i] = updated.copy(
-                                    isExcludedFromStats = resolveStatsExclusion(updated)
-                                )
+                                entities[i] = entity.copy(category = newCategory)
                             }
                         }
                     }
