@@ -20,9 +20,13 @@ internal object IncomeAmountParser {
     private val whitespace = Regex("""\s+""")
 
     fun extract(message: String): Int {
+        if (TransactionMessagePolicy.isIncomplete(message)) return 0
         val status = RefundSmsPolicy.status(message)
         if (status == RefundSmsPolicy.Status.PENDING || status == RefundSmsPolicy.Status.REJECTED) return 0
         val refund = status == RefundSmsPolicy.Status.CONFIRMED
+        // RCS의 독립된 전액 취소 제목 아래에 카드사가 '승인'으로 표기한 영수증이 올 수 있다.
+        val fullCancellation = refund && message.substringBefore('\n').trim() == "승인취소" &&
+            !message.contains("부분") && !message.contains("일부")
         val amounts = mutableListOf<Pair<Int, Int>>()
         fun consider(match: MatchResult, bare: Boolean) {
             val token = match.groups[1] ?: return
@@ -35,7 +39,8 @@ internal object IncomeAmountParser {
             val after = message.substring(match.range.last + 1).trimStart()
             val score = when {
                 explicit -> 3
-                refund && originalLabel.containsMatchIn(before) && !suffix.containsMatchIn(after) -> return
+                refund && !fullCancellation && originalLabel.containsMatchIn(before) &&
+                    !suffix.containsMatchIn(after) -> return
                 suffix.containsMatchIn(after) -> 2
                 else -> 1
             }

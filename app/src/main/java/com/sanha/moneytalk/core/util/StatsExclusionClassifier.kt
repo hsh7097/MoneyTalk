@@ -2,6 +2,7 @@ package com.sanha.moneytalk.core.util
 
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.model.Category
+import com.sanha.moneytalk.core.sms.TransactionMessagePolicy
 
 /**
  * 기록은 보존하되 소비 통계에서 제외해야 하는 거래를 판별한다.
@@ -59,7 +60,8 @@ object StatsExclusionClassifier {
         val hasCardUsage = cardUsageKeywords.any { normalized.contains(it) }
         val isNotice = noticeKeywords.any { normalized.contains(it) }
         val hasAmount = !requireWonAmount || amountWithWonPattern.containsMatchIn(text)
-        return hasCardBill && hasSettlement && !hasCardUsage && !isNotice && hasAmount
+        return hasCardBill && hasSettlement && !hasCardUsage && !isNotice && hasAmount &&
+            !text.contains("취소") && !text.contains("환불") && !TransactionMessagePolicy.isIncomplete(text)
     }
 
     fun shouldExcludeExpense(expense: ExpenseEntity): Boolean {

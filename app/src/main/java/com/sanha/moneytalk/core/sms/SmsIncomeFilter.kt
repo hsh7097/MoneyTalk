@@ -158,10 +158,6 @@ class SmsIncomeFilter @Inject constructor() {
 
         val bodyLower = body.lowercase()
 
-        if (StatsExclusionClassifier.isCardBillDebitText(body, requireWonAmount = true)) {
-            return SmsType.PAYMENT to "cardBillDebit"
-        }
-
         if (SmsNonTransactionNoticeFilter.isNonTransactionNotice(body)) {
             return SmsType.SKIP to "nonTransactionNotice"
         }
@@ -169,12 +165,22 @@ class SmsIncomeFilter @Inject constructor() {
         val matchedUserExclude = userExcludeKeywords.firstOrNull { bodyLower.contains(it) }
         if (matchedUserExclude != null) return SmsType.SKIP to "userExcludeKw[$matchedUserExclude]"
 
+        if (PaymentAmountPolicy.hasForeignAmount(body) && PaymentAmountPolicy.confirmedWon(body) == null) {
+            return SmsType.SKIP to "foreignAmountWithoutWon"
+        }
+
+        if (StatsExclusionClassifier.isCardBillDebitText(body, requireWonAmount = true)) {
+            return SmsType.PAYMENT to "cardBillDebit"
+        }
+
         val status = RefundSmsPolicy.status(body)
         if (status == RefundSmsPolicy.Status.PENDING) return SmsType.SKIP to "refundPending"
         if (status == RefundSmsPolicy.Status.REJECTED) return SmsType.SKIP to "refundRejected"
 
         val matchedExclude = excludeKeywords.firstOrNull {
-            bodyLower.contains(it) && !(it == "결제금액" && status == RefundSmsPolicy.Status.CONFIRMED)
+            bodyLower.contains(it) &&
+                !(it == "결제금액" && PaymentAmountPolicy.isWonPaymentLabel(body)) &&
+                !(status == RefundSmsPolicy.Status.CONFIRMED && (it == "결제금액" || it.endsWith("대금")))
         }
         if (matchedExclude != null) return SmsType.SKIP to "excludeKw[$matchedExclude]"
 
@@ -182,8 +188,8 @@ class SmsIncomeFilter @Inject constructor() {
         if (financialKeywords.none { bodyLower.contains(it) }) return SmsType.SKIP to "noFinancialKw"
 
         // 3. 금액 패턴
-        val hasAmount = AMOUNT_PATTERN_WITH_WON.containsMatchIn(body)
-            || IncomeAmountParser.hasAmountLine(body)
+        val hasAmount = AMOUNT_PATTERN_WITH_WON.containsMatchIn(body) ||
+            IncomeAmountParser.hasAmountLine(body) || PaymentAmountPolicy.confirmedWon(body) != null
         if (!hasAmount) return SmsType.SKIP to "noAmount"
 
         // 4. 취소 → 수입 (결제 키워드보다 우선)
@@ -195,6 +201,8 @@ class SmsIncomeFilter @Inject constructor() {
         // 5. 수입 제외 키워드 (자동이체 출금 안내 등)
         // 결제 키워드("출금")와 겹치는 안내성 문구를 먼저 제외하여 오분류 방지
         if (incomeExcludeKeywords.any { bodyLower.contains(it) }) return SmsType.SKIP to "incomeExclude"
+
+        TransactionMessagePolicy.transferType(body)?.let { return it to "transferDirection" }
 
         // 6. 명확한 수입 키워드
         // "입금 ... 출금계좌"처럼 출금 키워드가 보조 설명으로 함께 오는 케이스를 우선 보정

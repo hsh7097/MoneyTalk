@@ -54,6 +54,7 @@ object SmsNonTransactionNoticeFilter {
     )
 
     fun isNonTransactionNotice(body: String): Boolean {
+        if (TransactionMessagePolicy.isIncomplete(body)) return true
         if (StatsExclusionClassifier.isCardBillDebitText(body, requireWonAmount = true)) {
             return false
         }

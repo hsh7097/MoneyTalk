@@ -17,6 +17,9 @@ object AppNotificationTypeClassifier {
     )
 
     fun classify(body: String): SmsType {
+        if (PaymentAmountPolicy.hasForeignAmount(body) && PaymentAmountPolicy.confirmedWon(body) == null) {
+            return SmsType.SKIP
+        }
         if (SmsNonTransactionNoticeFilter.isNonTransactionNotice(body)) {
             return SmsType.SKIP
         }
@@ -29,6 +32,7 @@ object AppNotificationTypeClassifier {
             }
             RefundSmsPolicy.Status.NONE -> Unit
         }
+        TransactionMessagePolicy.transferType(body)?.let { return it }
         if (incomeHints.any { body.contains(it, ignoreCase = true) }) {
             return SmsType.INCOME
         }

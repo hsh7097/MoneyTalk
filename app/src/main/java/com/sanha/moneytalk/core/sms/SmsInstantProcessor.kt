@@ -73,7 +73,7 @@ class SmsInstantProcessor @Inject constructor(
         private val APP_NOTIFICATION_BLOCK_KEYWORDS = listOf(
             "인증", "otp", "본인확인", "비밀번호", "광고", "이벤트", "혜택",
             "청구서", "명세서", "결제예정", "출금예정", "납입일", "납입예정",
-            "납부일", "납부예정", "승인거절"
+            "납부일", "납부예정"
         )
         private val APP_NOTIFICATION_TRANSACTION_HINTS = listOf(
             "결제", "승인", "출금", "사용", "이용", "입금", "송금", "이체", "취소", "환불"
@@ -646,7 +646,7 @@ class SmsInstantProcessor @Inject constructor(
 
     private fun lacksAppNotificationRequirements(body: String): Boolean {
         if (body.length < 8) return true
-        if (!APP_NOTIFICATION_AMOUNT_PATTERN.containsMatchIn(body)) return true
+        if (!APP_NOTIFICATION_AMOUNT_PATTERN.containsMatchIn(body) && PaymentAmountPolicy.confirmedWon(body) == null) return true
         return APP_NOTIFICATION_TRANSACTION_HINTS.none { body.contains(it, ignoreCase = true) }
     }
 

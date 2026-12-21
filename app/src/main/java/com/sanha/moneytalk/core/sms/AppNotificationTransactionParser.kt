@@ -62,14 +62,7 @@ object AppNotificationTransactionParser {
     ): ExpenseCandidate? {
         if (isNonTransactionNotice(body)) return null
 
-        val amountMatch = findTransactionAmount(body) ?: return null
-        val amount = amountMatch.value
-            .replace(",", "")
-            .replace("원", "")
-            .trim()
-            .toIntOrNull()
-            ?: return null
-        if (amount <= 0) return null
+        val amountMatch = PaymentAmountPolicy.find(body) ?: return null
 
         val storeName = extractStoreName(body, amountMatch.range, appLabel)
             ?: buildFallbackStoreName(appLabel, packageName)
@@ -79,23 +72,11 @@ object AppNotificationTransactionParser {
             ?: packageName.substringAfterLast('.')
 
         return ExpenseCandidate(
-            amount = amount,
+            amount = amountMatch.value,
             storeName = storeName,
             category = category,
             cardName = cardName
         )
-    }
-
-    private fun findTransactionAmount(body: String): MatchResult? {
-        val matches = amountPattern.findAll(body).toList()
-        if (matches.isEmpty()) return null
-
-        return matches.firstOrNull { match ->
-            val line = body.lineSequence()
-                .firstOrNull { line -> line.contains(match.value) }
-                .orEmpty()
-            balanceKeywords.none { line.contains(it) }
-        } ?: matches.first()
     }
 
     private fun extractStoreName(
@@ -110,7 +91,7 @@ object AppNotificationTransactionParser {
         extractStoreFromAmountLine(body, amountRange, appLabel)?.let { return it }
 
         val lines = body.lines().map(::normalizeText).filter { it.isNotBlank() }
-        val amountLineIndex = lines.indexOfFirst { amountPattern.containsMatchIn(it) }
+        val amountLineIndex = body.take(amountRange.last + 1).lineSequence().count { it.isNotBlank() } - 1
 
         val nearbyLines = when {
             amountLineIndex >= 0 -> listOfNotNull(

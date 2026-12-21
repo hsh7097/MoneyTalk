@@ -53,9 +53,8 @@ class SmsPreFilter @Inject constructor() {
             "결제내역", "명세서", "청구서", "이용대금", "결제예정", "결제일",
             "결제금액", "카드대금", "결제대금", "청구금액",
             "출금예정", "출금 예정", "자동이체", "납부안내", "납입일",
-            "실패",
             // 비거래 패턴 (운영 로그 기반)
-            "민생회복 소비쿠폰", "승인거절", "정지카드",
+            "민생회복 소비쿠폰", "정지카드",
             "통지수수료", "카드발급", "발급완료",
             // 배송
             "배송", "택배", "운송장", "주문",
@@ -73,6 +72,7 @@ class SmsPreFilter @Inject constructor() {
          * filter() 호출 시 매번 keyword.lowercase() 생성 방지.
          */
         private val NON_PAYMENT_KEYWORDS_LOWER = NON_PAYMENT_KEYWORDS.map { it.lowercase() }
+        private val orderMerchant = Regex("""\s네이버주문\s*(?:(?:누적|잔액)\s*[\d,]+\h*원?\s*)?$""")
 
         /**
          * 수입 보호 키워드
@@ -91,7 +91,6 @@ class SmsPreFilter @Inject constructor() {
             // 금액, 카드 끝자리, 계좌에 포함된 080은 전화번호가 아니다.
             Regex("""(?<![\d,])080[- ]\d{3,4}[- ]\d{4}(?!\d|\s*원)"""),
             Regex("""민생회복\s*소비쿠폰"""),
-            Regex("""승인거절"""),
             Regex("""정지카드"""),
             Regex("""통지수수료"""),
             Regex(
@@ -182,7 +181,18 @@ class SmsPreFilter @Inject constructor() {
 
         if (StatsExclusionClassifier.isCardBillDebitText(body, requireWonAmount = true)) return false
 
-        return NON_PAYMENT_KEYWORDS_LOWER.any { lowerBody.contains(it) }
+        return NON_PAYMENT_KEYWORDS_LOWER.any {
+            lowerBody.contains(it) &&
+                !(it == "결제금액" && PaymentAmountPolicy.isWonPaymentLabel(body)) &&
+                !(it == "주문" && hasOrderMerchant(body))
+        }
+    }
+
+    private fun hasOrderMerchant(body: String): Boolean {
+        val merchant = orderMerchant.find(body) ?: return false
+        val receipt = body.take(merchant.range.first)
+        return !receipt.contains("주문") && (receipt.contains("승인") || receipt.contains("결제")) &&
+            PaymentAmountPolicy.find(receipt) != null
     }
 
     private fun isHighConfidenceNonPayment(body: String): Boolean {
