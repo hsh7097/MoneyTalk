@@ -61,6 +61,24 @@ VectorSearchEngine
 | `UNSTABLE_P20_MIN_SIMILARITY` | 0.88 | unstable 그룹 P20 기준 |
 | `LEARNING_QUEUE_MAX_SIZE` | 1000 | 백그라운드 학습 큐 최대 크기 |
 
+## 문자 식별 시각과 환불 중복 판정
+
+| 코드 | 범위 | 용도 |
+|---|---|---|
+| `SmsInput.fromInbox` | 수신 시각 기준 7일 전부터 1분 후까지 | 수신함의 양수 발송 시각을 실시간 수신과 같은 ID에 사용한다. 값이 없거나 범위를 벗어나면 수신 시각을 쓴다. |
+| `SmsIngestionWriter.FUZZY_TIME_MARGIN_MS` | 60초 | 서로 다른 ID를 대조할 때 원문 등 근거가 있는 경우에만 적용한다. |
+| `RefundIncomeSemanticDedupe.CROSS_CHANNEL_WINDOW_MS` | 60초 | 앱 알림과 문자에 공통 거래 근거가 있는 경우에 한한다. 국민은행·국민체크의 별도 문자 쌍은 명시된 거래 시각과 금액이 일치해야 한다. |
+| `RefundIncomeSemanticDedupe.DEFAULT_WINDOW_MS` | 3일 | 취소 알림과 실제 입금 후보를 대조할 최대 범위다. 같은 금액의 다른 가맹점이나 다른 날의 승인 취소를 이 범위만으로 합치지 않는다. |
+
+## 내 계좌 이체 확인
+
+`core/transfer/OwnTransferMatcher.kt`에서 결정한다. 수집 단계의 중복 제거와 분리한다.
+
+- `PRIORITY_MS`는 양방향 2,000ms 이하이다. 같은 양수 금액으로 출금·입금이 각각 확인돼야 한다. 거래 본문 분 단위 시각이나 DB 저장 시각으로 2초를 추정하지 않는다. 표준 `SmsInput.key`의 기준 시각 차이를 쓴다.
+- `WITH_EVIDENCE_MS`는 최대 30,000ms이다. 2초를 넘으면 본인 계좌 표기, 일치하는 마스킹 이름·계좌, 명시된 받는 은행 등 별도 근거도 요구한다. 동일 은행은 비교 가능한 두 계좌 표시가 각각 하나씩 있고 서로 달라야 한다. KB 대표번호는 같은 은행으로 본다.
+- `DATE_MARGIN_MS`는 분 단위 기록과 월 경계를 고려한 2분 조회 여유다. 두 거래 중 한 건은 조회 기간에 들어와야 한다. 조회 기간 밖 거래를 해당 월 합계에 더하지 않는다.
+- 카드·승인·취소·환불·급여·자동이체, 환불을 연결한 원결제, 수동·앱 알림 키는 후보에서 제외한다. 시간과 금액이 맞아도 사용자 확인 전에는 집계를 바꾸지 않는다.
+
 ## SMS 파싱 source 신뢰도
 
 | `SmsPatternEntity.parseSource` | 의미 | confidence |
@@ -76,6 +94,7 @@ VectorSearchEngine
 
 | 항목 | 값 | 의미 | 주요 소비자 |
 |---|---:|---|---|
+| `StoreNameSimilarityPolicy.PERSONAL_AUTO_APPLY` | 0.97 | 개인용 3-large 가게명 분류, 유효 후보의 분류 일치 필요 | `PersonalStoreMatcher` |
 | `StoreNameSimilarityPolicy.profile.autoApply` | 0.92 | 가게명 -> 카테고리 자동 적용 | `StoreEmbeddingRepository` |
 | `StoreNameSimilarityPolicy.profile.confirm` | 0.92 | 가게명 매칭 확정 | `StoreEmbeddingRepository` |
 | `StoreNameSimilarityPolicy.profile.propagate` | 0.90 | 유사 가게 카테고리 전파 | `StoreEmbeddingRepository` |
@@ -88,10 +107,10 @@ VectorSearchEngine
 ## 숫자별 의미
 
 ```text
-0.97  비결제 패턴 캐시 재사용
+0.97  비결제 패턴 캐시 재사용, 개인용 3-large 가게명 자동 적용
 0.95  결제 패턴 캐시 재사용, SMS 벡터 그룹핑
 0.94  원격 룰 최소 유사도
-0.92  결제 문자 판정, 가게명 자동 적용/확정
+0.92  결제 문자 판정, 로컬 가게명 자동 적용/확정
 0.90  카테고리 전파, 소그룹 병합 최소 유사도
 0.88  가게명 시맨틱 그룹핑, unstable P20 기준
 0.85  template_regex confidence

@@ -12,7 +12,7 @@ import com.sanha.moneytalk.core.sms.VectorSearchEngine
  * 카테고리 분류 4-tier 시스템의 Tier 1.5 역할:
  * ```
  * Tier 1: Room DB 정확 매핑 → 즉시 반환 (CategoryMappingEntity)
- * Tier 1.5: 벡터 유사도 매칭 → 임베딩 API 1회 (THIS)
+ * Tier 1.5: 벡터 유사도 매칭 → 기기 내 임베딩 계산
  * Tier 2: SmsParser 로컬 키워드 → 즉시 반환
  * Tier 3: Gemini 배치 API → API 호출 필요
  * ```
@@ -87,7 +87,7 @@ interface StoreEmbeddingRepository {
      * 가게명 임베딩 일괄 저장 (배치)
      *
      * Gemini 배치 분류 결과를 한꺼번에 벡터 DB에 저장합니다.
-     * 배치 임베딩 API를 사용하여 효율적으로 처리합니다.
+     * 가게별 로컬 벡터를 일괄 계산하거나 그룹핑 결과를 재사용합니다.
      *
      * @param storeCategories 가게명→카테고리 매핑 목록
      * @param source 분류 출처
