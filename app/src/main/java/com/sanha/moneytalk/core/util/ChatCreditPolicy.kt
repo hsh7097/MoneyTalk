@@ -13,7 +13,7 @@ data class ChatCreditDecision(
 object ChatCreditPolicy {
 
     fun estimate(message: String): ChatCreditDecision {
-        return if (message.isBlank()) {
+        return if (message.isBlank() || LocalChatQueryRouter.tryRoute(message) != null) {
             ChatCreditDecision(ChatCreditTier.FREE_LOOKUP)
         } else {
             ChatCreditDecision(ChatCreditTier.CHAT_MESSAGE)

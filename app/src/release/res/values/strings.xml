@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_sms_description">금융 문자 내용, 발신번호, 수신 시각을 읽어 기기에 거래를 기록합니다. Google Gemini가 문자 분석, 거래 분류, AI 상담을 위해 거래 정보나 이름·계좌번호 등 정해진 패턴을 가린 금융 문자 본문을 받을 수 있습니다. 설정에서 별도로 동의하면 Firebase를 통해 OpenAI에 기존·신규 가게명, 수입 정보와 카테고리를 보내 분류와 가게명 비교에 사용합니다. 문자 규칙 진단을 위해 은행 구분과 처리 결과별 건수만 Firebase로 보냅니다.</string>
+    <string name="privacy_collect_detail">• 거래를 기록하기 위한 금융 SMS, 메시지 앱 알림, RCS·웹발신 내용, 발신번호 또는 앱 이름과 수신 시각\n• 기존·신규 가게명, 수입 출처·유형·설명, 사용자 지정 항목을 포함한 카테고리 목록\n• 설정한 월 수입과 예산, Google Drive 연동 시 계정 이메일\n• 광고, 분석, 오류 진단과 요청 인증을 위한 기기·앱 사용 정보</string>
+    <string name="privacy_usage_detail">• 문자와 앱 알림을 이용한 지출·수입 자동 기록과 카테고리 분류\n• 비슷한 가게 이름 비교와 AI 재무 상담\n• 클라우드 백업과 복원\n• 광고 제공, 앱 품질 개선, 서비스 오용 방지</string>
+    <string name="privacy_storage_detail">• 거래 내역과 가게명 비교용 숫자 목록은 기기에 저장합니다.\n• Google Drive 백업을 선택하면 문자 원문, 발신번호와 메모가 포함될 수 있는 장부를 본인의 계정에 저장합니다.\n• OpenAI 분류 동의 여부는 이 기기에 저장합니다.\n• 문자 규칙 진단에는 원문이나 마스킹한 문장을 보내지 않습니다. 은행 구분과 처리 결과별 건수만 Firebase에 집계합니다.</string>
+    <string name="privacy_thirdparty_detail">• 문자 분석과 재무 상담, 기본 자동 분류를 위해 가게명, 금액, 거래 정보, 상담 질문, 메모나 이름·계좌번호 등 정해진 패턴을 가린 금융 문자 본문을 Google Gemini에 보낼 수 있습니다.\n\n• 설정에서 OpenAI 자동 분류에 동의하면 서울 리전 Firebase 서버를 거쳐 OpenAI에 분류와 가게명 비교를 요청합니다. 백그라운드에서도 요청이 실행될 수 있습니다.\n\n• 기기에서 분류하지 못한 거래의 가게명 또는 수입 출처·유형·짧은 설명과 직접 만든 항목을 포함한 카테고리 목록을 Luna High에 보냅니다. 긴 숫자열 등을 걸러도 이름 등 개인을 알아볼 수 있는 정보가 남을 수 있습니다.\n\n• 기존 거래와 새 거래에서 선별한 가게명을 text-embedding-3-large에 보내 비교용 숫자 목록으로 변환합니다. 문자 서식의 숫자 목록은 기기에서 만듭니다. 두 OpenAI 요청 모두 문자 원문과 금액·날짜·메모 항목을 제외합니다.\n\n• Firebase에서 앱 인증 정보와 기기 공개 키, 요청 서명을 확인합니다. 광고, 분석과 오류 진단을 위해 Google AdMob과 Firebase SDK가 기기·앱 사용 정보를 처리할 수 있습니다.\n\n• 개인정보를 판매하거나 고지한 목적 외로 공유하지 않습니다.</string>
+    <string name="privacy_rights_detail">• 설정 → 카테고리 관리 → OpenAI로 자동 분류에서 언제든 동의를 철회할 수 있습니다. 철회하면 새 OpenAI 요청을 중단하고 자동 분류는 다시 Gemini를 사용합니다.\n• 설정에서 거래 데이터를 삭제할 수 있습니다. 앱 삭제 시 기기 내 데이터는 삭제됩니다. Google Drive 백업은 설정에서 별도로 삭제할 수 있습니다.\n• 시스템 설정에서 SMS와 알림 접근 권한을 철회할 수 있습니다.</string>
+    <string name="privacy_last_updated">2026년 12월 16일 수정</string>
+</resources>

@@ -232,13 +232,11 @@ class RewardAdManager @Inject constructor(
         )
     }
 
-    /** 채팅 1회분 AI 크레딧 차감. true면 차감 성공, false면 잔여 크레딧 부족 */
-    suspend fun consumeRewardChat(cost: Int = AiCreditRepository.LIGHT_CHAT_COST): Boolean {
-        if (!isCreditRewardAdEnabledNow()) {
-            return true
-        }
-
-        return aiCreditRepository.spendForChat(cost = cost)
+    /** 실제 차감액만 환원 대상으로 반환한다. 확인 당시 유료 안내가 없었다면 다시 확인한다. */
+    suspend fun consumeRewardChat(cost: Int, confirmedCost: Boolean): Int? {
+        if (!isCreditRewardAdEnabledNow()) return 0
+        if (!confirmedCost) return null
+        return if (aiCreditRepository.spendForChat(cost = cost)) cost else null
     }
 
     /** 이전 월 문자 기록 가져오기 1회분 크레딧 차감. */
@@ -272,21 +270,12 @@ class RewardAdManager @Inject constructor(
 
     suspend fun refundChatCredits(amount: Int, relatedSessionId: Long? = null) {
         if (amount <= 0) return
-        if (!isCreditFeatureEnabledNow()) return
+        // 차감이 완료된 요청은 처리 중 광고 설정이 바뀌더라도 반환한다.
         aiCreditRepository.refundCredits(
             amount = amount,
             reason = AiCreditRepository.REASON_CHAT_REFUND,
             relatedSessionId = relatedSessionId
         )
-    }
-
-    /**
-     * 광고 시청이 필요한지 확인
-     * @return true면 광고 시청 필요 (광고 활성 && AI 크레딧 부족)
-     */
-    suspend fun isAdRequired(cost: Int = AiCreditRepository.LIGHT_CHAT_COST): Boolean {
-        if (!isCreditRewardAdEnabledNow()) return false
-        return !aiCreditRepository.hasEnoughCredits(cost)
     }
 
     /** 이전 월 문자 기록 가져오기에 충전이 필요한지 확인. */

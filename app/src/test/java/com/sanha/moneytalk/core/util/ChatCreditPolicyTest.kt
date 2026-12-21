@@ -14,19 +14,19 @@ class ChatCreditPolicyTest {
     }
 
     @Test
-    fun `simple lookup costs one credit`() {
+    fun `simple lookup is free on device`() {
         val decision = ChatCreditPolicy.estimate("이번 달 식비 얼마야?")
 
-        assertEquals(ChatCreditTier.CHAT_MESSAGE, decision.tier)
-        assertEquals(1, decision.cost)
+        assertEquals(ChatCreditTier.FREE_LOOKUP, decision.tier)
+        assertEquals(0, decision.cost)
     }
 
     @Test
-    fun `period lookup costs one credit`() {
+    fun `period lookup is free on device`() {
         val decision = ChatCreditPolicy.estimate("올해 월별 지출 보여줘")
 
-        assertEquals(ChatCreditTier.CHAT_MESSAGE, decision.tier)
-        assertEquals(1, decision.cost)
+        assertEquals(ChatCreditTier.FREE_LOOKUP, decision.tier)
+        assertEquals(0, decision.cost)
     }
 
     @Test

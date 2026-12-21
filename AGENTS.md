@@ -29,6 +29,9 @@
 
 ## 빌드
 
+- 개인 휴대폰에 설치할 때는 항상 광고 없는 `:app:assemblePersonal -x :app:uploadCrashlyticsMappingFilePersonal`로 빌드한다. 기존 앱과 서명이 일치할 때 `adb install -r`로 업데이트하고 데이터를 유지한다.
+- Play 배포는 기존 광고 정책을 적용하는 `:app:bundleRelease`를 사용한다. 개인용 산출물은 배포 폴더에 넣지 않는다.
+
 **Windows**
 ```bash
 cmd.exe /c "cd /d C:\Users\hsh70\project\android\MoneyTalk && .\gradlew.bat assembleDebug"

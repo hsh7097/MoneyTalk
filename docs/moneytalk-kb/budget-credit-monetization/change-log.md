@@ -12,6 +12,7 @@ status: draft
 
 | 날짜 | 근거 | 변경 | 영향 문서 | 메모 |
 |---|---|---|---|---|
+| 2026-12-15 | 개인 설치 시 광고 미노출 요청 | 개인용 personal과 Play용 release 분리 | `README.md`, `02-policy-and-plans.md` | 개인용에서만 AdMob 자동 초기화와 수익화 테스트 설정을 차단한다. 운영 RTDB 설정은 변경하지 않는다. |
 | 2026-09-08 | 예산 금액 경계 교차 리뷰 | 범위 초과 시 저장·모드 전환 차단, 비율 표시와 저장 계산 통일 | `01-feature-flow.md`, `../settings/package-reference/03-rendering-action.md` | 200% 계산 오버플로로 기존 카테고리 예산이 삭제되는 경로를 막고, 작은 전체 예산에서 큰 비율로 변환하는 사례를 회귀 테스트에 추가. |
 | 2026-09-07 | `BudgetBottomSheet`, `BudgetInputAmounts`, `BudgetInputAmountsTest` | 현재 전체 예산에 따른 비율 저장 계약 보강 | `01-feature-flow.md`, `../settings/package-reference/03-rendering-action.md` | 비율 입력 뒤 전체 예산만 바꿀 때 이전 금액을 저장하던 경로를 보정. |
 | 2026-07-12 | `MoneyTalkApp`, `pendingFullSyncRegistrationEpoch`, 광고 보상 콜백 교차 리뷰 | SMS 권한 확인을 광고보다 앞에 두고, 광고 표시용 UI 숨김과 pending 월별 요청 취소를 분리하며 프로세스 종료 정산 리스크 문서화 | `MainActivity.kt`, `MainViewModel.kt`, `02-policy-and-plans.md` | 권한 거부 시 광고를 소비하지 않고, 광고 시작 시 epoch를 유지해 보상 후 sync가 이어진다. 유료 크레딧 전에는 영속 request ID 기반 정산이 필요하다. |
