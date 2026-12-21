@@ -66,7 +66,7 @@ import javax.inject.Singleton
 @Singleton
 class SmsGroupClassifier @Inject constructor(
     private val smsPatternDao: SmsPatternDao,
-    private val smsExtractor: GeminiSmsExtractor,
+    private val smsExtractor: SmsGroupExtractor,
     private val patternMatcher: SmsPatternMatcher,
     private val templateEngine: SmsTemplateEngine,
     private val ruleCounters: SmsRuleCounters
@@ -610,7 +610,7 @@ class SmsGroupClassifier @Inject constructor(
         body: String,
         llm: GeminiSmsExtractor.LlmExtractionResult
     ): Boolean {
-        if (!containsAmountEvidence(body, llm.amount)) return false
+        if (!PaymentAmountPolicy.supports(body, llm.amount)) return false
 
         val store = llm.storeName.trim()
         if (store.isBlank()) return false
@@ -624,14 +624,6 @@ class SmsGroupClassifier @Inject constructor(
             .replace(WHITESPACE_OR_SEP, "")
         if (compactStore.length < 2) return false
         return compactBody.contains(compactStore)
-    }
-
-    private fun containsAmountEvidence(body: String, amount: Int): Boolean {
-        if (amount <= 0) return false
-        val normalizedBody = body.replace(",", "")
-        val amountToken = amount.toString()
-        val pattern = Regex("(^|\\D)$amountToken(\\D|$)")
-        return pattern.containsMatchIn(normalizedBody)
     }
 
     /**
@@ -1275,11 +1267,6 @@ class SmsGroupClassifier @Inject constructor(
 
         // 비결제 판정 → 비결제 패턴으로 DB 등록 후 종료
         if (!llmResult.isPayment) {
-            MoneyTalkLogger.w(
-                "[processGroup] NON_PAYMENT 상세: addr=*$addr, amount=${llmResult.amount}, " +
-                    "store=${llmResult.storeName}, card=${llmResult.cardName}, category=${llmResult.category}, " +
-                    "date=${llmResult.dateTime}, representative=${representative.input.body.replace("\n", "↵").take(180)}"
-            )
             if (!skipLearning) {
                 registerNonPaymentPattern(representative)
             } else {
@@ -1310,6 +1297,7 @@ class SmsGroupClassifier @Inject constructor(
             dateTime = llmResult.dateTime,
             cardName = llmResult.cardName
         )
+        val amountConfirmed = PaymentAmountPolicy.supports(representative.input.body, llmAnalysis.amount)
 
         // --- [5-3] regex 생성 + 패턴 등록 ---
         var amountRegex = ""
@@ -1352,7 +1340,7 @@ class SmsGroupClassifier @Inject constructor(
         }
 
         // 멤버가 충분하고 쿨다운이 아니고 시간 예산 내이면 regex 생성 시도
-        if (!skipRegexByBudget &&
+        if (amountConfirmed && !skipRegexByBudget &&
             group.members.size >= REGEX_MIN_SAMPLES &&
             !shouldSkipRegexGeneration(representative.template)
         ) {
@@ -1468,7 +1456,7 @@ class SmsGroupClassifier @Inject constructor(
                     outcome = "TEMPLATE_FALLBACK"
                 }
             }
-        } else if (!skipRegexByBudget && group.members.size < REGEX_MIN_SAMPLES) {
+        } else if (amountConfirmed && !skipRegexByBudget && group.members.size < REGEX_MIN_SAMPLES) {
             // 멤버 부족 시에도 템플릿 폴백 시도
             val fallback = buildTemplateFallbackRegex(representative.template)
             if (fallback != null) {
@@ -1480,8 +1468,20 @@ class SmsGroupClassifier @Inject constructor(
             }
         }
 
-        // 결제 패턴 DB 등록
-        if (!skipLearning) {
+        // 성공률만으로는 대표 문자의 금액을 보장할 수 없다. 즉시 등록·지연 학습·그룹 전파 전 검증한다.
+        val regexConsistent = amountRegex.isBlank() || patternMatcher.parseWithRegex(
+            representative.input.body, representative.input.date, amountRegex, storeRegex, cardRegex
+        )?.amount == llmAnalysis.amount
+        // 검증에서 탈락한 정규식을 빈 패턴으로 등록하면 다음 동기화에도 재사용될 수 있다.
+        val canLearn = amountConfirmed && regexConsistent && (!primaryRegexAttempted || amountRegex.isNotBlank())
+        if (!canLearn) {
+            if (!amountConfirmed) outcome = "AMOUNT_NOT_CONFIRMED"
+            else if (!regexConsistent) outcome = "REGEX_AMOUNT_MISMATCH"
+            amountRegex = ""
+            storeRegex = ""
+            cardRegex = ""
+            parseSource = "llm"
+        } else if (!skipLearning) {
             registerPaymentPattern(
                 embedded = representative,
                 analysis = llmAnalysis,
@@ -1559,7 +1559,7 @@ class SmsGroupClassifier @Inject constructor(
                         dateTime = memberResult.dateTime,
                         cardName = memberResult.cardName
                     )
-                    if (parsed.amount > 0) {
+                    if (PaymentAmountPolicy.supports(member.input.body, parsed.amount)) {
                         results.add(
                             SmsParseResult(
                                 input = member.input,
@@ -1574,7 +1574,7 @@ class SmsGroupClassifier @Inject constructor(
         } else {
             // regex 미생성 → 대표는 llmAnalysis 재사용, 나머지만 추가 처리
             // 대표 멤버는 이미 LLM 추출 완료 → llmAnalysis 재사용 (중복 LLM 호출 방지)
-            if (llmAnalysis.amount > 0) {
+            if (amountConfirmed) {
                 results.add(
                     SmsParseResult(
                         input = representative.input,
@@ -1643,7 +1643,7 @@ class SmsGroupClassifier @Inject constructor(
                                 cardName = memberResult.cardName
                             )
 
-                            if (parsed.amount > 0) {
+                            if (PaymentAmountPolicy.supports(member.input.body, parsed.amount)) {
                                 results.add(
                                     SmsParseResult(
                                         input = member.input,
@@ -1692,7 +1692,7 @@ class SmsGroupClassifier @Inject constructor(
             storeRegex = storeRegex,
             cardRegex = cardRegex,
             outcomeCode = outcome,
-            learnedPatternCount = 1
+            learnedPatternCount = if (canLearn) 1 else 0
         )
     }
 
@@ -2346,7 +2346,8 @@ class SmsGroupClassifier @Inject constructor(
         if (!template.contains("{AMOUNT}") || !template.contains("{STORE}")) return null
 
         val amountRegex = when {
-            template.contains("{AMOUNT}원") -> "([\\d,]{2,})원"
+            template.contains("출금\n{AMOUNT}") -> """출금\s*([\d,]+)(?=\h*원|\s|$)"""
+            template.contains("{AMOUNT}원") -> "([\\d,]{2,})\\h*원"
             template.contains("\n{AMOUNT}\n") -> "\\n([\\d,]{2,})\\n"
             else -> "([\\d,]{2,})(?:원)?"
         }

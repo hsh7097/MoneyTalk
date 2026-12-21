@@ -184,7 +184,7 @@ class SmsPatternMatcher @Inject constructor(
         val (mainPaymentPatterns, exceptionPaymentPatterns) = paymentPatterns.partition { it.isMainGroup }
 
         // 발신번호별 패턴 인덱싱 (검색 범위 축소: O(all) → O(sender's patterns))
-        val nonPaymentBySender = nonPaymentPatterns.groupBy { normalizeAddress(it.senderAddress) }
+        val nonPaymentBySender = nonPaymentPatterns.groupBy { SmsFilter.senderKey(it.senderAddress) }
         val mainPaymentBySender = mainPaymentPatterns.groupBy { normalizeAddress(it.senderAddress) }
         val exceptionPaymentBySender = exceptionPaymentPatterns.groupBy { normalizeAddress(it.senderAddress) }
 
@@ -200,7 +200,9 @@ class SmsPatternMatcher @Inject constructor(
 
         for (embedded in embeddedSmsList) {
             val sender = normalizeAddress(embedded.input.address)
-            val nonPaymentCandidates = nonPaymentBySender[sender] ?: nonPaymentPatterns
+            // 비결제 매칭은 후속 검증 없이 입력을 제거하므로 발신번호가 확실히 같은 경우만 허용한다.
+            val nonPaymentCandidates = if (sender.isBlank()) emptyList() else
+                nonPaymentBySender[SmsFilter.senderKey(embedded.input.address)].orEmpty()
             val mainPaymentCandidates = mainPaymentBySender[sender] ?: mainPaymentPatterns
             val exceptionPaymentCandidates = exceptionPaymentBySender[sender] ?: exceptionPaymentPatterns
 
@@ -425,9 +427,6 @@ class SmsPatternMatcher @Inject constructor(
     /** 문자열 정규식 컴파일 캐시 (재컴파일 비용 절감) */
     private val regexCache = ConcurrentHashMap<String, Regex>()
 
-    /** 숫자 이외 문자 제거용 패턴 */
-    private val NON_DIGIT_PATTERN = Regex("""[^\d]""")
-
     /** 가게명 검증: 숫자/기호만으로 구성된 값 제외 */
     private val STORE_NUMBER_ONLY_PATTERN = Regex("""^[\d,.:/\-\s]+$""")
 
@@ -530,8 +529,8 @@ class SmsPatternMatcher @Inject constructor(
         val cardPattern = compileRegex(cardRegex)
 
         // --- 금액 추출 ---
-        val amount = extractAmount(amountPattern, normalizedBody) ?: return null
-        if (amount <= 0) return null
+        val capture = amountPattern.find(normalizedBody)?.groups?.elementAtOrNull(1)
+        val amount = PaymentAmountPolicy.captured(normalizedBody, capture) ?: return null
 
         // --- 가게명 추출 ---
         val parsedStore = extractGroup1(storePattern, normalizedBody)
@@ -590,17 +589,6 @@ class SmsPatternMatcher @Inject constructor(
             MoneyTalkLogger.w("정규식 컴파일 실패: ${e.message}")
             null
         }
-    }
-
-    /**
-     * 금액 추출: regex 캡처 그룹 1에서 숫자만 추출하여 Int 변환
-     *
-     * 예: "15,000원" 매칭 → group1="15,000" → "15000" → 15000
-     */
-    private fun extractAmount(regex: Regex, smsBody: String): Int? {
-        val raw = extractGroup1(regex, smsBody) ?: return null
-        val normalized = raw.replace(NON_DIGIT_PATTERN, "")
-        return normalized.toIntOrNull()
     }
 
     /**

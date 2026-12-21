@@ -34,7 +34,6 @@ class SmsRegexRuleMatcher @Inject constructor(
     )
 
     companion object {
-        private val NON_DIGIT_PATTERN = Regex("""[^\d]""")
         private val BANK_TAG_PATTERN = Regex(
             """\[(KB|신한카드|신한|우리|하나|삼성카드|삼성|현대카드|현대|스마일카드|스마일|롯데카드|롯데|IBK|NH|농협|BC|카카오뱅크|토스뱅크|토스|SC|씨티|수협|대구|부산|광주|전북|경남|제주)\]"""
         )
@@ -117,11 +116,13 @@ class SmsRegexRuleMatcher @Inject constructor(
         val fallbackSenderCounts = mutableMapOf<String, Int>()
 
         for (input in inputs) {
-            val sender = SmsFilter.bankSender(input.address) ?: SmsFilter.normalizeAddress(input.address)
+            val sender = SmsFilter.senderKey(input.address)
             val dedicatedRules = rulesBySender.getOrPut(sender) { loadSenderRules(sender, preview) }
+            // 발신자별 내장 규칙은 대표번호로 찾되, 기존에 학습한 패턴은 저장 당시 키를 유지한다.
+            val localSender = SmsFilter.bankSender(input.address) ?: SmsFilter.normalizeAddress(input.address)
             val senderLocalPatterns =
-                localRegexPatternsBySender[sender] ?: loadLocalRegexPatterns(sender).also {
-                    localRegexPatternsBySender[sender] = it
+                localRegexPatternsBySender[localSender] ?: loadLocalRegexPatterns(localSender).also {
+                    localRegexPatternsBySender[localSender] = it
                 }
 
             // 다른 국민은행 대표번호에 독자 규칙이 없고 계좌 양식까지 확인됐을 때만 공유한다.
@@ -301,11 +302,13 @@ class SmsRegexRuleMatcher @Inject constructor(
             }
             val match = regex.find(normalizedBody) ?: continue
 
-            val amount = extractAmount(match, rule.amountGroup)
-            if (amount == null || amount <= 0) {
-                if (!preview) markRuleFailure(sender, rule)
+            val capture = extractGroup(match, rule.amountGroup)
+            val amount = PaymentAmountPolicy.captured(normalizedBody, capture, issuerRule = true)
+            if (amount == null) {
+                // 원화 미확정·잔액 충돌은 이 발신자의 다른 정상 규칙을 비활성화할 근거가 아니다.
+                if (!preview && capture == null) markRuleFailure(sender, rule)
                 lastFailure = MatchAttemptResult(
-                    failReason = "amount_extract_failed",
+                    failReason = if (capture == null) "amount_extract_failed" else "amount_not_confirmed",
                     matchedRuleKey = rule.ruleKey,
                     ruleType = rule.type
                 )
@@ -464,12 +467,11 @@ class SmsRegexRuleMatcher @Inject constructor(
                 continue
             }
 
-            val amount = extractGroup1(amountPattern, normalizedBody)
-                ?.replace(NON_DIGIT_PATTERN, "")
-                ?.toIntOrNull()
-            if (amount == null || amount <= 0) {
+            val capture = amountPattern.find(normalizedBody)?.groups?.elementAtOrNull(1)
+            val amount = PaymentAmountPolicy.captured(normalizedBody, capture)
+            if (amount == null) {
                 lastFailure = MatchAttemptResult(
-                    failReason = "local_amount_extract_failed",
+                    failReason = if (capture == null) "local_amount_extract_failed" else "local_amount_not_confirmed",
                     failStage = "fast_path_local_regex",
                     ruleType = inferTypeFromBody(input.body)
                 )
@@ -561,24 +563,14 @@ class SmsRegexRuleMatcher @Inject constructor(
         }
     }
 
-    private fun extractAmount(match: kotlin.text.MatchResult, groupKey: String): Int? {
-        val raw = extractGroupValue(match, groupKey) ?: return null
-        val normalized = raw.replace(NON_DIGIT_PATTERN, "")
-        return normalized.toIntOrNull()
-    }
-
-    private fun extractGroupValue(match: kotlin.text.MatchResult, groupKey: String): String? {
+    private fun extractGroup(match: MatchResult, groupKey: String): MatchGroup? {
         val key = groupKey.trim()
         if (key.isBlank()) return null
-
-        val value = key.toIntOrNull()?.let { index ->
-            match.groupValues.getOrNull(index)
-        } ?: runCatching {
-            match.groups[key]?.value
-        }.getOrNull()
-
-        return value?.trim()?.takeIf { it.isNotBlank() }
+        return runCatching { key.toIntOrNull()?.let { match.groups[it] } ?: match.groups[key] }.getOrNull()
     }
+
+    private fun extractGroupValue(match: MatchResult, groupKey: String): String? =
+        extractGroup(match, groupKey)?.value?.trim()?.takeIf { it.isNotBlank() }
 
     private fun extractDateTime(
         match: kotlin.text.MatchResult,

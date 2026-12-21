@@ -36,11 +36,10 @@ class SmsTemplateEngine @Inject constructor(
      * 2. 사용자 이름 마스킹 (예: "하*현" → "{USER_NAME}")
      * 3. 카드번호 마스킹 → {CARD_NUM} (예: "1234*567" → "{CARD_NUM}")
      * 4. 가게명 줄 → {STORE} (원본 텍스트에서 추출, 플레이스홀더 간섭 없음)
-     * 5. 금액+원 → {AMOUNT}원 (예: "15,000원" → "{AMOUNT}원")
+     * 5. 잔액·누적액 등을 먼저 보호한 뒤 금액+원 → {AMOUNT}원
      * 6. 줄바꿈 사이 숫자 → {AMOUNT} (예: "\n15000\n" → "\n{AMOUNT}\n")
      * 7. 날짜 → {DATE} (예: "02/25" → "{DATE}")
      * 8. 시간 → {TIME} (예: "14:30" → "{TIME}")
-     * 9. 잔액 → 잔액{BALANCE} (예: "잔액100,000" → "잔액{BALANCE}")
      *
      * 핵심 변경: 가게명 추출을 금액/날짜 치환보다 앞에서 수행.
      * 이유: 금액 치환 후 "{AMOUNT}원캐쉬백다이소" 같은 문자열에서
@@ -75,7 +74,8 @@ class SmsTemplateEngine @Inject constructor(
             template = result.joinToString("\n")
         }
 
-        // 5. 금액+원 치환
+        // 5. 잔액·누적액의 '원'이 거래 금액으로 인식되지 않게 먼저 분리한다.
+        template = PaymentAmountPolicy.maskOtherAmounts(template)
         template = template.replace(AMOUNT_WON_PATTERN, "{AMOUNT}원")
         // 6. 줄바꿈 사이 순수 숫자 치환
         template = template.replace(AMOUNT_NUMBER_PATTERN, "\n{AMOUNT}\n")
@@ -83,8 +83,6 @@ class SmsTemplateEngine @Inject constructor(
         template = template.replace(DATE_PATTERN, "{DATE}")
         // 8. 시간 치환 (HH:mm)
         template = template.replace(TIME_PATTERN, "{TIME}")
-        // 9. 잔액 치환
-        template = template.replace(BALANCE_PATTERN, "잔액{BALANCE}")
 
         return template
     }
@@ -122,19 +120,16 @@ class SmsTemplateEngine @Inject constructor(
     private val CARD_NUM_PATTERN = Regex("""\d+\*+\d+""")
 
     /** 금액+원 패턴 (예: "15,000원") */
-    private val AMOUNT_WON_PATTERN = Regex("""[\d,]+원""")
+    private val AMOUNT_WON_PATTERN = Regex("""[\d,]+\h*원""")
 
     /** 줄바꿈 사이 순수 숫자 패턴 (예: "\n15000\n") */
-    private val AMOUNT_NUMBER_PATTERN = Regex("""\n[\d,]{3,}\n""")
+    private val AMOUNT_NUMBER_PATTERN = Regex("""\n\h*[\d,]{3,}\h*\n""")
 
     /** 날짜 패턴 (MM/DD, MM-DD, MM.DD) */
     private val DATE_PATTERN = Regex("""\d{1,2}[/.-]\d{1,2}""")
 
     /** 시간 패턴 (HH:mm) */
     private val TIME_PATTERN = Regex("""\d{1,2}:\d{2}""")
-
-    /** 잔액 패턴 (예: "잔액100,000") */
-    private val BALANCE_PATTERN = Regex("""잔액[\d,]+""")
 
     // ===== 가게명 판별 =====
 
@@ -164,6 +159,7 @@ class SmsTemplateEngine @Inject constructor(
     internal fun isLikelyStoreName(line: String): Boolean {
         if (line.isEmpty() || line.length < 2 || line.length > 20) return false
         if (line.contains("{")) return false
+        if (TransactionMessagePolicy.isStatusLine(line)) return false
         if (structuralKeywords.any { line.lowercase().contains(it) }) return false
         if (line.all { it.isDigit() || it == ',' }) return false
         val firstChar = line.first()

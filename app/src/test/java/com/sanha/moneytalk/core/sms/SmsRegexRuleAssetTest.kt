@@ -67,6 +67,16 @@ class SmsRegexRuleAssetTest {
         val rules = loadRules()
         val samples = listOf(
             Sample(
+                issuer = "신한 계좌 출금", sender = "15998000", type = "expense",
+                body = "[신한]04/24 13:45\n1234*567\n테스트상점\n출금\n3,500\n잔액87,000원",
+                amount = "3,500", store = "테스트상점", card = "신한", date = "04/24 13:45"
+            ),
+            Sample(
+                issuer = "우리 계좌 출금", sender = "15885000", type = "expense",
+                body = "[우리]04/24 13:45\n1234*567\n스마트약국\n출금\n9,100원\n잔액19,000원",
+                amount = "9,100", store = "스마트약국", card = "우리", date = "04/24 13:45"
+            ),
+            Sample(
                 issuer = "KB국민",
                 sender = "16449999",
                 type = "expense",

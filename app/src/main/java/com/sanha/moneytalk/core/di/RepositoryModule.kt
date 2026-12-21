@@ -1,5 +1,7 @@
 package com.sanha.moneytalk.core.di
 
+import com.sanha.moneytalk.core.sms.GeminiSmsExtractor
+import com.sanha.moneytalk.core.sms.SmsGroupExtractor
 import com.sanha.moneytalk.feature.chat.data.ChatRepository
 import com.sanha.moneytalk.feature.chat.data.ChatRepositoryImpl
 import com.sanha.moneytalk.feature.chat.data.GeminiRepository
@@ -19,6 +21,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
+
+    @Binds
+    abstract fun bindSmsGroupExtractor(impl: GeminiSmsExtractor): SmsGroupExtractor
 
     @Binds
     @Singleton

@@ -42,7 +42,7 @@ class GeminiSmsExtractor @Inject constructor(
     private val categoryReferenceProvider: CategoryReferenceProvider,
     private val configProvider: GeminiConfigProvider,
     private val firebaseAiModelFactory: FirebaseAiModelFactory
-) {
+) : SmsGroupExtractor {
     companion object {
 
         /** LLM 요청 타임아웃 (초) — SDK 기본값은 Long.MAX_VALUE(무한)이므로 60초로 제한 */
@@ -443,10 +443,10 @@ class GeminiSmsExtractor @Inject constructor(
      *
      * target SMS의 근거를 우선 사용하고, referenceContext는 형식/카드명 보조 정보로만 활용한다.
      */
-    suspend fun extractFromSmsWithReference(
+    override suspend fun extractFromSmsWithReference(
         smsBody: String,
-        smsTimestamp: Long = 0L,
-        referenceContext: String = ""
+        smsTimestamp: Long,
+        referenceContext: String
     ): LlmExtractionResult? = withContext(Dispatchers.IO) {
         if (referenceContext.isBlank()) {
             return@withContext extractFromSms(smsBody, smsTimestamp)
@@ -511,10 +511,10 @@ class GeminiSmsExtractor @Inject constructor(
      *        같은 발신번호의 메인 형식 정규식을 참조하여 정확도를 높임.
      */
     @Suppress("UNUSED_PARAMETER")
-    suspend fun generateRegexForGroup(
+    override suspend fun generateRegexForGroup(
         smsBodies: List<String>,
-        smsTimestamps: List<Long> = emptyList(),
-        mainRegexContext: MainRegexContext? = null
+        smsTimestamps: List<Long>,
+        mainRegexContext: MainRegexContext?
     ): LlmRegexResult? = withContext(Dispatchers.IO) {
         try {
             val model = getRegexModel()
@@ -623,7 +623,7 @@ class GeminiSmsExtractor @Inject constructor(
      * @param passRatio 현재 파싱 성공 비율
      * @return 수선된 regex 결과 (형식 검증 통과 시), null이면 수선 실패
      */
-    suspend fun repairRegexFromClassifier(
+    override suspend fun repairRegexFromClassifier(
         currentRegex: LlmRegexResult,
         allSamples: List<String>,
         failedSampleBodies: List<String>,
@@ -1242,9 +1242,9 @@ class GeminiSmsExtractor @Inject constructor(
      * @param smsTimestamps 각 SMS의 수신 시간 목록 (밀리초). smsMessages와 같은 크기. 연도 정보 제공용.
      * @return 각 SMS의 추출 결과 (순서 보장, 실패 시 null)
      */
-    suspend fun extractFromSmsBatch(
+    override suspend fun extractFromSmsBatch(
         smsMessages: List<String>,
-        smsTimestamps: List<Long> = emptyList()
+        smsTimestamps: List<Long>
     ): List<LlmExtractionResult?> = withContext(Dispatchers.IO) {
         if (smsMessages.isEmpty()) return@withContext emptyList()
 
@@ -1336,10 +1336,10 @@ class GeminiSmsExtractor @Inject constructor(
     /**
      * 공유 참조 컨텍스트를 함께 사용하여 여러 SMS를 일괄 추출
      */
-    suspend fun extractFromSmsBatchWithReference(
+    override suspend fun extractFromSmsBatchWithReference(
         smsMessages: List<String>,
-        smsTimestamps: List<Long> = emptyList(),
-        referenceContext: String = ""
+        smsTimestamps: List<Long>,
+        referenceContext: String
     ): List<LlmExtractionResult?> = withContext(Dispatchers.IO) {
         if (referenceContext.isBlank()) {
             return@withContext extractFromSmsBatch(smsMessages, smsTimestamps)

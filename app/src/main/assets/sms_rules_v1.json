@@ -1,6 +1,38 @@
 {
   "version": 1,
   "sms_rules": {
+    "15885000": {
+      "expense": {
+        "895ed47a488743d4293c6609": {
+          "type": "expense",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>우리)\\]\\h*(?<date>\\d{2}/\\d{2}\\h+\\d{2}:\\d{2})\\h*\\n\\h*\\d{3,6}\\*{1,6}\\d{2,6}\\h*\\n\\h*(?=[^\\r\\n]*[가-힣A-Za-z])(?<store>\\S[^\\r\\n]{1,29}?)\\h*\\n\\h*출금\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\h*\\n\\h*잔액\\h*[:：]?\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      }
+    },
+    "15998000": {
+      "expense": {
+        "d1bdd0f2ace5462161ccff12": {
+          "type": "expense",
+          "priority": 700,
+          "bodyRegex": "(?s)^(?:\\[Web발신\\]\\s*)?\\[(?<card>신한)\\]\\h*(?<date>\\d{2}/\\d{2}\\h+\\d{2}:\\d{2})\\h*\\n\\h*\\d{3,6}\\*{1,6}\\d{2,6}\\h*\\n\\h*(?=[^\\r\\n]*[가-힣A-Za-z])(?<store>\\S[^\\r\\n]{1,29}?)\\h*\\n\\h*출금\\h*\\n\\h*(?<amount>\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\h*\\n\\h*잔액\\h*[:：]?\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원?\\s*$",
+          "amountGroup": "amount",
+          "storeGroup": "store",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      }
+    },
     "16449999": {
       "cancel": {
         "933689c887c9e572da54527c": {
