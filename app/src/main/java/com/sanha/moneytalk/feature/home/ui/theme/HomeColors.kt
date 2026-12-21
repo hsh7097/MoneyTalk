@@ -5,9 +5,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
 
-/** 9b4b4bf에서 사용한 홈 표면과 장식 색상. */
+/** 홈 카드 배경과 공통 강조색. */
 internal object HomeColors {
+    val Forest = FriendlyMoneyColors.Forest
+    val Sea = FriendlyMoneyColors.Sea
+    val Lime = FriendlyMoneyColors.Lime
     val Mint = Color(0xFF43B883)
     val MintDeep = Color(0xFF1F7A53)
     val Coral = Color(0xFFFF6B5B)
@@ -23,7 +27,7 @@ internal object HomeColors {
     val elevatedCardBackground: Color
         @Composable
         @ReadOnlyComposable
-        get() = if (isDark) Color(0xFF27342D) else Color(0xFFFFF7EA)
+        get() = if (isDark) Color(0xFF27342D) else Color(0xFFFFFFFF)
 
     val textPrimary: Color
         @Composable
@@ -33,7 +37,7 @@ internal object HomeColors {
     val textSecondary: Color
         @Composable
         @ReadOnlyComposable
-        get() = if (isDark) Color(0xFFAEB9B2) else Color(0xFF6B7D72)
+        get() = if (isDark) Color(0xFFAEB9B2) else Color(0xFF52695E)
 
     val border: Color
         @Composable

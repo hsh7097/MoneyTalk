@@ -40,7 +40,7 @@ internal fun HomeTheme(content: @Composable () -> Unit) {
                 surface = Color(0xFF252A30),
                 onSurface = Color(0xFFECECEC),
                 surfaceVariant = Color(0xFF2D3239),
-                onSurfaceVariant = Color(0xFF6B7684),
+                onSurfaceVariant = Color(0xFFBDCBC6),
                 outline = Color(0xFF3A3F47),
                 outlineVariant = Color(0xFF3A3F47)
             )
@@ -67,7 +67,7 @@ internal fun HomeTheme(content: @Composable () -> Unit) {
                 surface = Color.White,
                 onSurface = Color(0xFF111827),
                 surfaceVariant = Color(0xFFF3F4F6),
-                onSurfaceVariant = Color(0xFF6B7280),
+                onSurfaceVariant = Color(0xFF52645D),
                 outline = Color(0xFFE5E7EB),
                 outlineVariant = Color(0xFFF3F4F6)
             )
@@ -83,7 +83,6 @@ internal fun HomeTheme(content: @Composable () -> Unit) {
             navyTint = if (darkTheme) Color(0xFF2D3239) else Color(0xFFE8EDF2),
             textPrimary = colors.onSurface,
             textSecondary = colors.onSurfaceVariant,
-            textTertiary = if (darkTheme) Color(0xFF4A5568) else Color(0xFF9CA3AF),
             divider = if (darkTheme) Color(0xFF3A3F47) else Color(0xFFE5E7EB),
             cardBackground = colors.surfaceVariant
         )

@@ -42,9 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.theme.moneyTalkColors
-import com.sanha.moneytalk.core.theme.moneyTalkTypography
 import com.sanha.moneytalk.core.theme.MoneyTalkDimens
-import com.sanha.moneytalk.core.util.toDpTextUnit
 import java.text.NumberFormat
 import java.util.Locale
 import java.time.LocalDate
@@ -78,7 +76,7 @@ data class ToggleableLine(
  *
  * @param info 차트 데이터 Contract ([SpendingTrendInfo] 구현체)
  * @param modifier 외부 Modifier
- * @param showCard false면 별도 카드 없이 제목과 누적 금액을 표시하는 기존 배치를 사용한다.
+ * @param showCard false면 기준일 누적액을 제목 옆에 작게 표시한다.
  * @param scaleToVisibleLines 표시한 곡선과 오늘까지의 주 곡선으로 Y축 범위를 정한다.
  * @param inspectionPeriodStart 실제 기간 시작일. 제공한 화면에서만 날짜 선택을 활성화한다.
  */
@@ -169,39 +167,27 @@ fun CumulativeTrendSection(
             else Modifier
         )
     ) {
-        // 타이틀
-        Text(
-            text = info.title,
-            style = if (showCard) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
-            fontWeight = if (showCard) FontWeight.SemiBold else null,
-            color = if (showCard) MaterialTheme.colorScheme.onSurface else MaterialTheme.moneyTalkColors.textSecondary,
-            modifier = Modifier.semantics { heading() }
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // 차트가 집계한 금액
-        val currentAmountText = stringResource(
-            R.string.common_won,
-            numberFormat.format(info.currentAmount)
-        )
-        val amountFontSize = when {
-            currentAmountText.length >= 13 -> 22
-            currentAmountText.length >= 11 -> 24
-            else -> 28
+        // 미래 날짜로 미리 입력한 거래가 있으면 월 전체 금액과 기준일 누적액이 다르다.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            maxItemsInEachRow = if (showCard) 1 else 2
+        ) {
+            Text(
+                text = info.title,
+                style = if (showCard) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                fontWeight = if (showCard) FontWeight.SemiBold else null,
+                color = if (showCard) MaterialTheme.colorScheme.onSurface else MaterialTheme.moneyTalkColors.textSecondary,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                text = stringResource(R.string.common_won, numberFormat.format(info.currentAmount)),
+                style = if (showCard) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
-        Text(
-            text = currentAmountText,
-            style = if (showCard) MaterialTheme.typography.bodyLarge else MaterialTheme.moneyTalkTypography.numberLarge.copy(
-                fontSize = amountFontSize.toDpTextUnit,
-                lineHeight = (amountFontSize + 8).toDpTextUnit,
-                letterSpacing = 0.toDpTextUnit
-            ),
-            fontWeight = if (showCard) FontWeight.Medium else null,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (showCard) Int.MAX_VALUE else 1,
-            softWrap = showCard
-        )
 
         // 비교 문구
         if (info.comparisonText.isNotEmpty()) {
@@ -213,10 +199,7 @@ fun CumulativeTrendSection(
             }
             Text(
                 text = info.comparisonText,
-                style = if (showCard) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 14.toDpTextUnit,
-                    lineHeight = 20.toDpTextUnit
-                ),
+                style = MaterialTheme.typography.bodyMedium,
                 color = comparisonColor
             )
         }
@@ -238,7 +221,7 @@ fun CumulativeTrendSection(
             inspectionKey = inspectionPeriodStart,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(if (showCard) 200.dp else 142.dp)
         )
 
         Spacer(modifier = Modifier.height(8.dp))

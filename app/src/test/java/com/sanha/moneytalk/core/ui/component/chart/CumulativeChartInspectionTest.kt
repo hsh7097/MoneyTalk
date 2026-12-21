@@ -10,6 +10,17 @@ class CumulativeChartInspectionTest {
     private val start = LocalDate.parse("2026-08-19")
     private val primary = line("current", 31) { it * 1_000L }
 
+    @Test fun aNetRefundKeepsItsSignInTheAxisAndInspection() {
+        assertEquals("-2만", formatCompactAmountSimple(-20_000L, "천", "만"))
+        assertEquals("-5천", formatCompactAmountSimple(-5_000L, "천", "만"))
+        assertEquals("-500", formatCompactAmountSimple(-500L, "천", "만"))
+        assertEquals("0", formatCompactAmountSimple(0L, "천", "만"))
+        assertEquals("-20K", formatCompactAmountSimple(-20_000L, "K", null))
+        val negative = line("negative", 31) { -it * 10_000L }
+        val result = requireNotNull(cumulativeChartInspection(2, start, negative, emptyList(), 31, 20))
+        assertEquals(-20_000L, result.values.single().amount)
+    }
+
     @Test fun customPeriodUsesActualDateAndKeepsTheElapsedDay() {
         val result = requireNotNull(cumulativeChartInspection(15, start, primary, emptyList(), 31, 20))
         assertEquals(LocalDate.parse("2026-09-02"), result.date)

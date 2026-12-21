@@ -13,6 +13,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.captureToImage
@@ -38,6 +40,7 @@ import com.sanha.moneytalk.feature.home.ui.component.MonthlyOverviewSection
 import com.sanha.moneytalk.feature.home.ui.theme.HomeTheme
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +66,8 @@ class TransactionSemanticColorsTest {
                     ) {
                         TransactionCardCompose(fixture(1_200, income = true), {})
                         TransactionCardCompose(fixture(2_300, income = false), {})
+                        TransactionCardCompose(fixture(2_400, income = true, excluded = true), {})
+                        TransactionCardCompose(fixture(2_500, income = false, excluded = true), {})
                         HomeTheme {
                             HomeTransactionCard(fixture(3_400, income = true), {})
                             HomeTransactionCard(fixture(4_500, income = false), {})
@@ -80,9 +85,20 @@ class TransactionSemanticColorsTest {
         assertColor("-" + won("2,300"), expenseColor)
         assertColor("+" + won("3,400"), incomeColor)
         assertColor("-" + won("4,500"), expenseColor)
-        val excludedColor = if (theme == ThemeMode.DARK) Color(0xFF6B7684) else Color(0xFF6B7280)
-        assertColor("+" + won("5,100"), excludedColor.copy(alpha = 0.78f))
-        assertColor("-" + won("5,200"), excludedColor.copy(alpha = 0.78f))
+        val dark = theme == ThemeMode.DARK
+        val excludedColor = if (dark) Color(0xFFBDCBC6) else Color(0xFF52645D)
+        val sharedColor = if (dark) Color(0xFFBDCBD3) else Color(0xFF536372)
+        assertColor("+" + won("2,400"), sharedColor)
+        assertColor("-" + won("2,500"), sharedColor)
+        assertColor("+" + won("5,100"), excludedColor)
+        assertColor("-" + won("5,200"), excludedColor)
+        val card = if (dark) Color(0xFF2D3239).copy(alpha = 0.58f).compositeOver(Color(0xFF171A1E))
+            else Color(0xFFF3F4F6).copy(alpha = 0.48f).compositeOver(Color(0xFFF9FAFB))
+        for (color in listOf(excludedColor, sharedColor)) {
+            val foreground = color.compositeOver(card).luminance()
+            val background = card.luminance()
+            assertTrue((maxOf(foreground, background) + 0.05f) / (minOf(foreground, background) + 0.05f) >= 4.5f)
+        }
         assertColor(won("5,600"), Color.White)
         assertColor(context.getString(R.string.home_income_badge, "6,700"), Color.White.copy(alpha = 0.8f))
         val screenshot = compose.onRoot().captureToImage().asAndroidBitmap()

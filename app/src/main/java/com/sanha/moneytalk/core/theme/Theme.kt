@@ -91,7 +91,7 @@ private val LightExtendedColors = MoneyTalkExtendedColors(
     navyTint = NavyTint,              // #E8EDF2
     textPrimary = Gray900,            // #111827
     textSecondary = Gray600,          // #6B7280
-    textTertiary = Gray400,           // #9CA3AF
+    textTertiary = Color(0xFF596A78),
     divider = Gray200,                // #E5E7EB
     cardBackground = Gray100          // #F3F4F6
 )
@@ -105,8 +105,8 @@ private val DarkExtendedColors = MoneyTalkExtendedColors(
     navyMedium = Color(0xFF81C784),   // 다크에서 Green 300 (카드 헤더)
     navyTint = Color(0xFF2D3239),     // 다크에서 어두운 Tint (유지)
     textPrimary = Color(0xFFECECEC),  // 다크 메인 텍스트
-    textSecondary = DarkGrey400,          // #6B7684
-    textTertiary = Color(0xFF4A5568), // 다크 3차 텍스트
+    textSecondary = Color(0xFFBDCBD3),
+    textTertiary = Color(0xFFA1B0BB),
     divider = Color(0xFF3A3F47),      // 다크 구분선
     cardBackground = Color(0xFF2D3239) // 다크 보조 카드 배경
 )
@@ -138,7 +138,7 @@ private val DarkColorScheme = darkColorScheme(
     surface = SurfaceDark,               // #252A30
     onSurface = OnSurfaceDark,           // Grey 300
     surfaceVariant = SurfaceVariantDark, // #2D3239
-    onSurfaceVariant = DarkGrey400,          // Grey 400
+    onSurfaceVariant = Color(0xFFBDCBD3),
 
     outline = OutlineDark,               // Grey 800
     outlineVariant = DarkGrey700             // Grey 700
@@ -171,7 +171,7 @@ private val LightColorScheme = lightColorScheme(
     surface = Surface,                   // White
     onSurface = OnSurface,               // gray900
     surfaceVariant = SurfaceVariant,     // gray100 (#F3F4F6)
-    onSurfaceVariant = OnSurfaceVariant, // gray600 (#6B7280)
+    onSurfaceVariant = Color(0xFF536372),
 
     outline = Outline,                   // gray200 (#E5E7EB)
     outlineVariant = OutlineVariant      // gray100 (#F3F4F6)
@@ -183,6 +183,7 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun MoneyTalkTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    manageStatusBar: Boolean = true,
     content: @Composable () -> Unit
 ) {
     // 테마 모드에 따라 다크 여부 결정
@@ -198,7 +199,7 @@ fun MoneyTalkTheme(
     // 상태바 아이콘 색상 설정 (라이트/다크)
     // API 35+에서 statusBarColor는 deprecated (enableEdgeToEdge()가 투명 처리)
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    if (manageStatusBar && !view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
             @Suppress("DEPRECATION")
