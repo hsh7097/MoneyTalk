@@ -15,6 +15,9 @@ status: draft
 | `MainViewModel.kt` | sync trigger, 파싱 호출, 저장, refresh orchestration | 기능 전체 변경 | 핵심 |
 | `SmsSyncMessageReader.kt` | 동기화 범위 원본 읽기 래퍼 | 원본 누락 | 핵심 |
 | `SmsReaderV2.kt` | SMS/MMS/RCS provider read | channel/provider 문제 | 핵심 |
+| `MmsProvider.kt` | MMS 메시지·발신자·본문과 첨부 텍스트 조회 | 읽기 실패와 정상 빈 결과 구분 | 핵심 |
+| `TransactionMessagePolicy.kt` | 거래 상태와 송금 방향 판정 | 거절·예정, 입금계좌 라벨 | 핵심 |
+| `DepositDedupe.kt` | 문자와 앱 알림의 일반 입금 중복 판정 | 수신 순서, 계좌·잔액, 삭제 이력 | 핵심 |
 | `SmsSyncCoordinator.kt` | batch parsing 외부 진입점 | 파싱 단계 순서 | 핵심 |
 | `SmsIngestionWriter.kt` | 화면/백그라운드 공통 저장 및 보정 | 중복, 환불/수입 정본, 저장 건수 | 핵심 |
 | `SmsFallbackQueue/Scheduler/Processor.kt` | 미확정 후보 영속화와 백그라운드 후속 처리 | 화면을 열어야 반영되는 지연 | 핵심 |

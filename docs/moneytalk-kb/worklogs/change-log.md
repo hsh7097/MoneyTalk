@@ -10,6 +10,11 @@ status: draft
 
 # Change Log
 
+## 2026-12-22
+
+- [문자 거래 인식 개선 계획](03-sms-parsing-remediation-plan.md)에 단계별 합격 기준과 승인 후 진행한 A1~E1 구현·검증 결과를 남겼다. 외부 모델, 문자 임베딩과 유사도 기준은 유지했다.
+- 같은 문서 8절에 배포 태그 `1.2.0`과 수정본의 합성 문자 156건 비교, 보류 건의 채점 기준과 남은 오기록을 추가했다.
+
 ## 2026-07-13
 
 - 사용자 결정에 따라 최종 실기기 덮어 설치 게이트를 Codex_Fold_API_36 Android 16 AVD로 대체하고, APK fingerprint·버전·cold/hot 진입·동일 PID·설정 수동 분류·fatal/ANR 결과를 기록했다.

@@ -21,6 +21,7 @@ status: draft
 - JSON/RTDB 룰이 충분하면 Step 1.5에서 대부분 처리되어 동기화가 빨라진다.
 - JSON/RTDB 룰이 없거나 miss가 많으면 기존 embedding/vector/LLM 파이프라인으로 폴백된다.
 - 룰 키는 결정적 `ruleKey`를 사용해 동일 룰 중복 누적을 막는다.
+- 신한 `15998000`과 우리 `15885000`의 줄바꿈 출금 양식은 발신자와 은행명, 날짜·시각, 마스킹 계좌, 상호, 출금액, 잔액 줄을 함께 확인한다. 출금액의 ‘원’이 생략되어도 잔액을 사용하지 않는다. 다른 은행의 번호나 불완전한 양식에는 이 두 규칙을 적용하지 않는다.
 - Fast Path 룰은 결제 계열만 다룬다.
 - 수입 SMS는 asset regex 룰이 아니라 `SmsIncomeFilter -> SmsIncomeParser` 경로로 처리한다.
 - 취소/환불 SMS도 수입 분기에서 처리한다. `cancel` asset 룰은 과거 호환 데이터일 뿐 Fast Path 실행 대상이 아니다.

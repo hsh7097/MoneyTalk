@@ -10,6 +10,10 @@ status: draft
 
 # 카테고리 분류 Change Log
 
+## 2026-12-22
+
+- ‘스마트’가 포함된 상호의 업종 판정과 일반 계좌이체의 최초 분류·매핑 재사용 시 출금 방향과 통계 조건을 [분류 단계](06-classification-tiers.md)에 반영했다.
+
 ## 2026-07-12
 
 - release sideload 실기기에서 App Check 실패가 같은 실행의 두 분류 단계와 다음 resume에서 반복 호출되는 문제를 확인했다.

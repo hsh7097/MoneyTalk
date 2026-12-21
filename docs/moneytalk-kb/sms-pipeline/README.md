@@ -51,6 +51,11 @@ SmsSyncMessageReader / SmsReaderV2
 ```
 
 Fast Path 룰 운영은 [06-rule-json-guide.md](06-rule-json-guide.md)를 기준으로 한다.
+
+- `PaymentAmountPolicy`는 거래 동사와 원화 표기를 확인하고 잔액·누적·한도·원승인액 등 참고 금액을 제외한다. 발신자 규칙, 학습한 규칙과 원격 규칙은 금액을 캡처한 위치까지 확인한다. 외화 승인에 확정 원화가 별도로 있으면 발신자 규칙에서 상호·시각을 읽고 그 원화 금액을 쓴다. 환율·예상액만 있으면 자동 저장하지 않는다.
+- 비결제 패턴은 발신자가 비어 있지 않고 비교용 대표번호가 일치할 때만 자동 제외한다. 템플릿에서 거절 상태를 상호로 치환하지 않고 잔액 등은 거래액보다 먼저 마스킹한다. 유사도 기준은 유지한다.
+- `SmsGroupClassifier`는 대표값과 각 보완 응답의 금액이 해당 원문에 있는 거래액과 일치하는지 확인한다. 대표값과 충돌하거나 검증에서 탈락한 정규식은 등록·지연 학습·그룹 전파에 쓰지 않는다. `SmsGroupExtractor`의 앱 구현은 기존 `GeminiSmsExtractor`이며 단위 테스트에서는 모의 응답을 주입한다.
+
 룰이 miss되면 embedding/vector/LLM 폴백이 계속 동작하므로, 파싱 실패와 성능 저하를 구분해서 본다.
 RTDB `sms_origin` export를 반영한 실제 작업 이력은 [07-rtdb-sms-origin-import-log.md](07-rtdb-sms-origin-import-log.md)를 먼저 확인한다.
 Gemini 요청은 `SmsSensitiveDataSanitizer`로 직접 식별정보를 최소화한다. 문자 규칙 진단은 release·personal의 `SmsRuleCounters`가 RTDB에 고정 금융사·처리 단계별 건수만 기록한다. 문자 표본은 보내지 않으며 debug에서는 건수도 보내지 않는다. [진단 정책](06-rule-json-guide.md)에서 허용 항목과 과거 표본의 범위를 확인한다.

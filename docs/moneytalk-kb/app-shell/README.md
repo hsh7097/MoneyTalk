@@ -51,5 +51,6 @@ App Shell은 앱이 실행된 뒤 Compose root, 하단 탭 4개, `NavGraph`, 전
 - `MoneyTalkApp`은 IME가 보이면 하단바를 숨기고 닫히면 복구한다. 기존 saveState/restoreState, 홈·가계부 재클릭, 스낵바와 전역 동기화 상태를 보존한다. 시각 규칙은 [금융 UI 기준](../project-context/05-finance-ui-design-system-20260908.md)을 본다.
 - 탭 재클릭 refresh는 `MoneyTalkApp.kt`에서 발행하는 `MainViewModel.homeTabReClickEvent`, `historyTabReClickEvent`와 각 화면의 수집부를 같이 본다.
 - SMS 동기화/이전 월 문자 가져오기 크레딧 충전/성과 요약 다이얼로그는 `MainActivity.kt`, `MainViewModel.kt`, `MainUiState.kt`, `RewardAdManager`를 같이 본다.
+- `MainViewModel`은 처리 완료 후 읽기에 성공한 채널의 시각만 저장한다. 증분 동기화에서 MMS 조회가 실패하면 SMS와 MMS의 공용 시각 및 완료 구간을 유지한다. 이전 월 조회는 SMS·MMS 중 하나라도 실패하면 거래 처리 전에 중단하고 기존 실패 처리 절차를 따른다. [수집 계약](../sms-parsing/06-ingestion-contract.md)을 참고한다.
 - 이전 월 보상형 광고는 SMS 권한을 먼저 확인한다. 권한이 거부되면 광고와 sync를 시작하지 않고 다이얼로그를 유지한다. 광고를 실제로 띄울 때만 `MoneyTalkApp`이 다이얼로그 UI를 숨기고 `MainViewModel`의 pending sync epoch를 보존하며, 명시적 취소·광고 실패만 요청을 제거하고 보상 성공은 같은 epoch로 월별 sync를 계속한다.
 - 화면별 세부 UI 수정은 이 문서에서 해당 화면 KB로 내려간다.
