@@ -1,0 +1,10 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "moneytalk-category",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", ".git", ".env*", "*.test.js", "sync-prompts.js", "*.log"]
+    }
+  ]
+}
