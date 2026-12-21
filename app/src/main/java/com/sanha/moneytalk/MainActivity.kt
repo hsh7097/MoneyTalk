@@ -22,6 +22,7 @@ import com.sanha.moneytalk.core.theme.MoneyTalkTheme
 import com.sanha.moneytalk.core.theme.ThemeMode
 import com.sanha.moneytalk.core.ui.AppSnackbarBus
 import com.sanha.moneytalk.core.ui.ForceUpdateDialog
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertController
 import androidx.activity.viewModels
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -39,6 +40,8 @@ class MainActivity : ComponentActivity() {
     lateinit var analyticsHelper: AnalyticsHelper
     @Inject
     lateinit var smsNotificationManager: SmsNotificationManager
+    @Inject
+    lateinit var spendingAlerts: SpendingAlertController
 
     /** Activity-scoped MainViewModel (동기화/권한/광고 통합 관리) */
     private val mainViewModel: MainViewModel by viewModels()
@@ -105,6 +108,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         smsNotificationManager.clearTransactionNotifications()
+        spendingAlerts.restorePending(fromHome = true)
         mainViewModel.onAppResume()
     }
 

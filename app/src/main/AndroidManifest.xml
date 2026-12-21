@@ -13,6 +13,9 @@
 
     <!-- 알림 권한 (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- 인터넷 권한 (Claude API) -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -96,6 +99,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="cheokcheok.sanhasan.chatgpt.site" android:path="/open" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -131,6 +140,20 @@
         <activity
             android:name=".feature.transactionlist.ui.TransactionDetailListActivity"
             android:screenOrientation="portrait"
+            android:theme="@style/Theme.MoneyTalk"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".feature.spendingalert.SpendingAlertActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.spendingalert"
+            android:theme="@style/Theme.MoneyTalk.SpendingAlert" />
+
+        <activity
+            android:name=".feature.spendingalert.SpendingAlertSettingsActivity"
+            android:exported="false"
             android:theme="@style/Theme.MoneyTalk"
             android:windowSoftInputMode="adjustResize" />
 
@@ -172,6 +195,15 @@
         <receiver
             android:name=".core.notification.TransactionNotificationActionReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".feature.spendingalert.SpendingUnlockService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Defer an opted-in payment alert while the device is locked or a call is in progress. Show no financial details while waiting. Stop when safe to display or when skipped." />
+        </service>
 
         <!-- SMS Receiver -->
         <receiver

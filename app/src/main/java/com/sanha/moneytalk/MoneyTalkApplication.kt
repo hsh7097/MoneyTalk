@@ -16,6 +16,7 @@ import com.sanha.moneytalk.core.sms.SmsFallbackScheduler
 import com.sanha.moneytalk.core.util.BuildVariantPolicy
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import com.sanha.moneytalk.feature.home.data.LunaCategoryRepository
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertController
 import com.sanha.moneytalk.receiver.MmsContentObserver
 import com.sanha.moneytalk.receiver.RcsContentObserver
 import dagger.hilt.android.EntryPointAccessors
@@ -46,6 +47,9 @@ class MoneyTalkApplication : Application(), AppFunctionConfiguration.Provider {
 
     @Inject
     lateinit var smsFallbackScheduler: SmsFallbackScheduler
+
+    @Inject
+    lateinit var spendingAlerts: SpendingAlertController
 
     override val appFunctionConfiguration: AppFunctionConfiguration by lazy {
         AppFunctionConfiguration.Builder()
@@ -107,6 +111,7 @@ class MoneyTalkApplication : Application(), AppFunctionConfiguration.Provider {
             MobileAds.initialize(this) {}
         }
         smsFallbackScheduler.restorePending()
+        spendingAlerts.restorePending()
     }
 
     private fun initializeFirebase(): Boolean {
