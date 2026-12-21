@@ -40,8 +40,17 @@ Onboarding은 앱 최초 진입, 소개 화면, SMS 권한 안내, Splash 화면
 - `Theme.MoneyTalk.Intro`는 런처 Activity에만 적용한다. 시스템 시작 화면은 앱의 적응형 아이콘과 진녹색 배경을 사용한다.
 - `IntroActivity`는 권한 안내까지 진녹색 배경 위에 밝은 시스템 아이콘을 유지한다. 이 Activity에서만 `MoneyTalkTheme`에 `manageStatusBar = false`를 전달한다. 권한 카드와 강제 업데이트 대화상자는 기존 테마를 따르고 홈에서는 일반 상태 표시줄 정책을 쓴다.
 - `drawable/ic_moneytalk_wallet.xml`에 지갑·영수증·체크 원본을 둔다. `ic_launcher_foreground`는 런처용 여백을 추가한다. 일반형과 원형, 밀도별 WebP도 같은 그림이다.
-- `SplashScreen`과 첫 `OnboardingPageContent`는 여백이 없는 같은 벡터를 색조 변경 없이 사용한다. `ic_launcher_background`를 홈 전환 직전까지 공유한다. 두 번째와 세 번째 안내의 기능별 그림은 유지한다.
+- `SplashScreen`과 첫 `OnboardingPageContent`는 여백이 없는 같은 벡터를 색조 변경 없이 사용한다. `ic_launcher_background`를 홈 전환 직전까지 공유한다.
+- 신규 설치에서는 자동 기록 → AI 분류·분석 → 결제 알림 → 개인정보 안내 순으로 소개한다. 알림 페이지는 상단 거래 알림과 전면 소비 알림의 차이, 잠금 해제 후 모아 보기, 설정 위치를 안내한다.
+- 위쪽 건너뛰기와 아래쪽 페이지 표시·시작하기의 영역을 비워 둔다. 작은 화면에서는 설명 본문만 위아래로 스크롤할 수 있다.
+- 권한 흐름이 끝나면 인트로 완료와 결제 알림 안내 완료를 한 번에 저장한다. 건너뛰기도 존중한다. 어느 쪽도 알림을 켜지 않는다. 기존 사용자에게는 [홈 안내](../coachmark/01-feature-flow.md#결제-알림-안내)를 제공한다.
 - 작은 아이콘에는 단색 `ic_notification`을 쓴다. 거래 알림, AI 크레딧 잔액과 설정의 크레딧·제외 카드 메뉴가 같은 모양을 사용한다.
+
+## 홍보 페이지 진입
+
+- `https://cheokcheok.sanhasan.chatgpt.site/open`만 App Link로 연결한다. 홈페이지와 개인정보처리방침은 브라우저에서 열린다.
+- 기존 설치본이 이 경로를 처리하면 `IntroActivity`가 기존 권한·온보딩·업데이트 검사를 그대로 거친다. `promo_open`에는 허용된 `promo_source`, `promo_via` 코드만 기록한다. 화면 복구나 최근 앱 진입에서는 기록하지 않는다.
+- 설치 전이거나 앱 링크를 처리하지 못하면 웹에서 Google Play로 연결한다. `referrer`의 캠페인은 `moneytalk_landing`이다. 웹의 이동 횟수, 앱 진입, Firebase의 `first_open`은 별도 지표다.
 
 ## 주의 경계
 

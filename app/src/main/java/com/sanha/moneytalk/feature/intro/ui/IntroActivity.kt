@@ -23,6 +23,7 @@ import com.sanha.moneytalk.BuildConfig
 import com.sanha.moneytalk.MainActivity
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
+import com.sanha.moneytalk.core.firebase.AnalyticsHelper
 import com.sanha.moneytalk.core.firebase.ForceUpdateChecker
 import com.sanha.moneytalk.core.firebase.ForceUpdateState
 import com.sanha.moneytalk.core.firebase.PremiumManager
@@ -34,8 +35,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.sanha.moneytalk.core.theme.MoneyTalkTheme
 import com.sanha.moneytalk.core.theme.ThemeMode
+import com.sanha.moneytalk.feature.intro.PromoLink
 import com.sanha.moneytalk.feature.splash.ui.SplashScreen
 import com.sanha.moneytalk.core.ui.ForceUpdateDialog
+import com.sanha.moneytalk.feature.spendingalert.PaymentAlertGuide
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -57,6 +60,9 @@ class IntroActivity : ComponentActivity() {
 
     @Inject
     lateinit var premiumManager: PremiumManager
+
+    @Inject
+    lateinit var promoAnalytics: dagger.Lazy<AnalyticsHelper>
 
     /** 상태 머신 */
     private enum class IntroState { SPLASH, ONBOARDING, PERMISSION, NAVIGATING, FORCE_UPDATE }
@@ -86,6 +92,16 @@ class IntroActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.action == Intent.ACTION_VIEW &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        ) {
+            PromoLink.parse(intent.dataString)?.let { link ->
+                promoAnalytics.get().logEvent("promo_open", Bundle().apply {
+                    putString("promo_source", link.source)
+                    putString("promo_via", link.via)
+                })
+            }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -202,7 +218,8 @@ class IntroActivity : ComponentActivity() {
     /** 권한 흐름 완료 (동의함/동의안함 공통) */
     private fun onPermissionFlowDone() {
         lifecycleScope.launch {
-            settingsDataStore.setOnboardingCompleted(true)
+            // 인트로를 건너뛴 경우에도 같은 실행에서 추가 안내를 강요하지 않는다.
+            settingsDataStore.setOnboardingCompleted(alertsIntroduced = true)
             checkConfigAndNavigate()
         }
     }
@@ -229,7 +246,11 @@ class IntroActivity : ComponentActivity() {
 
     /** MainActivity로 전환 후 IntroActivity 종료 */
     private fun navigateToMain() {
-        startActivity(Intent(this, MainActivity::class.java))
+        val main = Intent(this, MainActivity::class.java)
+        if (intent.action == Intent.ACTION_MAIN || intent.action == null) {
+            main.putExtra(PaymentAlertGuide.EXTRA_OFFER, true)
+        }
+        startActivity(main)
         finish()
     }
 }

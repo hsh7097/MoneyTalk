@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -49,7 +51,7 @@ import com.sanha.moneytalk.core.util.toDpTextUnit
 /**
  * 온보딩 인트로 화면.
  *
- * 3페이지 HorizontalPager(스와이프)로 앱의 핵심 가치를 전달.
+ * 4페이지 HorizontalPager(스와이프)로 앱의 핵심 가치를 전달.
  * 스플래시 이후, 권한 요청 이전에 표시.
  * "시작하기" 버튼은 마지막 페이지에서만 노출.
  *
@@ -86,6 +88,16 @@ fun OnboardingScreen(
             )
         ),
         OnboardingPage(
+            emoji = "\uD83D\uDD14", // 🔔
+            titleRes = R.string.payment_guide_intro_title,
+            descRes = R.string.payment_guide_intro_description,
+            featureRes = listOf(
+                R.string.payment_guide_intro_notification,
+                R.string.payment_guide_intro_fullscreen,
+                R.string.payment_guide_intro_unlock
+            )
+        ),
+        OnboardingPage(
             emoji = "\uD83D\uDD12", // 🔒
             titleRes = R.string.onboarding_title_3,
             descRes = R.string.onboarding_desc_3,
@@ -112,10 +124,15 @@ fun OnboardingScreen(
         // 1) 전체 화면 스와이프 페이저
         HorizontalPager(
             state = pagerState,
+            key = { pages[it].titleRes },
             modifier = Modifier.fillMaxSize()
         ) { page ->
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(top = 56.dp, bottom = 122.dp),
                 contentAlignment = Alignment.Center
             ) {
                 OnboardingPageContent(pages[page])
@@ -203,6 +220,7 @@ private fun OnboardingPageContent(page: OnboardingPage) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
