@@ -135,7 +135,7 @@ class SmsReviewService @Inject constructor(
         }
         SmsReviewResult(
             candidates.sortedWith(compareByDescending<SmsReviewItem> { it.canSave }.thenByDescending { it.input.date }),
-            result.smsProviderReadSucceeded
+            result.inboxReadSucceeded
         )
     }
 

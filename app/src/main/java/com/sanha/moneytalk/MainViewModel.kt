@@ -26,6 +26,7 @@ import com.sanha.moneytalk.core.sms.SmsInput
 import com.sanha.moneytalk.core.sms.SmsInstantProcessor
 import com.sanha.moneytalk.core.sms.SmsPipeline
 import com.sanha.moneytalk.core.sms.SmsSyncMessageReader
+import com.sanha.moneytalk.core.sms.saveSuccessfulScans
 import com.sanha.moneytalk.core.sms.SmsSyncCoordinator
 import com.sanha.moneytalk.core.sms.SyncStats
 import com.sanha.moneytalk.core.sms.SmsIngestionWriter
@@ -403,6 +404,7 @@ class MainViewModel @Inject constructor(
         val reconciledExpenseCount: Int = 0,
         val reconciledIncomeCount: Int = 0,
         val repairedIncomeSourceCount: Int = 0,
+        val inboxReadSucceeded: Boolean = true,
         val detectedCardNames: List<String>,
         val classifiedCount: Int,
         /** 파이프라인 엔진 통계 (초기 동기화 요약 카드용) */
@@ -552,6 +554,10 @@ class MainViewModel @Inject constructor(
         trigger: SyncCoverageTrigger,
         result: SyncResult
     ) {
+        if (!result.inboxReadSucceeded) {
+            MoneyTalkLogger.w("MMS 조회 미완료. 다음 증분 동기화에서 같은 구간을 다시 읽습니다.")
+            return
+        }
         syncCoverageRecorder.recordSuccessfulRange(
             range = targetMonthRange,
             trigger = trigger,
@@ -761,15 +767,31 @@ class MainViewModel @Inject constructor(
         SmsIncomeParser.setUserExcludeKeywords(userExcludeKeywords)
 
         // Step 1: SMS 읽기 + 중복 제거
-        val readResult = readSmsInputs(readPlan)
-        val allSmsList = readResult.messages
+        val readResult = smsSyncMessageReader.read(
+            range = readPlan.readRange,
+            rcsRange = readPlan.rcsReadRange,
+            requireCompleteInbox = !updateLastSyncTime
+        )
+        val result = processReadMessages(readPlan, readResult.messages, silent, registrationEpoch, allowRemoteCategory)
+        if (updateLastSyncTime) {
+            readResult.saveSuccessfulScans(
+                endTime = readPlan.targetRange.second,
+                saveInboxTime = settingsDataStore::saveLastSyncTime,
+                saveRcsTime = settingsDataStore::saveLastRcsProviderScanTime
+            )
+        }
+        return result.copy(inboxReadSucceeded = readResult.inboxReadSucceeded)
+    }
+
+    private suspend fun processReadMessages(
+        readPlan: SyncReadPlan,
+        allSmsList: List<SmsInput>,
+        silent: Boolean,
+        registrationEpoch: Long,
+        allowRemoteCategory: Boolean
+    ): SyncResult {
         if (allSmsList.isEmpty()) {
             val repairedIncomeSourceCount = repairStoredIncomeSourcesIfNeeded(readPlan)
-            saveSyncWatermarks(
-                updateLastSyncTime = updateLastSyncTime,
-                endTime = readPlan.targetRange.second,
-                rcsProviderReadSucceeded = readResult.rcsProviderReadSucceeded
-            )
             return SyncResult(
                 expenseCount = 0,
                 incomeCount = 0,
@@ -794,11 +816,6 @@ class MainViewModel @Inject constructor(
         MoneyTalkLogger.i("syncSmsV2 Step1 완료: 신규 SMS ${smsInputs.size}건")
         if (smsInputs.isEmpty()) {
             val repairedIncomeSourceCount = repairStoredIncomeSourcesIfNeeded(readPlan)
-            saveSyncWatermarks(
-                updateLastSyncTime = updateLastSyncTime,
-                endTime = readPlan.targetRange.second,
-                rcsProviderReadSucceeded = readResult.rcsProviderReadSucceeded
-            )
             return SyncResult(
                 expenseCount = 0,
                 incomeCount = 0,
@@ -842,12 +859,8 @@ class MainViewModel @Inject constructor(
         val incomeSaveResult = writeResult.incomes
         val repairedIncomeSourceCount = repairStoredIncomeSourcesIfNeeded(readPlan)
 
-        // Step 4: 후처리 (카테고리 분류, 패턴 정리, lastSyncTime 갱신)
-        val cleanup = postSyncCleanup(
-            updateLastSyncTime = updateLastSyncTime,
-            endTime = readPlan.targetRange.second,
-            rcsProviderReadSucceeded = readResult.rcsProviderReadSucceeded
-        )
+        // Step 4: 후처리 (카테고리 분류, 패턴 정리)
+        val cleanup = postSyncCleanup()
         SmsInstantProcessor.clearPendingReconciliationIds(reconciledExpenseIds + reconciledIncomeIds)
 
         return SyncResult(
@@ -860,18 +873,6 @@ class MainViewModel @Inject constructor(
             detectedCardNames = cleanup.cardNames,
             classifiedCount = cleanup.classifiedCount,
             stats = targetFilteredResult.stats
-        )
-    }
-
-    /**
-     * 대상 기간의 SMS 입력 목록을 읽는다.
-     */
-    private suspend fun readSmsInputs(
-        readPlan: SyncReadPlan
-    ): SmsSyncMessageReader.ReadResult {
-        return smsSyncMessageReader.read(
-            range = readPlan.readRange,
-            rcsRange = readPlan.rcsReadRange
         )
     }
 
@@ -919,20 +920,14 @@ class MainViewModel @Inject constructor(
     }
 
     /**
-     * 동기화 후처리 (카테고리 캐시 정리, lastSyncTime 갱신)
+     * 동기화 후처리 (카테고리 캐시 정리)
      *
      * 증분 저장은 로컬 분류만 기다린다. 미분류는 저장과 화면 갱신 후 tryResumeClassification()에서 처리한다.
      */
-    private suspend fun postSyncCleanup(
-        updateLastSyncTime: Boolean,
-        endTime: Long,
-        rcsProviderReadSucceeded: Boolean
-    ): PostSyncResult {
+    private suspend fun postSyncCleanup(): PostSyncResult {
         _uiState.update { it.copy(syncProgress = "마무리 중...") }
         categoryClassifierService.flushPendingMappings()
         categoryClassifierService.clearCategoryCache()
-
-        saveSyncWatermarks(updateLastSyncTime, endTime, rcsProviderReadSucceeded)
 
         val allCardNames = expenseRepository.getAllCardNamesWithDuplicates()
 
@@ -940,19 +935,6 @@ class MainViewModel @Inject constructor(
             cardNames = allCardNames,
             classifiedCount = 0
         )
-    }
-
-    private suspend fun saveSyncWatermarks(
-        updateLastSyncTime: Boolean,
-        endTime: Long,
-        rcsProviderReadSucceeded: Boolean
-    ) {
-        if (!updateLastSyncTime) return
-
-        settingsDataStore.saveLastSyncTime(endTime)
-        if (rcsProviderReadSucceeded) {
-            settingsDataStore.saveLastRcsProviderScanTime(endTime)
-        }
     }
 
     /**
@@ -1009,6 +991,8 @@ class MainViewModel @Inject constructor(
             }
             if (hasDataChange) {
                 snackbarBus.show(resultMessage)
+            } else if (!result.inboxReadSucceeded) {
+                snackbarBus.show(appContext.getString(R.string.sync_sms_read_failed))
             } else if (showNoDataMessage) {
                 snackbarBus.show(appContext.getString(R.string.sync_no_data))
             }

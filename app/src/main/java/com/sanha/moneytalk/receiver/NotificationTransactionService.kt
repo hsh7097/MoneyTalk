@@ -372,6 +372,7 @@ class NotificationTransactionService : NotificationListenerService() {
                     if (!matchesCandidateBody(body, candidateBodies)) continue
 
                     val address = smsReaderV2.getMmsAddress(applicationContext.contentResolver, mmsId)
+                    if (address == "unknown" || address.isBlank()) continue
                     return ProviderMessage(
                         address = address,
                         body = body,

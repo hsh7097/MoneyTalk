@@ -11,10 +11,9 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.sanha.moneytalk.core.database.SmsBlockedSenderRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,24 +51,30 @@ class SmsReaderV2 @Inject constructor(
         }
 
         // MMS URI
-        private val MMS_INBOX_URI: Uri by lazy { Uri.parse("content://mms/inbox") }
-        private val MMS_PART_URI: Uri by lazy { Uri.parse("content://mms/part") }
+        private const val MMS_INBOX_URI = "content://mms/inbox"
+        private const val MMS_PART_URI = "content://mms/part"
 
         // RCS (채팅+) URI — 삼성 메시지 앱에서 사용
         private val RCS_URI: Uri by lazy { Uri.parse("content://im/chat") }
 
         /** RCS JSON에서 텍스트를 찾을 키 목록 */
-        private val TEXT_KEYS = listOf("text", "description", "body", "title", "content", "message", "msg")
+        private val TEXT_KEYS = listOf("text", "description", "body", "content", "message", "msg")
+        private val CONTROL_KEYS = setOf("button", "buttons", "action", "actions", "suggestions", "suggestedActions")
+        private val TRANSACTION_WORD = Regex("""승인|출금|입금|결제|취소|환불|송금|인출""")
+        private val IMPORTANT_TITLE = Regex("""거절|실패|취소|환불|보류|예정|인증번호|광고|한도\s*초과|잔액\s*부족""")
 
     }
 
     data class SmsReadResult(
         val messages: List<SmsInput>,
         val smsProviderReadSucceeded: Boolean,
+        val mmsProviderReadSucceeded: Boolean,
         val rcsProviderReadSucceeded: Boolean
-    )
+    ) {
+        val inboxReadSucceeded: Boolean get() = smsProviderReadSucceeded && mmsProviderReadSucceeded
+    }
 
-    private data class ChannelReadResult(
+    internal data class ChannelReadResult(
         val messages: List<SmsInput>,
         val readSucceeded: Boolean
     )
@@ -90,7 +95,7 @@ class SmsReaderV2 @Inject constructor(
      * @param endDate 종료 시간 (밀리초)
      * @param rcsStartDate RCS provider만 별도로 다시 읽을 시작 시간
      * @param rcsEndDate RCS provider만 별도로 다시 읽을 종료 시간
-     * @return 모든 메시지의 SmsInput 리스트와 SMS 기본 provider 읽기 성공 여부
+     * @return 읽은 메시지와 채널별 조회 성공 여부
      */
     suspend fun readAllMessagesByDateRange(
         contentResolver: ContentResolver,
@@ -104,23 +109,24 @@ class SmsReaderV2 @Inject constructor(
             readAllSmsByDateRange(contentResolver, startDate, endDate, blockedAddressSet)
         }
         val mmsDeferred = async {
-            readAllMmsByDateRange(contentResolver, startDate, endDate, blockedAddressSet)
+            readAllMmsByDateRange(AndroidMmsProvider(contentResolver), startDate, endDate, blockedAddressSet)
         }
         val rcsDeferred = async {
             readAllRcsByDateRange(contentResolver, rcsStartDate, rcsEndDate, blockedAddressSet)
         }
 
         val smsResult = smsDeferred.await()
-        val mmsList = mmsDeferred.await()
+        val mmsResult = mmsDeferred.await()
         val rcsResult = rcsDeferred.await()
 
-        MoneyTalkLogger.i("[SmsReaderV2] 채널별 읽기 결과: SMS=${smsResult.messages.size}, MMS=${mmsList.size}, RCS=${rcsResult.messages.size}")
+        MoneyTalkLogger.i("[SmsReaderV2] 채널별 읽기 결과: SMS=${smsResult.messages.size}, MMS=${mmsResult.messages.size}, RCS=${rcsResult.messages.size}")
 
         SmsReadResult(
-            messages = (smsResult.messages + mmsList + rcsResult.messages)
+            messages = (smsResult.messages + mmsResult.messages + rcsResult.messages)
                 .distinctBy { it.id }
                 .sortedByDescending { it.date },
             smsProviderReadSucceeded = smsResult.readSucceeded,
+            mmsProviderReadSucceeded = mmsResult.readSucceeded,
             rcsProviderReadSucceeded = rcsResult.readSucceeded
         )
     }
@@ -219,12 +225,12 @@ class SmsReaderV2 @Inject constructor(
 
     // ========== MMS 읽기 ==========
 
-    private fun readAllMmsByDateRange(
-        contentResolver: ContentResolver,
+    internal fun readAllMmsByDateRange(
+        provider: MmsProvider,
         startDate: Long,
         endDate: Long,
         blockedAddressSet: Set<String>
-    ): List<SmsInput> {
+    ): ChannelReadResult {
         val result = mutableListOf<SmsInput>()
         var senderSkipCount = 0
         var blockedSenderSkipCount = 0
@@ -232,9 +238,10 @@ class SmsReaderV2 @Inject constructor(
         val startSec = startDate / 1000
         val endSec = endDate / 1000
         val headers = mutableListOf<MmsHeader>()
+        var complete = true
 
         try {
-            val cursor = contentResolver.query(
+            val cursor = provider.query(
                 MMS_INBOX_URI,
                 arrayOf("_id", "date", "msg_box"),
                 "date >= ? AND date <= ?",
@@ -242,24 +249,33 @@ class SmsReaderV2 @Inject constructor(
                 "date DESC"
             )
 
-            cursor?.use {
+            checkNotNull(cursor).use {
                 val idIndex = it.getColumnIndex("_id")
                 val dateIndex = it.getColumnIndex("date")
+                check(idIndex >= 0 && dateIndex >= 0)
 
                 while (it.moveToNext()) {
                     totalCursorCount++
-                    val mmsId = it.getString(idIndex) ?: continue
+                    val mmsId = it.getString(idIndex)
+                    if (mmsId.isNullOrBlank() || it.isNull(dateIndex)) {
+                        complete = false
+                        continue
+                    }
                     val dateSec = it.getLong(dateIndex)
                     headers.add(MmsHeader(id = mmsId, dateMs = dateSec * 1000))
                 }
             }
 
             if (headers.isNotEmpty()) {
-                val addressesById = loadMmsAddresses(contentResolver, headers.map { it.id })
+                val addressesById = loadMmsAddresses(provider, headers.map { it.id })
                 val acceptedHeaders = mutableListOf<Pair<MmsHeader, String>>()
 
                 for (header in headers) {
-                    val address = addressesById[header.id] ?: getMmsAddress(contentResolver, header.id)
+                    val address = addressesById[header.id] ?: getMmsAddress(provider, header.id)
+                    if (address == null) {
+                        complete = false
+                        continue
+                    }
 
                     if (shouldSkipBlockedSender(address, blockedAddressSet)) {
                         channelProbeCollector.collect(
@@ -289,14 +305,17 @@ class SmsReaderV2 @Inject constructor(
                 }
 
                 val bodiesById = loadMmsTextBodies(
-                    contentResolver = contentResolver,
+                    provider = provider,
                     mmsIds = acceptedHeaders.map { it.first.id }
                 )
 
                 for ((header, address) in acceptedHeaders) {
-                    val body = bodiesById[header.id]
-                        ?: getMmsTextBody(contentResolver, header.id)
-                        ?: continue
+                    val body = bodiesById[header.id] ?: getMmsTextBody(provider, header.id)
+                    if (body == null) {
+                        complete = false
+                        continue
+                    }
+                    if (body.isBlank()) continue
 
                     channelProbeCollector.collect(
                         channel = "mms_inbox",
@@ -316,16 +335,19 @@ class SmsReaderV2 @Inject constructor(
                     )
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            MoneyTalkLogger.e("MMS 읽기 실패: ${e.message}")
+            complete = false
+            MoneyTalkLogger.e("MMS 읽기 실패: ${e.javaClass.simpleName}")
         }
 
         MoneyTalkLogger.i("[SmsReaderV2][MMS] 총 ${totalCursorCount}건 조회, ${result.size}건 통과, sender스킵=${senderSkipCount}, blocked스킵=${blockedSenderSkipCount}")
-        return result
+        return ChannelReadResult(result, readSucceeded = complete)
     }
 
     private fun loadMmsAddresses(
-        contentResolver: ContentResolver,
+        provider: MmsProvider,
         mmsIds: List<String>
     ): Map<String, String> {
         if (mmsIds.isEmpty()) return emptyMap()
@@ -334,8 +356,8 @@ class SmsReaderV2 @Inject constructor(
         for (chunk in mmsIds.chunked(400)) {
             val selection = buildInSelection("msg_id", chunk.size)
             try {
-                val cursor = contentResolver.query(
-                    Uri.parse("content://mms/addr"),
+                val cursor = provider.query(
+                    "content://mms/addr",
                     arrayOf("msg_id", "address", "type"),
                     selection,
                     chunk.toTypedArray(),
@@ -352,14 +374,13 @@ class SmsReaderV2 @Inject constructor(
                         val address = it.getString(addressIndex)
                         if (address.isNullOrBlank() || address == "insert-address-token") continue
 
-                        val type = it.getInt(typeIndex)
-                        if (!result.containsKey(msgId) || type == 137) {
-                            result[msgId] = address
-                        }
+                        if (it.getInt(typeIndex) == 137) result[msgId] = address
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                MoneyTalkLogger.w("MMS 주소 bulk 읽기 실패: ${e.message}")
+                MoneyTalkLogger.w("MMS 주소 일괄 조회 실패: ${e.javaClass.simpleName}")
                 return result
             }
         }
@@ -368,7 +389,7 @@ class SmsReaderV2 @Inject constructor(
     }
 
     private fun loadMmsTextBodies(
-        contentResolver: ContentResolver,
+        provider: MmsProvider,
         mmsIds: List<String>
     ): Map<String, String> {
         if (mmsIds.isEmpty()) return emptyMap()
@@ -377,7 +398,7 @@ class SmsReaderV2 @Inject constructor(
         for (chunk in mmsIds.chunked(400)) {
             val selection = buildInSelection("mid", chunk.size)
             try {
-                val cursor = contentResolver.query(
+                val cursor = provider.query(
                     MMS_PART_URI,
                     arrayOf("_id", "mid", "ct", "text"),
                     selection,
@@ -394,24 +415,22 @@ class SmsReaderV2 @Inject constructor(
                     }
 
                     while (it.moveToNext()) {
-                        val contentType = it.getString(contentTypeIndex) ?: continue
+                        val contentType = checkNotNull(it.getString(contentTypeIndex))
                         if (contentType != "text/plain") continue
 
-                        val mid = it.getString(midIndex) ?: continue
-                        val text = it.getString(textIndex)
-                        val body = if (!text.isNullOrBlank()) {
-                            text
-                        } else {
-                            val partId = it.getString(partIdIndex) ?: continue
-                            readMmsPartText(contentResolver, partId).orEmpty()
-                        }
+                        val mid = checkNotNull(it.getString(midIndex))
+                        val body = readTextPart(provider, it, textIndex, partIdIndex)
                         if (body.isNotBlank()) {
                             bodyPartsById.getOrPut(mid) { StringBuilder() }.append(body)
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                MoneyTalkLogger.w("MMS 본문 bulk 읽기 실패: ${e.message}")
+                // 앞부분만 읽힌 본문으로 거래를 확정하지 않고 해당 묶음은 개별 조회한다.
+                chunk.forEach(bodyPartsById::remove)
+                MoneyTalkLogger.w("MMS 본문 일괄 조회 실패: ${e.javaClass.simpleName}")
                 return bodyPartsById.mapValues { it.value.toString() }
             }
         }
@@ -427,64 +446,57 @@ class SmsReaderV2 @Inject constructor(
     /**
      * MMS 메시지의 텍스트 본문 읽기
      */
-    internal fun getMmsTextBody(contentResolver: ContentResolver, mmsId: String): String? {
+    internal fun getMmsTextBody(contentResolver: ContentResolver, mmsId: String): String? =
+        getMmsTextBody(AndroidMmsProvider(contentResolver), mmsId)?.takeIf { it.isNotBlank() }
+
+    private fun readTextPart(provider: MmsProvider, row: Cursor, textIndex: Int, idIndex: Int): String {
+        val text = row.getString(textIndex)
+        if (!text.isNullOrBlank()) return text
+        return checkNotNull(provider.readText(checkNotNull(row.getString(idIndex))))
+    }
+
+    /** null은 조회 실패, 빈 문자열은 텍스트가 없는 정상 MMS다. */
+    private fun getMmsTextBody(provider: MmsProvider, mmsId: String): String? {
         val sb = StringBuilder()
         try {
-            val cursor = contentResolver.query(
+            val cursor = provider.query(
                 MMS_PART_URI,
                 arrayOf("_id", "ct", "text"),
                 "mid = ?",
                 arrayOf(mmsId),
                 null
             )
-            cursor?.use {
+            checkNotNull(cursor).use {
                 val ctIndex = it.getColumnIndex("ct")
                 val textIndex = it.getColumnIndex("text")
                 val idIndex = it.getColumnIndex("_id")
+                check(ctIndex >= 0 && textIndex >= 0 && idIndex >= 0)
 
                 while (it.moveToNext()) {
-                    val contentType = it.getString(ctIndex) ?: continue
-
-                    if (contentType == "text/plain") {
-                        val text = it.getString(textIndex)
-                        if (!text.isNullOrBlank()) {
-                            sb.append(text)
-                        } else {
-                            val partId = it.getString(idIndex) ?: continue
-                            readMmsPartText(contentResolver, partId)?.let { body ->
-                                sb.append(body)
-                            }
-                        }
+                    if (checkNotNull(it.getString(ctIndex)) == "text/plain") {
+                        sb.append(readTextPart(provider, it, textIndex, idIndex))
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            MoneyTalkLogger.w("MMS 본문 읽기 실패 (mmsId=$mmsId): ${e.message}")
+            MoneyTalkLogger.w("MMS 본문 읽기 실패: ${e.javaClass.simpleName}")
+            return null
         }
-        return sb.toString().takeIf { it.isNotBlank() }
-    }
-
-    private fun readMmsPartText(contentResolver: ContentResolver, partId: String): String? {
-        return try {
-            val partUri = Uri.parse("content://mms/part/$partId")
-            contentResolver.openInputStream(partUri)?.use { inputStream ->
-                val reader = BufferedReader(InputStreamReader(inputStream, "UTF-8"))
-                reader.readText()
-            }
-        } catch (e: Exception) {
-            MoneyTalkLogger.w("MMS part 읽기 실패 (partId=$partId): ${e.message}")
-            null
-        }
+        return sb.toString()
     }
 
     /**
      * MMS 발신 번호 읽기
      */
-    internal fun getMmsAddress(contentResolver: ContentResolver, mmsId: String): String {
+    internal fun getMmsAddress(contentResolver: ContentResolver, mmsId: String): String =
+        getMmsAddress(AndroidMmsProvider(contentResolver), mmsId) ?: "unknown"
+
+    private fun getMmsAddress(provider: MmsProvider, mmsId: String): String? {
         try {
-            val addrUri = Uri.parse("content://mms/$mmsId/addr")
-            val cursor = contentResolver.query(
-                addrUri,
+            val cursor = provider.query(
+                "content://mms/$mmsId/addr",
                 arrayOf("address", "type"),
                 null,
                 null,
@@ -503,17 +515,13 @@ class SmsReaderV2 @Inject constructor(
                         }
                     }
                 }
-                if (it.moveToFirst()) {
-                    val address = it.getString(addressIndex)
-                    if (!address.isNullOrBlank() && address != "insert-address-token") {
-                        return address
-                    }
-                }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            MoneyTalkLogger.w("MMS 주소 읽기 실패 (mmsId=$mmsId): ${e.message}")
+            MoneyTalkLogger.w("MMS 주소 읽기 실패: ${e.javaClass.simpleName}")
         }
-        return "unknown"
+        return null
     }
 
     // ========== RCS (채팅+) 읽기 ==========
@@ -623,7 +631,7 @@ class SmsReaderV2 @Inject constructor(
      * RCS 메시지 body에서 실제 텍스트 추출
      *
      * RCS(채팅+) 메시지는 body가 JSON 형태로 저장됨.
-     * "text" 필드의 값만 추출하여 반환, JSON이 아닌 경우 그대로 반환.
+     * 제목, 본문, 카드 레이아웃 중 거래 내용을 우선한다. 일반 문자는 그대로 반환한다.
      */
     internal fun extractRcsText(rawBody: String): String {
         if (rawBody.isBlank()) return rawBody
@@ -632,84 +640,64 @@ class SmsReaderV2 @Inject constructor(
         if (!trimmed.startsWith("{")) return rawBody
 
         return try {
-            val json = JsonParser.parseString(trimmed).asJsonObject
-
-            // 1. 최상위에서 text 키 우선 탐색 (JSON 값은 스킵)
-            for (key in TEXT_KEYS) {
-                val value = json.get(key).asStringOrBlank()
-                if (value.isNotBlank() && !value.startsWith("{")) {
-                    return value
-                }
-            }
-
-            // 2. nested JSON object 재귀 탐색 (generalPurposeCard 등)
-            val nested = extractTextFromNestedRcs(json)
-            if (nested.isNotBlank()) return nested
-
-            // 3. layout 기반 추출
-            val layoutJson = json.get("layout").asJsonObjectFromRcsValue()
-            if (layoutJson != null) {
-                val texts = mutableListOf<String>()
-                extractTextsFromLayout(layoutJson, texts)
-                if (texts.isNotEmpty()) {
-                    return texts.joinToString("\n")
-                }
-            }
-
-            rawBody
+            extractTextFromNestedRcs(JsonParser.parseString(trimmed).asJsonObject)
         } catch (e: Exception) {
             rawBody
         }
     }
 
     /**
-     * nested RCS JSON에서 텍스트 재귀 추출
-     *
-     * generalPurposeCard 등 nested 구조에서 description/text/title 필드를 찾는다.
-     * TEXT_KEYS 값이 JSON object인 경우(예: content가 object)도 재귀 처리.
-     * 최대 깊이 5로 제한하여 무한 재귀 방지.
+     * 같은 내용을 여러 형식으로 싣는 경우 하나만 선택한다. 버튼과 제목의 잔액은 합치지 않는다.
      */
     private fun extractTextFromNestedRcs(json: JsonObject, depth: Int = 0): String {
-        if (depth > 5) return ""
-
-        // 현재 레벨에서 텍스트 필드 탐색 (plain string 우선, JSONObject는 재귀)
+        val widget = json.get("widget").asStringOrBlank()
+        if (depth > 5 || widget.endsWith("Button") || (widget.isNotBlank() && json.has("action"))) return ""
+        val candidates = mutableListOf<String>()
+        val title = json.get("title").asStringOrBlank().trim()
         for (key in TEXT_KEYS) {
             val raw = json.get(key) ?: continue
-            when {
-                // plain string → 바로 반환
-                raw.isJsonPrimitive -> {
-                    val value = raw.asStringOrBlank()
-                    if (value.isNotBlank() && !value.startsWith("{")) return value
-                    val nested = raw.asJsonObjectFromRcsValue()
-                    if (nested != null) {
-                        val extracted = extractTextFromNestedRcs(nested, depth + 1)
-                        if (extracted.isNotBlank()) return extracted
-                    }
-                }
-                // JSON object → 재귀 추출
-                raw.isJsonObject -> {
-                    val extracted = extractTextFromNestedRcs(raw.asJsonObject, depth + 1)
-                    if (extracted.isNotBlank()) return extracted
-                }
+            val nested = raw.asJsonObjectFromRcsValue()
+            if (nested != null) {
+                candidates += extractTextFromNestedRcs(nested, depth + 1)
+            } else {
+                candidates += raw.asStringOrBlank()
             }
         }
-
-        // 하위 JSONObject 재귀 탐색
-        for ((_, child) in json.entrySet()) {
-            if (child.isJsonObject) {
-                val extracted = extractTextFromNestedRcs(child.asJsonObject, depth + 1)
-                if (extracted.isNotBlank()) return extracted
+        for ((key, child) in json.entrySet()) {
+            if (key in TEXT_KEYS || key in CONTROL_KEYS || key == "title") continue
+            if (key == "layout") {
+                val layout = child.asJsonObjectFromRcsValue() ?: continue
+                val texts = mutableListOf<String>()
+                extractTextsFromLayout(layout, texts)
+                candidates += texts.joinToString("\n")
+            } else if (child.isJsonObject) {
+                candidates += extractTextFromNestedRcs(child.asJsonObject, depth + 1)
             }
         }
-
-        return ""
+        if (title.isNotBlank()) candidates += title
+        val body = candidates.filter(String::isNotBlank).maxByOrNull {
+            val hasAmount = PaymentAmountPolicy.find(it) != null || IncomeAmountParser.extract(it) > 0
+            val hasAction = TRANSACTION_WORD.containsMatchIn(it)
+            (if (hasAmount) 2 else 0) + (if (hasAction) 1 else 0)
+        } ?: return ""
+        if (title.isBlank() || body == title) return body
+        // 본문 아래 '거절 문의'가 있어도 제목에서 확인한 실제 거절 상태는 유지한다.
+        if (TransactionMessagePolicy.isIncomplete(title)) {
+            return if (TransactionMessagePolicy.isIncomplete(body)) body else "$title\n$body"
+        }
+        if (body.contains(title)) return body
+        val suppliesDirection = !TRANSACTION_WORD.containsMatchIn(body) && TRANSACTION_WORD.containsMatchIn(title)
+        return if (suppliesDirection || IMPORTANT_TITLE.containsMatchIn(title)) {
+            "$title\n$body"
+        } else body
     }
 
     /**
      * RCS layout JSON에서 모든 TextView의 text 값을 재귀적으로 추출
      */
-    private fun extractTextsFromLayout(json: JsonObject, texts: MutableList<String>) {
+    private fun extractTextsFromLayout(json: JsonObject, texts: MutableList<String>, depth: Int = 0) {
         val widget = json.get("widget").asStringOrBlank()
+        if (depth > 12 || widget.endsWith("Button") || json.has("action")) return
         if (widget == "TextView") {
             val text = json.get("text").asStringOrBlank()
             if (text.isNotBlank()) {
@@ -720,7 +708,7 @@ class SmsReaderV2 @Inject constructor(
         val children = json.get("children")
         if (children != null && children.isJsonArray) {
             for (child in children.asJsonArray) {
-                if (child.isJsonObject) extractTextsFromLayout(child.asJsonObject, texts)
+                if (child.isJsonObject) extractTextsFromLayout(child.asJsonObject, texts, depth + 1)
             }
         }
     }

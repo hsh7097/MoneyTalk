@@ -18,15 +18,11 @@ class SmsSyncMessageReader @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
 
-    data class ReadResult(
-        val messages: List<SmsInput>,
-        val rcsProviderReadSucceeded: Boolean
-    )
-
     suspend fun read(
         range: Pair<Long, Long>,
-        rcsRange: Pair<Long, Long> = range
-    ): ReadResult {
+        rcsRange: Pair<Long, Long> = range,
+        requireCompleteInbox: Boolean = true
+    ): SmsReaderV2.SmsReadResult {
         val readResult = smsReaderV2.readAllMessagesByDateRange(
             context.contentResolver,
             range.first,
@@ -34,14 +30,25 @@ class SmsSyncMessageReader @Inject constructor(
             rcsStartDate = rcsRange.first,
             rcsEndDate = rcsRange.second
         )
-        if (!readResult.smsProviderReadSucceeded) {
+        if (!readResult.canProcess(requireCompleteInbox)) {
             throw SmsPrimaryProviderReadException(context.getString(R.string.sync_sms_read_failed))
         }
 
         MoneyTalkLogger.i("syncSmsV2 SMS 읽기: ${readResult.messages.size}건")
-        return ReadResult(
-            messages = readResult.messages,
-            rcsProviderReadSucceeded = readResult.rcsProviderReadSucceeded
-        )
+        return readResult
     }
+}
+
+/** 월별 조회는 부분 성공을 완료로 기록하거나 크레딧을 확정하기 전에 중단한다. */
+internal fun SmsReaderV2.SmsReadResult.canProcess(requireCompleteInbox: Boolean): Boolean =
+    smsProviderReadSucceeded && (!requireCompleteInbox || mmsProviderReadSucceeded)
+
+/** SMS와 MMS의 조회 시각은 공유한다. RCS는 해당 채널의 성공 시각만 갱신한다. */
+internal suspend fun SmsReaderV2.SmsReadResult.saveSuccessfulScans(
+    endTime: Long,
+    saveInboxTime: suspend (Long) -> Unit,
+    saveRcsTime: suspend (Long) -> Unit
+) {
+    if (inboxReadSucceeded) saveInboxTime(endTime)
+    if (rcsProviderReadSucceeded) saveRcsTime(endTime)
 }
