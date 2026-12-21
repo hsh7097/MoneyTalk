@@ -16,6 +16,9 @@ object AppNotificationTransactionParser {
     )
 
     private val amountPattern = Regex("""([\d,]+)\s*원""")
+    private val bankDebitPrefix = Regex(
+        """(?m)^\h*\d{3,6}\*{1,6}\d{2,6}\h*\r?\n(?=[^\r\n]*[가-힣A-Za-z])[^\r\n]{2,30}\r?\n\h*(?:체크카드)?출금\s+"""
+    )
     private val merchantFieldPattern = Regex("""^가맹점\s*[:：]\s*(.+)$""")
     private val whitespacePattern = Regex("""\s+""")
     private val dateOrTimePattern = Regex(
@@ -63,6 +66,12 @@ object AppNotificationTransactionParser {
         if (isNonTransactionNotice(body)) return null
 
         val amountMatch = PaymentAmountPolicy.find(body) ?: return null
+        // 잔액 등에만 ‘원’이 붙었다면 마스킹 계좌와 상호 다음의 출금액인지 확인한다.
+        if (body[amountMatch.range.last] != '원' && PaymentAmountPolicy.confirmedWon(body) == null) {
+            if (!amountPattern.containsMatchIn(body) ||
+                bankDebitPrefix.find(body)?.range?.last != amountMatch.range.first - 1
+            ) return null
+        }
 
         val storeName = extractStoreName(body, amountMatch.range, appLabel)
             ?: buildFallbackStoreName(appLabel, packageName)

@@ -73,6 +73,7 @@ class SmsInstantProcessor @Inject constructor(
         /** 환불 알림/입금 알림 동시 수신 시 같은 금액 수입 저장 구간 직렬화 */
         private val incomeSemanticLocks = ConcurrentHashMap<Int, Mutex>()
         private val APP_NOTIFICATION_AMOUNT_PATTERN = Regex("""[\d,]+\h*원""")
+        private val SAMSUNG_APPROVAL = Regex("""^삼성(?:가족)?[\d*]+승인""")
         private val APP_NOTIFICATION_BLOCK_KEYWORDS = listOf(
             "인증", "otp", "본인확인", "비밀번호", "광고", "이벤트", "혜택",
             "청구서", "명세서", "결제예정", "출금예정", "납입일", "납입예정",
@@ -338,16 +339,27 @@ class SmsInstantProcessor @Inject constructor(
 
     /** 카드사 안내를 그대로 전달한 푸시는 문자와 같은 상호·승인시각을 사용한다. 저장 출처는 원래 앱이다. */
     private suspend fun matchForwardedPayment(input: SmsInput): SmsParseResult? {
-        val body = input.body.trimStart().removePrefix("[Web발신]").trimStart()
-        val ruleSender = when {
-            body.startsWith("KB국민체크") || body.startsWith("KB국민카드") -> "15881688"
-            body.startsWith("[KB]") -> "16449999"
-            body.startsWith("[카카오뱅크]") -> "15993333"
-            else -> return null
-        }
+        val ruleSender = forwardedSender(input.body) ?: return null
         // 발신번호는 읽기 전용 규칙 선택에만 쓰고 실제 문자 규칙의 성공·실패 기록을 변경하지 않는다.
         return regexRuleMatcher.previewPaymentCandidates(listOf(input.copy(address = ruleSender)))
             .matched.firstOrNull()
+    }
+
+    private fun forwardedSender(message: String): String? {
+        val body = message.trimStart().removePrefix("[Web발신]").trimStart()
+        return when {
+            body.startsWith("KB국민체크") || body.startsWith("KB국민카드") -> "15881688"
+            body.startsWith("신한카드(") -> "15447200"
+            SAMSUNG_APPROVAL.containsMatchIn(body) -> "15888900"
+            body.startsWith("● 우리카드 이용안내") || body.startsWith("우리카드(") -> "15889955"
+            body.startsWith("스마일카드승인") -> "15220080"
+            body.startsWith("[KB]") -> "16449999"
+            body.startsWith("[카카오뱅크]") -> "15993333"
+            body.startsWith("[우리]") || body.startsWith("[우리은행]") -> "15885000"
+            body.startsWith("[신한]") || body.startsWith("[신한은행]") -> "15998000"
+            body.startsWith("[토스뱅크]") -> SmsFilter.TOSS_BANK_SENDER
+            else -> null
+        }
     }
 
     private suspend fun processAppNotificationExpense(
@@ -649,8 +661,13 @@ class SmsInstantProcessor @Inject constructor(
 
     private fun lacksAppNotificationRequirements(body: String): Boolean {
         if (body.length < 8) return true
-        if (!APP_NOTIFICATION_AMOUNT_PATTERN.containsMatchIn(body) && PaymentAmountPolicy.confirmedWon(body) == null) return true
-        return APP_NOTIFICATION_TRANSACTION_HINTS.none { body.contains(it, ignoreCase = true) }
+        if (!APP_NOTIFICATION_AMOUNT_PATTERN.containsMatchIn(body) && PaymentAmountPolicy.confirmedWon(body) == null) {
+            // 단위가 생략된 은행 영수증은 전용 출금 규칙까지 일치해야 한다.
+            return !body.contains("출금") || forwardedSender(body) == null ||
+                (!body.contains("잔액") && !body.contains("잔고")) || classifyAppNotification(body) != SmsType.PAYMENT
+        }
+        return APP_NOTIFICATION_TRANSACTION_HINTS.none { body.contains(it, ignoreCase = true) } &&
+            TransactionMessagePolicy.transferType(body) == null
     }
 
     private fun isObviouslyNonPaymentAppNotification(body: String): Boolean {
