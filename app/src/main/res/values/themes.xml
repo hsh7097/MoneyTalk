@@ -2,4 +2,10 @@
 <resources>
 
     <style name="Theme.MoneyTalk" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.MoneyTalk.Intro" parent="Theme.MoneyTalk">
+        <item name="android:windowBackground">@color/wallet_forest</item>
+        <item name="android:statusBarColor">@color/wallet_forest</item>
+        <item name="android:navigationBarColor">@color/wallet_forest</item>
+    </style>
 </resources>
