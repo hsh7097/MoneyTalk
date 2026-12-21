@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="spending_track_on">#75BCAC</color>
+    <color name="spending_track_off">#B8C6C3</color>
+    <color name="spending_forest">#052D29</color>
+    <color name="spending_glow">#14564A</color>
+    <color name="spending_muted">#B6D6CC</color>
+    <color name="spending_lime">#D0FA80</color>
+    <color name="spending_highlight">#5DDFBB</color>
+    <color name="spending_line">#36CEEBDD</color>
+    <color name="spending_glass">#18FFFFFF</color>
+    <color name="spending_receipt">#F015423B</color>
+    <color name="spending_scrim_top">#E0042722</color>
+    <color name="spending_scrim_clear">#28042722</color>
+    <color name="spending_scrim_bottom">#F8042722</color>
+    <color name="spending_background_day">#F3F6F5</color>
+    <color name="spending_surface_day">#FFFFFF</color>
+    <color name="spending_foreground_day">#142B27</color>
+    <color name="spending_secondary_day">#526762</color>
+    <color name="spending_selected_day">#DFF7E9</color>
+    <color name="spending_brand_day">#07624D</color>
+    <color name="spending_background_night">#101514</color>
+    <color name="spending_surface_night">#1B2422</color>
+    <color name="spending_foreground_night">#F2F7F5</color>
+    <color name="spending_secondary_night">#A8BCB6</color>
+    <color name="spending_selected_night">#1B5144</color>
+</resources>
