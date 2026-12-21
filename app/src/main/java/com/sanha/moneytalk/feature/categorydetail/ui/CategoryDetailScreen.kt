@@ -36,6 +36,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -51,6 +53,9 @@ import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionDialog
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionViewModel
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.feature.review.ReviewPeriod
+import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import androidx.compose.ui.platform.LocalContext
 import com.sanha.moneytalk.core.ui.component.BannerAdCompose
 import com.sanha.moneytalk.core.ui.component.BannerAdIds
@@ -62,6 +67,7 @@ import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
 import com.sanha.moneytalk.core.ui.component.rememberMonthPagerPageCount
 import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardCompose
 import com.sanha.moneytalk.core.ui.component.transaction.header.TransactionGroupHeaderCompose
+import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
 import com.sanha.moneytalk.core.theme.moneyTalkColors
 import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.core.ui.component.tab.SegmentedTabInfo
@@ -230,6 +236,9 @@ private fun CategoryDetailPageContent(
         return
     }
 
+    var review by remember(year, month) { mutableStateOf<ReviewPeriod?>(null) }
+    review?.let { TransactionReviewSheet(period = it, onDismiss = { review = null }) }
+    val openRefund: (IncomeEntity) -> Unit = { review = ReviewPeriod.forRefund(it, monthStartDay) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -294,65 +303,28 @@ private fun CategoryDetailPageContent(
 
             if (headerIndices.isEmpty()) {
                 items(
-                    items = transactionItems,
-                    key = { item ->
-                        when (item) {
-                            is CategoryTransactionItem.Header -> "header_${item.title}"
-                            is CategoryTransactionItem.ExpenseItem -> "expense_${item.expense.id}"
-                        }
-                    }
+                    items = transactionItems.filterIsInstance<CategoryTransactionItem.Entry>(),
+                    key = { it.key }
                 ) { item ->
-                    when (item) {
-                        is CategoryTransactionItem.Header -> {
-                            TransactionGroupHeaderCompose(info = item)
-                        }
-                        is CategoryTransactionItem.ExpenseItem -> {
-                            TransactionCardCompose(
-                                info = item.cardInfo,
-                                onLongClick = { onExpenseLongClick(item.expense) },
-                                onClick = { onExpenseSelected(item.expense) }
-                            )
-                        }
-                    }
+                    CategoryTransactionRow(item, onExpenseSelected, onExpenseLongClick, openRefund)
                 }
             } else {
                 headerIndices.forEachIndexed { groupIndex, headerIndex ->
                     val header = transactionItems[headerIndex] as CategoryTransactionItem.Header
-                    val nextHeaderIndex = headerIndices.getOrNull(groupIndex + 1) ?: transactionItems.size
-                    val childStart = headerIndex + 1
-                    val childCount = nextHeaderIndex - childStart
-
+                    val end = headerIndices.getOrNull(groupIndex + 1) ?: transactionItems.size
                     stickyHeader(key = "header_$headerIndex") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.background)
-                        ) {
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
                             TransactionGroupHeaderCompose(info = header)
                         }
                     }
-
                     items(
-                        count = childCount,
-                        key = { childIndex ->
-                            val actualIndex = childStart + childIndex
-                            when (val item = transactionItems[actualIndex]) {
-                                is CategoryTransactionItem.ExpenseItem -> "expense_${item.expense.id}"
-                                is CategoryTransactionItem.Header -> "item_$actualIndex"
-                            }
-                        }
-                    ) { childIndex ->
-                        val actualIndex = childStart + childIndex
-                        when (val item = transactionItems[actualIndex]) {
-                            is CategoryTransactionItem.ExpenseItem -> {
-                                TransactionCardCompose(
-                                    info = item.cardInfo,
-                                    onLongClick = { onExpenseLongClick(item.expense) },
-                                    onClick = { onExpenseSelected(item.expense) }
-                                )
-                            }
-                            is CategoryTransactionItem.Header -> Unit
-                        }
+                        count = end - headerIndex - 1,
+                        key = { (transactionItems[headerIndex + 1 + it] as CategoryTransactionItem.Entry).key }
+                    ) { index ->
+                        CategoryTransactionRow(
+                            transactionItems[headerIndex + 1 + index] as CategoryTransactionItem.Entry,
+                            onExpenseSelected, onExpenseLongClick, openRefund
+                        )
                     }
                 }
             }
@@ -362,6 +334,26 @@ private fun CategoryDetailPageContent(
         item(key = "bottom_spacer") {
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun CategoryTransactionRow(
+    item: CategoryTransactionItem.Entry,
+    onExpenseSelected: (ExpenseEntity) -> Unit,
+    onExpenseLongClick: (ExpenseEntity) -> Unit,
+    onRefund: (IncomeEntity) -> Unit
+) {
+    when (item) {
+        is CategoryTransactionItem.ExpenseItem -> TransactionCardCompose(
+            info = item.cardInfo,
+            onLongClick = { onExpenseLongClick(item.expense) },
+            onClick = { onExpenseSelected(item.expense) }
+        )
+        is CategoryTransactionItem.RefundItem -> TransactionCardCompose(
+            info = item.cardInfo,
+            onClick = { onRefund(item.refund) }
+        )
     }
 }
 
@@ -418,6 +410,17 @@ private fun CategoryDetailHeroCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (pageData.linkedRefundAmount > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.category_refund_summary,
+                            numberFormat.format(pageData.monthlyExpense + pageData.linkedRefundAmount),
+                            numberFormat.format(pageData.linkedRefundAmount)
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (pageData.periodLabel.isNotBlank()) {
                     Text(
                         text = pageData.periodLabel,
@@ -442,8 +445,8 @@ private fun CategoryTransactionListHeader(
     sortOrder: CategorySortOrder,
     onSortOrderChange: (CategorySortOrder) -> Unit
 ) {
-    val selectedSurface = MaterialTheme.colorScheme.surface
-    val selectedContent = MaterialTheme.colorScheme.onSurface
+    val selectedSurface = FriendlyMoneyColors.action
+    val selectedContent = FriendlyMoneyColors.onAction
     val dateSortLabel = stringResource(R.string.category_sort_date)
     val amountSortLabel = stringResource(R.string.category_sort_amount)
 
@@ -479,6 +482,7 @@ private fun CategoryTransactionListHeader(
         )
         SegmentedTabRowCompose(
             tabs = sortTabs,
+            containerColor = FriendlyMoneyColors.controlSurface,
             onTabClick = { index ->
                 val newOrder = when (index) {
                     0 -> CategorySortOrder.DATE_DESC

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_refund_net">순지출 −%s</string>
+    <string name="chart_axis_thousand">천</string>
+    <string name="chart_axis_ten_thousand" translatable="false">만</string>
+    <string name="history_all_results">전체 기간 · %d건</string>
+    <string name="history_filter_results">전체 기간 · 현재 필터 적용 · %d건</string>
+    <string name="history_search_kakao">카카오뱅크</string>
+    <string name="history_search_kb_bank">국민은행</string>
+    <string name="history_search_kb_card">국민카드</string>
+    <string name="history_month_refund">연결한 환불 %s 차감</string>
+    <string name="history_refund_link">환불 확인</string>
+    <string name="history_linked_payment">환불 완료</string>
+    <string name="history_partial_payment">부분 환불 %s</string>
+    <string name="history_refund_plain">환불</string>
+</resources>

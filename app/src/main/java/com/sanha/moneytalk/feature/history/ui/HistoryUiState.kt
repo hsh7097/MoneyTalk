@@ -2,6 +2,8 @@ package com.sanha.moneytalk.feature.history.ui
 
 import androidx.compose.runtime.Stable
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.refund.earnedIncome
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.isIncludedInExpenseStats
 import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
@@ -54,6 +56,8 @@ data class HistoryPageData(
     val expenses: List<ExpenseEntity> = emptyList(),
     val incomes: List<IncomeEntity> = emptyList(),
     val monthlyTotal: Int = 0,
+    val refundLedger: RefundLedger = RefundLedger(),
+    val returnedByPurchase: Map<String, Int> = emptyMap(),
     val dailyTotals: Map<String, Int> = emptyMap(),
     val dailyIncomeTotals: Map<String, Int> = emptyMap(),
     val monthlyIncomeTotal: Int = 0,
@@ -119,7 +123,7 @@ data class HistoryUiState(
                 } else {
                     showExpenses && expense.isIncludedInExpenseStats()
                 }
-            }.sumOf { it.amount }
+            }.sumOf { it.amount } - if (showExpenses) currentPageData.refundLedger.linkedAmount else 0
         }
 
     /** 필터 적용된 수입 총합 (수입 + 이체 입금) */
@@ -127,7 +131,7 @@ data class HistoryUiState(
         get() {
             val fixedFilteredExpenses = currentPageData.expenses.filterExpensesByFixed(fixedExpenseFilter)
             val incomeTotal = if (showIncomes) {
-                currentPageData.incomes.filterIncomesByFixed(fixedExpenseFilter).sumOf { it.amount }
+                currentPageData.incomes.filterIncomesByFixed(fixedExpenseFilter).earnedIncome()
             } else {
                 0
             }

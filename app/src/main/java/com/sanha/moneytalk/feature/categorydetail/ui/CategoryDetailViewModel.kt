@@ -11,7 +11,10 @@ import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.refund.VisibleTransactions
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryProvider
 import com.sanha.moneytalk.core.ui.component.MonthKey
@@ -24,6 +27,7 @@ import com.sanha.moneytalk.feature.categorydetail.ui.model.CategoryDetailPageDat
 import com.sanha.moneytalk.feature.categorydetail.ui.model.CategoryTransactionItem
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
+import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -82,6 +87,7 @@ data class CategoryDetailUiState(
 class CategoryDetailViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val expenseRepository: ExpenseRepository,
+    private val incomeRepository: IncomeRepository,
     private val settingsDataStore: SettingsDataStore,
     private val dataRefreshEvent: DataRefreshEvent,
     private val smsExclusionRepository: SmsExclusionRepository,
@@ -261,12 +267,8 @@ class CategoryDetailViewModel @Inject constructor(
         if (_uiState.value.sortOrder == order) return
         _uiState.update { state ->
             val resortedCache = state.pageCache.mapValues { (_, pageData) ->
-                val expenses = pageData.transactionItems
-                    .filterIsInstance<CategoryTransactionItem.ExpenseItem>()
-                    .map { it.expense }
-                pageData.copy(
-                    transactionItems = transactionListMapper.build(expenses, order)
-                )
+                val entries = pageData.transactionItems.filterIsInstance<CategoryTransactionItem.Entry>()
+                pageData.copy(transactionItems = transactionListMapper.sort(entries, order))
             }
             state.copy(sortOrder = order, pageCache = resortedCache)
         }
@@ -311,12 +313,12 @@ class CategoryDetailViewModel @Inject constructor(
                     year, month, state.monthStartDay
                 )
 
-                // 제외 키워드 로드
-                val exclusionKeywords = withContext(Dispatchers.IO) {
-                    smsExclusionRepository.getAllKeywordStrings()
+                val visible = withContext(Dispatchers.IO) {
+                    VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
                 }
-                val excludedCardNames = withContext(Dispatchers.IO) {
-                    ownedCardRepository.getExcludedCardNames()
+                suspend fun categoryRefunds(rows: List<IncomeEntity>): RefundLedger {
+                    val ledger = incomeRepository.refundLedger(visible.incomes(rows), visible::expenses)
+                    return RefundLedger(ledger.records.filter { it.purchase?.category?.let(categoryNames::contains) == true })
                 }
 
                 val now = System.currentTimeMillis()
@@ -333,27 +335,20 @@ class CategoryDetailViewModel @Inject constructor(
                 )
                 val lastMonthDaysInMonth =
                     ((lastMonthFullEnd - lastMonthFullStart) / (24L * 60 * 60 * 1000)).toInt() + 1
-                val fullLastMonthExpenses = withContext(Dispatchers.IO) {
-                    expenseRepository.getExpensesByCategoriesAndDateRangeOnce(
-                        categoryNames, lastMonthFullStart, lastMonthFullEnd
-                    )
+                // 전월과 3·6개월 평균이 같은 달을 반복 조회하지 않도록 이 페이지에서만 재사용한다.
+                val periods = mutableMapOf<Pair<Long, Long>, List<ExpenseEntity>>()
+                val loadFilteredExpenses: suspend (Long, Long) -> List<ExpenseEntity> = { start, end ->
+                    periods.getOrPut(start to end) {
+                        val raw = expenseRepository.getExpensesByCategoriesAndDateRangeOnce(categoryNames, start, end)
+                        val refunds = categoryRefunds(incomeRepository.refundsInPeriod(start, end))
+                        CategoryDetailExpenseFilters.filterStatsExpenses(visible.expenses(raw)) + refunds.adjustments()
+                    }
                 }
-                val filteredFullLastMonthExpenses = CategoryDetailExpenseFilters.filterStatsExpenses(
-                    fullLastMonthExpenses, exclusionKeywords, excludedCardNames
-                )
-                val lastMonthCumulative = CumulativeChartDataBuilder.buildDailyCumulative(
-                    filteredFullLastMonthExpenses, lastMonthFullStart, lastMonthDaysInMonth
-                )
-
-                // 3개월 / 6개월 평균 (카테고리 필터 적용)
-                val loadFilteredExpenses: suspend (Long, Long) -> List<ExpenseEntity> = { s, e ->
-                    val raw = expenseRepository.getExpensesByCategoriesAndDateRangeOnce(
-                        categoryNames, s, e
-                    )
-                    CategoryDetailExpenseFilters.filterStatsExpenses(
-                        raw,
-                        exclusionKeywords,
-                        excludedCardNames
+                val lastMonthCumulative = withContext(Dispatchers.IO) {
+                    CumulativeChartDataBuilder.buildDailyCumulative(
+                        loadFilteredExpenses(lastMonthFullStart, lastMonthFullEnd),
+                        lastMonthFullStart,
+                        lastMonthDaysInMonth
                     )
                 }
                 val avgThreeMonthCumulative = withContext(Dispatchers.IO) {
@@ -366,6 +361,8 @@ class CategoryDetailViewModel @Inject constructor(
                         6, year, month, state.monthStartDay, daysInMonth, loadFilteredExpenses
                     )
                 }
+
+                periods.clear()
 
                 // 카테고리 예산 로드
                 val yearMonth = String.format(Locale.ROOT, "%04d-%02d", year, month)
@@ -389,9 +386,10 @@ class CategoryDetailViewModel @Inject constructor(
                 )
 
                 // Flow로 실시간 거래 목록 + 이번 달 누적 갱신
-                expenseRepository.getExpensesFilteredByCategories(
-                    null, categoryNames, monthStart, monthEnd
-                )
+                combine(
+                    expenseRepository.getExpensesFilteredByCategories(null, categoryNames, monthStart, monthEnd),
+                    incomeRepository.getIncomesByDateRange(monthStart, monthEnd)
+                ) { expenses, incomes -> visible.expenses(expenses) to categoryRefunds(incomes) }
                     .catch { e ->
                         MoneyTalkLogger.e("Flow 수집 오류: ${e.message}")
                         updatePageCache(
@@ -400,13 +398,10 @@ class CategoryDetailViewModel @Inject constructor(
                                 .copy(isLoading = false)
                         )
                     }
-                    .collect { allExpenses ->
-                        val displayExpenses = CategoryDetailExpenseFilters.filterDisplayExpenses(
-                            allExpenses, exclusionKeywords, excludedCardNames
-                        )
-                        val statsExpenses = CategoryDetailExpenseFilters.filterStatsExpenses(
-                            displayExpenses
-                        )
+                    .collect { (displayExpenses, ledger) ->
+                        val statsExpenses = CategoryDetailExpenseFilters.filterStatsExpenses(displayExpenses) +
+                            ledger.adjustments()
+                        val returned = incomeRepository.returnedByPurchase(displayExpenses, visible::incomes)
                         val totalExpense = statsExpenses.sumOf { it.amount }
 
                         // 이번 달 일별 누적 지출
@@ -416,7 +411,7 @@ class CategoryDetailViewModel @Inject constructor(
 
                         // 날짜별 그룹핑 거래 목록 (정렬 적용)
                         val transactionItems = transactionListMapper.build(
-                            displayExpenses, _uiState.value.sortOrder
+                            displayExpenses, _uiState.value.sortOrder, ledger, returned
                         )
 
                         val current =
@@ -425,6 +420,7 @@ class CategoryDetailViewModel @Inject constructor(
                             key, current.copy(
                                 isLoading = false,
                                 monthlyExpense = totalExpense,
+                                linkedRefundAmount = ledger.linkedAmount,
                                 dailyCumulativeExpenses = dailyCumulative,
                                 transactionItems = transactionItems
                             )

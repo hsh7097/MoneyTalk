@@ -219,7 +219,7 @@ fun BillingCycleCalendarView(
                     }
 
                     // 주간 합계 (오른쪽 정렬, 수입+지출)
-                    if (weekTotal > 0 || weekIncomeTotal > 0) {
+                    if (weekTotal != 0 || weekIncomeTotal > 0) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -240,19 +240,19 @@ fun BillingCycleCalendarView(
                                     overflow = TextOverflow.Clip,
                                     softWrap = false
                                 )
-                                if (weekTotal > 0) {
+                                if (weekTotal != 0) {
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
                             }
-                            if (weekTotal > 0) {
+                            if (weekTotal != 0) {
                                 Text(
-                                    text = "-${formatCompactCalendarAmount(weekTotal, compactNumberFormat)}",
+                                    text = calendarNet(weekTotal, compactNumberFormat),
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontSize = 10.sp,
                                         lineHeight = 12.sp,
                                         letterSpacing = 0.toDpTextUnit
                                     ),
-                                    color = MaterialTheme.moneyTalkColors.expense,
+                                    color = if (weekTotal < 0) MaterialTheme.colorScheme.primary else MaterialTheme.moneyTalkColors.expense,
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip,
                                     softWrap = false
@@ -390,15 +390,17 @@ fun CalendarDayCell(
             }
 
             // 일별 지출 (있을 때만 표시, 미래 날짜는 표시 안함)
-            if (dayTotal > 0 && !calendarDay.isFuture && calendarDay.isCurrentPeriod) {
+            if (dayTotal != 0 && !calendarDay.isFuture && calendarDay.isCurrentPeriod) {
                 val expenseDescription = stringResource(
                     R.string.common_won,
-                    exactNumberFormat.format(dayTotal)
+                    exactNumberFormat.format(kotlin.math.abs(dayTotal.toLong()))
                 )
                 CalendarAmountText(
-                    text = "-${formatCompactCalendarAmount(dayTotal, compactNumberFormat)}",
-                    exactAmountDescription = "-$expenseDescription",
-                    color = MaterialTheme.moneyTalkColors.expense
+                    text = calendarNet(dayTotal, compactNumberFormat),
+                    exactAmountDescription = if (dayTotal < 0) {
+                        stringResource(R.string.history_refund_net, expenseDescription)
+                    } else "-$expenseDescription",
+                    color = if (dayTotal < 0) MaterialTheme.colorScheme.primary else MaterialTheme.moneyTalkColors.expense
                 )
             }
         }
@@ -448,6 +450,11 @@ private fun CalendarAmountText(
             }
         )
     }
+}
+
+private fun calendarNet(amount: Int, format: NumberFormat): String {
+    val value = formatCompactCalendarAmount(kotlin.math.abs(amount), format)
+    return if (amount < 0) "↩$value" else "-$value"
 }
 
 private fun formatCompactCalendarAmount(amount: Int, numberFormat: NumberFormat): String {

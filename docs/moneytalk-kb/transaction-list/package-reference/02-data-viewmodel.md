@@ -18,6 +18,9 @@ status: draft
 | `dateString` | Activity extra로 받은 원본 날짜 문자열 |
 | `monthStr`, `dayNum` | title 표시용 월/일 |
 | `items` | 필터 및 정렬이 적용된 `TransactionDetailListItem.Expense/Income` 목록 |
+| `reviewPeriod` | 이 날짜의 시작/끝과 직접 연결 확인을 위한 범위 |
+| `linkedRefundIds` | 다른 날짜 원결제까지 확인한 유효한 연결 |
+| `returnedByPurchase` | 원결제에 연결된 환불액. 표시용이며 결제 금액은 유지 |
 
 ## 데이터 흐름
 

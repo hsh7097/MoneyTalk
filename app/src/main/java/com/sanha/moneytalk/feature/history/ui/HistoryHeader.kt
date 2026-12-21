@@ -1,6 +1,17 @@
 package com.sanha.moneytalk.feature.history.ui
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +33,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +64,7 @@ import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryInfo
 import com.sanha.moneytalk.core.theme.moneyTalkColors
+import com.sanha.moneytalk.core.ui.component.FittedText
 import com.sanha.moneytalk.core.ui.component.tab.SegmentedTabInfo
 import com.sanha.moneytalk.core.ui.component.tab.SegmentedTabRowCompose
 import com.sanha.moneytalk.core.util.DateUtils
@@ -77,11 +92,16 @@ fun SearchBar(
             )
         }
 
+        val requester = remember { FocusRequester() }
+        val focus = LocalFocusManager.current
+        LaunchedEffect(requester) { requester.requestFocus() }
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.history_search_hint)) },
+            modifier = Modifier.weight(1f).focusRequester(requester),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            placeholder = { Text(stringResource(R.string.history_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             trailingIcon = {
@@ -94,6 +114,31 @@ fun SearchBar(
                     }
                 }
             }
+        )
+    }
+}
+
+@Composable
+internal fun SearchSummary(query: String, count: Int?, filtered: Boolean, onQueryChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    if (query.isBlank()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                R.string.history_refund_plain, R.string.history_search_kakao,
+                R.string.history_search_kb_bank, R.string.history_search_kb_card
+            ).forEach { id ->
+                val label = stringResource(id)
+                SuggestionChip(onClick = { focus.clearFocus(); onQueryChange(label) }, label = { Text(label) })
+            }
+        }
+    } else if (count != null) {
+        Text(
+            stringResource(if (filtered) R.string.history_filter_results else R.string.history_all_results, count),
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
         )
     }
 }
@@ -115,14 +160,20 @@ internal fun HistoryTitleBar(onSearchClick: () -> Unit, onAddClick: () -> Unit) 
             Icon(
                 Icons.Default.Search,
                 contentDescription = stringResource(R.string.common_search),
-                tint = FriendlyMoneyColors.Mint
+                tint = FriendlyMoneyColors.action
             )
         }
-        IconButton(onClick = onAddClick, modifier = Modifier.size(48.dp)) {
+        FilledIconButton(
+            onClick = onAddClick,
+            modifier = Modifier.size(48.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = FriendlyMoneyColors.action,
+                contentColor = FriendlyMoneyColors.onAction
+            )
+        ) {
             Icon(
                 Icons.Default.Add,
-                contentDescription = stringResource(R.string.common_add),
-                tint = FriendlyMoneyColors.Coral
+                contentDescription = stringResource(R.string.common_add)
             )
         }
     }
@@ -137,7 +188,8 @@ fun PeriodSummaryCard(
     totalExpense: Int,
     totalIncome: Int,
     onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit
+    onNextMonth: () -> Unit,
+    linkedAmount: Int = 0
 ) {
     val numberFormat = NumberFormat.getNumberInstance(Locale.KOREA)
 
@@ -183,11 +235,9 @@ fun PeriodSummaryCard(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
+                    FittedText(
                         text = stringResource(R.string.finance_history_month, year, month),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                     Text(
                         text = stringResource(R.string.finance_history_period, startDate, endDate),
@@ -207,39 +257,52 @@ fun PeriodSummaryCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.home_expense),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.common_won, numberFormat.format(totalExpense)),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.moneyTalkColors.expense
-                    )
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = FriendlyMoneyColors.border)
+            Spacer(Modifier.height(12.dp))
+            val expense = stringResource(R.string.common_won, numberFormat.format(totalExpense))
+            val income = stringResource(R.string.common_won, numberFormat.format(totalIncome))
+            val measurer = rememberTextMeasurer()
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+                val sideWidth = (constraints.maxWidth - with(LocalDensity.current) { 16.dp.roundToPx() }) / 2
+                val stacked = listOf(expense, income).any {
+                    measurer.measure(it, style, softWrap = false).size.width > sideWidth
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.home_income),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.common_won, numberFormat.format(totalIncome)),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.moneyTalkColors.income
-                    )
+                if (stacked) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PeriodAmount(stringResource(R.string.home_net_spending), expense, MaterialTheme.moneyTalkColors.expense)
+                        PeriodAmount(stringResource(R.string.home_income), income, MaterialTheme.moneyTalkColors.income)
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        PeriodAmount(stringResource(R.string.home_net_spending), expense, MaterialTheme.moneyTalkColors.expense, Modifier.weight(1f))
+                        PeriodAmount(stringResource(R.string.home_income), income, MaterialTheme.moneyTalkColors.income, Modifier.weight(1f))
+                    }
                 }
+            }
+            if (linkedAmount > 0) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.history_month_refund, stringResource(R.string.review_money, linkedAmount)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+}
+
+@Composable
+private fun PeriodAmount(label: String, amount: String, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(3.dp))
+        FittedText(
+            text = amount,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, color = color),
+            align = TextAlign.Start
+        )
     }
 }
 
@@ -291,8 +354,8 @@ fun FilterTabRow(
             || !showTransfers
             || fixedExpenseFilter != FixedExpenseFilter.ALL
 
-    val primaryColor = FriendlyMoneyColors.Mint
-    val onPrimaryColor = Color.White
+    val primaryColor = FriendlyMoneyColors.action
+    val onPrimaryColor = FriendlyMoneyColors.onAction
 
     val listLabel = stringResource(R.string.history_view_list)
     val calendarLabel = stringResource(R.string.history_view_calendar)
@@ -368,6 +431,7 @@ fun FilterTabRow(
         ) {
             SegmentedTabRowCompose(
                 tabs = tabs,
+                containerColor = FriendlyMoneyColors.controlSurface,
                 onTabClick = { index ->
                     when (index) {
                         0 -> onModeChange(ViewMode.LIST)
@@ -442,7 +506,7 @@ private fun FilterActionButton(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (isActive) Color.Transparent else FriendlyMoneyColors.elevatedCardBackground,
+        color = if (isActive) FriendlyMoneyColors.mintTint else MaterialTheme.colorScheme.surface,
         modifier = Modifier.heightIn(min = 48.dp).testTag("history_filter_action").semantics {
             contentDescription = filterLabel
             activeDescription?.let { stateDescription = it }
@@ -457,7 +521,7 @@ private fun FilterActionButton(
                 imageVector = Icons.Default.FilterList,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = if (isActive) MaterialTheme.moneyTalkColors.income else FriendlyMoneyColors.textSecondary
+                tint = if (isActive) FriendlyMoneyColors.action else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = label,
@@ -465,7 +529,7 @@ private fun FilterActionButton(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (isActive) MaterialTheme.moneyTalkColors.income else FriendlyMoneyColors.textSecondary
+                color = if (isActive) FriendlyMoneyColors.action else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

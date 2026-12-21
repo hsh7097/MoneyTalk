@@ -1,6 +1,11 @@
 package com.sanha.moneytalk.feature.history.ui
 
 import android.content.Context
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.refund.earnedIncome
+import com.sanha.moneytalk.core.refund.isRefund
+import com.sanha.moneytalk.core.ui.component.transaction.card.ExpenseTransactionCardInfo
+import com.sanha.moneytalk.core.ui.component.transaction.card.IncomeTransactionCardInfo
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
@@ -42,34 +47,51 @@ internal class HistoryTransactionListMapper(private val context: Context) {
         showExpenses: Boolean,
         showIncomes: Boolean,
         showTransfers: Boolean,
-        fixedExpenseFilter: FixedExpenseFilter = FixedExpenseFilter.ALL
+        fixedExpenseFilter: FixedExpenseFilter = FixedExpenseFilter.ALL,
+        ledger: RefundLedger = RefundLedger(),
+        returnedByPurchase: Map<String, Int> = emptyMap()
     ): List<TransactionListItem> {
         val filteredExpenses = expenses.filterExpensesByFixed(fixedExpenseFilter).filter { expense ->
-            if (expense.transactionType == "TRANSFER") showTransfers else showExpenses
+            if (expense.transferPeerSmsId != null || expense.transactionType == "TRANSFER") showTransfers else showExpenses
         }
-        val filteredIncomes = if (showIncomes) incomes.filterIncomesByFixed(fixedExpenseFilter) else emptyList()
+        val receipts = incomes.filter {
+            if (it.transferPeerSmsId != null) showTransfers else showIncomes && !it.isRefund
+        }.filterIncomesByFixed(fixedExpenseFilter)
+        val filteredIncomes = if (showExpenses) receipts + incomes.filter { it.isRefund } else receipts
+        val linked = ledger.records.filter { it.isLinked }.mapTo(mutableSetOf()) { it.refund.id }
 
-        // 둘 다 해제된 경우 빈 리스트
-        if (!showExpenses && !showIncomes && !showTransfers) {
-            return emptyList()
-        }
+        // 금액순에서도 필터로 모두 숨긴 경우 0건 헤더를 만들지 않는다.
+        if (filteredExpenses.isEmpty() && filteredIncomes.isEmpty()) return emptyList()
 
         // 수입만 보기 모드: 날짜별 그룹핑
         if (!showExpenses && !showTransfers && showIncomes) {
             return buildIncomeDayGroups(filteredIncomes)
         }
 
-        return when (sortOrder) {
-            SortOrder.DATE_DESC -> buildDateDescItems(filteredExpenses, filteredIncomes)
-            SortOrder.AMOUNT_DESC -> buildAmountDescItems(filteredExpenses, filteredIncomes)
-            SortOrder.STORE_FREQ -> buildStoreFreqItems(filteredExpenses, filteredIncomes)
+        val items = when (sortOrder) {
+            SortOrder.DATE_DESC -> buildDateDescItems(filteredExpenses, filteredIncomes, linked)
+            SortOrder.AMOUNT_DESC -> buildAmountDescItems(filteredExpenses, filteredIncomes, linked)
+            SortOrder.STORE_FREQ -> buildStoreFreqItems(filteredExpenses, filteredIncomes, linked)
+        }
+        if (returnedByPurchase.isEmpty()) return items
+        return items.map { item ->
+            if (item !is TransactionListItem.ExpenseItem) return@map item
+            val returned = returnedByPurchase[item.expense.smsId] ?: return@map item
+            item.copy(cardInfo = ExpenseTransactionCardInfo(item.expense, returned))
         }
     }
+
+    private fun List<IncomeEntity>.linkedRefundAmount(linked: Set<Long>): Int =
+        sumOf { if (it.id in linked) it.amount else 0 }
+
+    private fun IncomeEntity.listItem(linked: Set<Long>) =
+        TransactionListItem.IncomeItem(this, IncomeTransactionCardInfo(this, id in linked))
 
     /** DATE_DESC: 날짜별 그룹핑 (지출 + 수입 통합) */
     private fun buildDateDescItems(
         expenses: List<ExpenseEntity>,
-        incomes: List<IncomeEntity>
+        incomes: List<IncomeEntity>,
+        linked: Set<Long>
     ): List<TransactionListItem> {
         val items = mutableListOf<TransactionListItem>()
 
@@ -83,8 +105,8 @@ internal class HistoryTransactionListMapper(private val context: Context) {
             val dayIncomes = groupedIncomes[date] ?: emptyList()
             val dailyExpenseTotal = dayExpenses
                 .filter { it.isIncludedInExpenseStats() }
-                .sumOf { it.amount }
-            val dailyIncomeTotal = dayIncomes.sumOf { it.amount } +
+                .sumOf { it.amount } - dayIncomes.linkedRefundAmount(linked)
+            val dailyIncomeTotal = dayIncomes.earnedIncome() +
                 dayExpenses
                     .filter { it.isIncludedInTransferIncomeStats() }
                     .sumOf { it.amount }
@@ -104,7 +126,7 @@ internal class HistoryTransactionListMapper(private val context: Context) {
             )
             // 수입+지출을 시간 최신순으로 통합 정렬
             val merged = dayExpenses.map { it.dateTime to TransactionListItem.ExpenseItem(it) } +
-                    dayIncomes.map { it.dateTime to TransactionListItem.IncomeItem(it) }
+                    dayIncomes.map { it.dateTime to it.listItem(linked) }
             merged.sortedByDescending { it.first }
                 .forEach { items.add(it.second) }
         }
@@ -115,7 +137,8 @@ internal class HistoryTransactionListMapper(private val context: Context) {
     /** AMOUNT_DESC: 금액 높은순 플랫 리스트 (지출 + 수입 통합) */
     private fun buildAmountDescItems(
         expenses: List<ExpenseEntity>,
-        incomes: List<IncomeEntity>
+        incomes: List<IncomeEntity>,
+        linked: Set<Long>
     ): List<TransactionListItem> {
         val items = mutableListOf<TransactionListItem>()
         val totalCount = expenses.size + incomes.size
@@ -124,14 +147,15 @@ internal class HistoryTransactionListMapper(private val context: Context) {
                 title = "${context.getString(R.string.history_sort_amount)} (${
                     context.getString(R.string.history_count_with_unit, totalCount)
                 })",
-                expenseTotal = expenses.filter { it.isIncludedInExpenseStats() }.sumOf { it.amount },
-                incomeTotal = incomes.sumOf { it.amount } +
+                expenseTotal = expenses.filter { it.isIncludedInExpenseStats() }.sumOf { it.amount } -
+                    incomes.linkedRefundAmount(linked),
+                incomeTotal = incomes.earnedIncome() +
                     expenses.filter { it.isIncludedInTransferIncomeStats() }.sumOf { it.amount }
             )
         )
         // 지출+수입 금액 높은순 통합 정렬
         val merged = expenses.map { it.amount to TransactionListItem.ExpenseItem(it) } +
-                incomes.map { it.amount to TransactionListItem.IncomeItem(it) }
+                incomes.map { it.amount to it.listItem(linked) }
         merged.sortedByDescending { it.first }
             .forEach { items.add(it.second) }
         return items
@@ -140,7 +164,8 @@ internal class HistoryTransactionListMapper(private val context: Context) {
     /** STORE_FREQ: 사용처별 그룹핑 (지출 + 수입 출처별 통합) */
     private fun buildStoreFreqItems(
         expenses: List<ExpenseEntity>,
-        incomes: List<IncomeEntity>
+        incomes: List<IncomeEntity>,
+        linked: Set<Long>
     ): List<TransactionListItem> {
         val items = mutableListOf<TransactionListItem>()
 
@@ -176,17 +201,18 @@ internal class HistoryTransactionListMapper(private val context: Context) {
                 .sortedByDescending { it.value.size }
 
             sourceGroups.forEach { (source, sourceIncomes) ->
-                val sourceTotal = sourceIncomes.sumOf { it.amount }
+                val sourceTotal = sourceIncomes.earnedIncome()
                 items.add(
                     TransactionListItem.Header(
                         title = "$source (${
                             context.getString(R.string.history_count_with_unit, sourceIncomes.size)
                         })",
+                        expenseTotal = -sourceIncomes.linkedRefundAmount(linked),
                         incomeTotal = sourceTotal
                     )
                 )
                 sourceIncomes.sortedByDescending { it.dateTime }
-                    .forEach { items.add(TransactionListItem.IncomeItem(it)) }
+                    .forEach { items.add(it.listItem(linked)) }
             }
         }
 
@@ -201,7 +227,7 @@ internal class HistoryTransactionListMapper(private val context: Context) {
             .toSortedMap(compareByDescending { it })
 
         groupedIncomes.forEach { (date, dayIncomes) ->
-            val dailyTotal = dayIncomes.sumOf { it.amount }
+            val dailyTotal = dayIncomes.earnedIncome()
             val calendar = Calendar.getInstance().apply { time = date }
             val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
             val dayOfWeekStr =

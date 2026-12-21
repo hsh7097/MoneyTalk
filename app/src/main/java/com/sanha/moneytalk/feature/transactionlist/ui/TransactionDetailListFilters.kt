@@ -2,6 +2,9 @@ package com.sanha.moneytalk.feature.transactionlist.ui
 
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.model.Category
+import com.sanha.moneytalk.core.refund.RefundLedger
+import com.sanha.moneytalk.core.refund.isRefund
 import com.sanha.moneytalk.core.util.CardVisibilityFilter
 import com.sanha.moneytalk.feature.history.ui.FixedExpenseFilter
 import com.sanha.moneytalk.feature.history.ui.SortOrder
@@ -17,31 +20,47 @@ internal object TransactionDetailListFilters {
         incomes: List<IncomeEntity>,
         filter: TransactionDetailFilter?,
         exclusionKeywords: Set<String>,
-        excludedCardNames: Set<String>
+        excludedCardNames: Set<String>,
+        ledger: RefundLedger = RefundLedger()
     ): List<TransactionDetailListItem> {
         val selection = filter ?: TransactionDetailFilter()
         val keywords = if (filter != null) exclusionKeywords else emptySet()
-        val filteredExpenses = expenses.filter { expense ->
-            val categories = if (expense.transactionType == "TRANSFER") {
-                if (!selection.showTransfers) return@filter false
+        fun included(expense: ExpenseEntity): Boolean {
+            val ownTransfer = expense.transferPeerSmsId != null
+            val categories = if (ownTransfer || expense.transactionType == "TRANSFER") {
+                if (!selection.showTransfers) return false
                 selection.transferCategories
             } else {
-                if (!selection.showExpenses) return@filter false
+                if (!selection.showExpenses) return false
                 selection.expenseCategories
             }
-            (categories.isEmpty() || expense.category in categories) &&
+            val category = if (ownTransfer) Category.TRANSFER_SELF.displayName else expense.category
+            return (categories.isEmpty() || category in categories) &&
                 CardVisibilityFilter.isSelected(expense.cardName, selection.cardNames) &&
                 !CardVisibilityFilter.isExcluded(expense.cardName, excludedCardNames) &&
                 matchesFixed(expense.isFixed, selection.fixedExpenseFilter) &&
                 matchesKeywords(expense.originalSms, keywords)
         }
-        val filteredIncomes = if (!selection.showIncomes || selection.cardNames.isNotEmpty()) {
-            emptyList()
-        } else {
-            incomes.filter { income ->
-                (selection.incomeCategories.isEmpty() || income.category in selection.incomeCategories) &&
-                    matchesFixed(income.isRecurring, selection.fixedExpenseFilter) &&
-                    matchesKeywords(income.originalSms, keywords)
+        val filteredExpenses = expenses.filter(::included)
+        val originals = ledger.records.associate { it.refund.id to it.purchase }
+        val filteredIncomes = incomes.filter { income ->
+            if (!matchesKeywords(income.originalSms, keywords)) return@filter false
+            if (income.transferPeerSmsId != null) {
+                selection.showTransfers && selection.cardNames.isEmpty() &&
+                    (selection.transferCategories.isEmpty() || Category.TRANSFER_SELF.displayName in selection.transferCategories) &&
+                    matchesFixed(income.isRecurring, selection.fixedExpenseFilter)
+            } else if (income.isRefund) {
+                val purchase = originals[income.id]
+                selection.showExpenses && if (purchase != null) {
+                    included(purchase)
+                } else {
+                    selection.cardNames.isEmpty() && selection.expenseCategories.isEmpty() &&
+                        selection.fixedExpenseFilter != FixedExpenseFilter.FIXED_ONLY
+                }
+            } else {
+                selection.showIncomes && selection.cardNames.isEmpty() &&
+                    (selection.incomeCategories.isEmpty() || income.category in selection.incomeCategories) &&
+                    matchesFixed(income.isRecurring, selection.fixedExpenseFilter)
             }
         }
 
