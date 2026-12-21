@@ -23,7 +23,7 @@ MoneyTalk는 SMS/MMS/RCS 문자와 메시지 앱 알림에서 지출/수입 거�
 | 구조 | MVVM, Hilt DI, Room DB |
 | AI | Gemini 2.5 Flash Lite/Flash 중심 |
 | Min SDK | 26 |
-| DB | `moneytalk.db`, 현재 v8 |
+| DB | `moneytalk.db`, 현재 v11 |
 
 ## 코드 소유 경계
 
@@ -58,7 +58,7 @@ Feature 전용 `Activity`, `ViewModel`, 화면 모델은 `feature/<name>/ui` 또
 
 ## DB 스키마 메모
 
-현재 DB v8에는 지출/수입/예산/채팅/세션/카테고리 매핑/SMS 패턴/가게 임베딩/카드/SMS 제외/regex 룰/custom category/store rule/sync coverage/금융앱 후보/AI 크레딧 잔액/원장 계열 entity가 포함된다. 스키마 변경은 migration 추가가 필수이고, 문서만 보고 entity를 변경하지 않는다.
+현재 DB v11에는 지출/수입/거절한 이체 조합/예산/채팅/세션/카테고리 매핑/SMS 패턴/가게 임베딩/카드/SMS 제외/regex 룰/custom category/store rule/sync coverage/금융앱 후보/AI 크레딧 잔액/원장 계열 entity가 포함된다. 스키마 변경은 migration 추가가 필수이고, 문서만 보고 entity를 변경하지 않는다.
 
 최근 migration 축:
 
@@ -68,6 +68,9 @@ Feature 전용 `Activity`, `ViewModel`, 화면 모델은 `feature/<name>/ui` 또
 | v6 | `store_rules.is_excluded_from_stats` |
 | v7 | `financial_app_candidates` |
 | v8 | `ai_credit_balance`, `ai_credit_ledger` |
+| v9 | `incomes.refundExpenseSmsId` nullable 열과 인덱스. 기존 행은 미연결로 유지하며 백업에도 원결제 SMS 키를 포함한다. |
+| v10 | `expenses`와 `incomes`의 선택 연결 키 `transferPeerSmsId`, 거절한 조합 `dismissed_transfers`. [내 계좌 이체의 변경·집계 기준](../finance-data/README.md) |
+| v11 | `incomes.refundReviewDismissed` 추가. 기존 환불은 확인 목록에 유지한다. [확인 제외와 복원](../finance-data/README.md) |
 
 ## AI 운영 경계
 
@@ -76,14 +79,17 @@ Feature 전용 `Activity`, `ViewModel`, 화면 모델은 `feature/<name>/ui` 또
 - 운영 기본 모델은 `PremiumConfig.GeminiModelConfig`의 역할별 기본값(`gemini-3.1-flash-lite`, summary/regex의 `gemini-3.5-flash`)을 사용한다.
 - Pro/preview 계열 검증은 Firebase RTDB `/config/models`에서 역할별 모델명을 override해 내부 테스트 범위로 제한한다.
 - 모든 Gemini 호출은 `FirebaseAiModelFactory`의 Firebase AI Logic 경로를 사용하며 release는 Play Integrity App Check를 요구한다.
+- release·personal의 [문자 규칙 진단](../sms-pipeline/06-rule-json-guide.md)은 `SmsRuleCounters`가 RTDB `/sms_origin/aggregate_v3`에 금융사·처리 단계별 건수만 기록한다. 문자 표본이나 거래 정보는 보내지 않으며 debug에서는 건수도 보내지 않는다. 원격 규칙 조회, 기기 내 거래 저장과 AI 요청은 별도 경로다.
+- Play 배포본은 [카테고리 관리에서 동의](../onboarding/01-sms-permission-policy.md)한 경우에만 `classifyMoneyTalkPlay`를 통해 OpenAI 분류와 가게명 임베딩을 사용한다. 해당 기능의 서버 호출 한도는 문자 처리 통계와 무관하다.
+- 개인용 빌드에서는 지출·수입 분류의 마지막 단계와 [가게명 임베딩](../embedding/02-data-contract.md)에 서명된 Firebase HTTPS 요청을 사용한다. 서버가 Luna High를 호출하며 [분류 조건](../category-classification/06-classification-tiers.md)과 [비용 계산](../budget-credit-monetization/02-policy-and-plans.md)을 따로 관리한다. 문자·대화는 기존 Gemini 설정을 사용한다.
 - 최종 답변 모델은 앱이 계산한 조회 결과와 ANALYTICS 결과만 인용해야 하며, 원본 거래 리스트를 직접 합산/평균/비율 계산하지 않는다.
 
 ## Golden Flow 요약
 
 | 흐름 | 요약 |
 |---|---|
-| 배치 SMS 저장 | `MainViewModel.syncSmsV2` -> `SmsSyncRangeCalculator` -> `SmsSyncMessageReader` -> 중복/발신자 필터 -> `SmsSyncCoordinator` -> 지출/수입 저장 -> coverage 기록 |
+| 배치 SMS 저장 | `MainViewModel.syncSmsV2` -> `SmsSyncRangeCalculator` -> `SmsSyncMessageReader` -> 중복/발신자 필터 -> `SmsSyncCoordinator` -> 지출/환불·수입 저장 -> coverage 기록 -> 잔여 카테고리 분류 재개 |
 | 실시간 SMS 저장 | `SmsReceiver`/observer/notification 보완 -> `SmsInstantProcessor` -> 중복 방지 -> 거래 저장 |
-| 카테고리 확정 | StoreRule 우선 -> Room exact mapping -> vector auto/group -> local keyword -> Gemini batch -> mapping/embedding 저장 |
+| 카테고리 확정 | StoreRule·기존 매핑·로컬 판정 우선. 증분 동기화는 저장 후 미분류를 보완한다. 명시적인 월 열기만 저장 전 원격 분류를 허용한다 |
 | 채팅 조회 | `ChatViewModel.sendMessage` -> Local Fast Path 또는 Gemini query analyzer -> `executeQuery`/`executeAction`/`executeAnalytics` -> final answer 저장 |
 | 크레딧/광고 | release 빌드 + RTDB gate가 켜진 FREE 사용자만 크레딧 차감/충전 UI와 보상형 광고 흐름을 탄다 |

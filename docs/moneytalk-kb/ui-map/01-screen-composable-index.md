@@ -16,25 +16,25 @@ status: draft
 
 | 화면 | 주요 파일 | KB |
 |---|---|---|
-| Splash/Intro | `feature/splash/ui/SplashScreen.kt`, `feature/intro/ui/IntroActivity.kt`, `OnboardingScreen.kt`, `PermissionScreen.kt` | [onboarding](../onboarding/README.md) |
+| Splash/Intro | `IntroActivity` → `SplashScreen` → 첫 실행 `OnboardingScreen` / `OnboardingPageContent` → `PermissionScreen`. 런처와 같은 `ic_moneytalk_wallet` 사용 | [onboarding](../onboarding/README.md) |
 | App root | `MainActivity.kt` → `MoneyTalkApp.kt`, `SmsSyncDialogs.kt`, 월별 sync 보상형 광고/전역 다이얼로그, `navigation/NavGraph.kt`, `navigation/BottomNavItem.kt` | [app-shell](../app-shell/README.md), [budget-credit-monetization](../budget-credit-monetization/02-policy-and-plans.md) |
 
 ## 하단 탭 4개
 
 | 탭 | 주요 Composable/파일 | 함께 볼 KB |
 |---|---|---|
-| Home | `HomeScreen` → `HomeTheme`/`HomePageContent`: `HomeImportDataCta`/`HomeFullSyncCta`, `MonthlyOverviewSection` → `HomeExpenseAmount`, `SpendingTrendSection` → `CumulativeTrendSection`/`VicoCumulativeChart`/선택 시 `CumulativeInspectionReadout`, `SpendingBriefingCard` → `BriefingWeeklySection`, `CategoryExpenseSection`, 오늘 전체 `HomeTransactionCard`, 최하단 `RecurringExpenseForecastCard` | [home](../home/README.md), [home surface map](../home/package-reference/05-surface-map.md) |
-| History | `HistoryScreen`, `HistoryScrollLayout`, `HistoryTitleBar`, `PeriodSummaryCard`, `SearchBar`, `FilterTabRow`, `FilterBottomSheet`, `TransactionListView`, `BillingCycleCalendarView` — 필터 진입을 항상 유지하고 초기화 X를 분리. 달력 날짜 선택은 현재 필터와 정렬을 상세 화면에 전달 | [history](../history/README.md), [filtering](../filtering/README.md) |
-| Chat | `ChatScreen`, `ChatRoomListView`, `ChatRoomView`, 기능별 메시지/가이드/진행/재시도/광고 dialog 파일 — 채팅방의 시스템 뒤로가기는 대화 목록으로 복귀 | [chat](../chat/README.md) |
+| Home | `HomeScreen` → `HomePageContent` → 권한/가져오기 → `MonthlyOverviewSection` → `HomeReviewCard` → `SpendingTrendSection` → 오늘 `HomeTransactionCard` → `SpendingBriefingCard` → `CategoryExpenseSection` → `RecurringExpenseForecastCard` | [home](../home/README.md), [home surface map](../home/package-reference/05-surface-map.md) |
+| History | `HistoryScreen` → `HistoryScrollLayout`, `PeriodSummaryCard`, `SearchBar`/`SearchSummary`, `FilterTabRow`/`FilterBottomSheet`, `TransactionListView`/`BillingCycleCalendarView`. 환불 행은 `TransactionReviewSheet`로 연결하고 날짜 선택은 필터와 정렬을 전달 | [history](../history/README.md), [filtering](../filtering/README.md) |
+| 분석 (Chat) | `ChatScreen` → `AnalysisDashboard` → `AnalysisSummary`·`AnalysisChanges` → `AnalysisEvidence` 또는 `TransactionReviewSheet`. 질문은 `ChatRoomView`로 이동하고 지난 대화는 `ChatRoomListView`에 보존. 뒤로가기는 진입한 곳으로 복귀 | [chat](../chat/README.md) |
 | Settings | `SettingsScreen`, 기능별 `Settings*Section`, `SettingsDialogs`, `SettingsLoadingOverlay`, `BudgetBottomSheet`, `ExportDialog` — 비율 예산 저장은 현재 전체 예산으로 계산하며 범위 초과 입력은 오류 표시와 함께 저장 차단 | [settings](../settings/README.md), [settings menu map](../settings/package-reference/05-menu-map.md) |
 
 ## 보조 화면
 
 | 화면 | 주요 파일 | 함께 볼 KB |
 |---|---|---|
-| Category Detail | `CategoryDetailActivity`, `CategoryDetailScreen`, `CategorySpendingTrendInfo` | [category-detail](../category-detail/README.md) |
+| Category Detail | `CategoryDetailActivity`, `CategoryDetailScreen`, `CategoryDetailHeroCard`, `CategorySpendingTrendInfo`, `CategoryTransactionRow` → `TransactionReviewSheet` | [category-detail](../category-detail/README.md) |
 | Transaction Edit | `TransactionEditActivity`, `TransactionEditScreen`, `TransactionEditDetailContent`, 기능별 `Transaction*Card`, `TransactionEditViewModel` | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
-| Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력에서 전달한 조건에 따라 지출·수입 통합 목록을 렌더링 | [transaction-list](../transaction-list/README.md) |
+| Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력 조건과 원결제 필터에 따라 지출·수입·환불을 렌더링하고 환불을 상세 시트로 연결 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | `SmsSettingsActivity`, `SmsSettingsScreen`, `SmsSettingsMainContent`, `BlockedPhraseManageScreen`, `BlockedSenderManageScreen`, `ExcludedCardManageScreen` | [sms-settings](../sms-settings/README.md) |
 | AI Credit | `AiCreditActivity`, `AiCreditScreen`, AI credit repository state | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |
 | Weekly Evidence | `WeeklyEvidenceActivity`, `WeeklyEvidenceScreen`, `WeeklyEvidenceContent`: 전체/category별 두 기간 탭·합계·날짜 그룹·편집/롱클릭 | [home](../home/package-reference/03-rendering-action.md) |
@@ -51,9 +51,10 @@ status: draft
 | `TransactionGroupHeaderCompose` / `TransactionGroupHeaderInfo` | 날짜/그룹 헤더 | 목록 grouping 변경 시 확인 |
 | `CumulativeTrendSection` / `VicoCumulativeChart` | 누적 추이 차트 | Home과 CategoryDetail의 기간/필터 차이를 같이 확인. 양축 라벨은 `onSurfaceVariant`. 0원 원점부터 `daysInMonth`까지 X축 경과일을 맞춘다. Home은 `showCard = false`와 실제 `inspectionPeriodStart`로 날짜 선택을 켜고, 다른 화면은 기본 true/null 유지 |
 | `CumulativeInspectionReadout` | 선택 날짜·기간 경과일과 표시 곡선의 원본 누적 금액 | 활성 홈 페이지에서 선택 시 차트 아래·범례 위에 표시. 지출 금액 빨강, 곡선 구분은 점 색상. 닫기/기간·페이지 변경으로 초기화 |
-| `SegmentedTabRowCompose` / `SegmentedTabInfo` | 아이콘 지원 탭, 최소 48dp 높이와 선택 상태 접근성 | History 및 CategorySettings의 `CategoryTypeTabRow`에서 재사용. 선택 색은 Info에서 전달 |
+| `SegmentedTabRowCompose` / `SegmentedTabInfo` | 아이콘 지원 탭, 최소 48dp 높이와 선택 상태 접근성 | History 및 CategorySettings의 `CategoryTypeTabRow`에서 재사용. 선택 색은 Info에서 전달하고 가계부에서만 선택 배경을 지정 |
 | `SettingsItemCompose` / `SettingsSectionCompose` | 테마 표면의 설정 row/section | 최소 60dp 행, 부제가 있을 때만 추가 줄. 일반 아이콘 `primary`, 부제목 `onSurface` 60%, 화살표 30%, 위험 행 `error`. Settings menu map과 함께 갱신 |
 | `CategoryIcon` | 카테고리 icon/색상 | custom category fallback 확인 |
+| `FittedText` (`core/ui/component/FittedText.kt`) | 월, 금액, 하단 탭 이름 등 짧은 문구만 실제 폭에 맞춤 | `MoneyTalkApp`, `MonthlyOverviewSection`, `NetSpendingSummary`, `PeriodSummaryCard`, `PeriodAmount` |
 | `rememberMonthPagerPageCount` (`core/ui/component/MonthPagerState.kt`) | 홈·내역·카테고리 상세의 실효 월과 페이지 수 snapshot | 복귀/시작일 변경/재구성 시 갱신. Pager callback에서 시계를 직접 읽지 않음 |
 | `CategorySelectDialog` / `CategoryGridItem` | 거래 편집, History filter, Store Rule의 공통 카테고리 picker | `fontScale >= 1.5`에서는 3열과 최대 두 줄 라벨을 유지해 이름 말줄임을 방지 |
 
@@ -64,7 +65,7 @@ status: draft
 ## 금융 UI 표시 체계
 
 - `HomeTheme`의 다크 보조 글자는 원래 `#6B7684`를 사용한다. `RecurringExpenseForecastCard`의 기본 content color는 `onSurface`, 금액은 공통 지출색이며 날짜·근거와 차트 축은 보조색으로 구분한다.
-- 고정 예상 행은 관측 개월 수만 표시한다. 근거 거래 열기 안내는 카드 또는 전체 시트에 한 번만 표시하며 실제 결제일·금액의 불확실성 안내를 유지한다.
+- 고정 예상 행은 관측 개월 수와 변동 요금의 추정 근거를 표시한다. 홈에는 정액과 변동 요금이 합계에 어떻게 포함됐는지 표시한다. 근거 거래 열기 안내와 실제 결제일·금액의 불확실성 안내를 유지한다.
 - 홈 차트는 탭 또는 롱프레스 후 드래그로 실제 회계 시작일 기준 날짜를 선택한다. 켜진 곡선의 원본 `Long`을 읽고, 당월 미래 값은 생략하되 전월·평균·예산의 실제 지점은 조회한다. 짧은 전월을 외삽하지 않는다. 손을 떼어도 선택을 유지하며 닫기/기간·페이지 변경으로 초기화하고 롱프레스 전 부모 스크롤·월 이동을 보존한다. 상세 계약은 [Home rendering/action](../home/package-reference/03-rendering-action.md#누적-차트-날짜-선택)을 본다.
 
 색상·간격·큰 글자 규칙은 [금융 UI 디자인 기준](../project-context/05-finance-ui-design-system-20260908.md), 화면 위계와 독립 리뷰는 [금융 UI 사용성 감사](../project-context/06-finance-ux-plan-20260908.md)를 본다. `MoneyTalkTheme`의 `9b4b4bf` 팔레트와 역할을 공통으로 사용한다. 이번 색상 복원 결과는 아래 후속 검증 링크를 따르며, 과거 검사 통과 여부는 [통합 검증 기록](../project-context/07-finance-ui-validation-20260908.md)과 로그로 확인한다.
@@ -81,8 +82,9 @@ status: draft
 | 경로 | 선언된 Composable | 책임 |
 |---|---|---|
 | `MoneyTalkApp.kt` | `MoneyTalkApp`, `BackPressHandler` | 표준 아이콘/label 탭, IME 시 하단바 숨김, 전역 UI와 앱 종료 뒤로가기 |
-| `core/theme/Theme.kt` | `MoneyTalkTheme` | 라이트/다크 색상·Typography·확장 의미 색상 공급 |
-| `core/ui/component/transaction/card/TransactionCardCompose.kt` | `TransactionCardCompose` | 큰 글자·좁은 폭·큰 금액 대응 거래 행과 클릭/롱클릭 |
+| `feature/intro/ui/PermissionScreen.kt` | `PermissionScreen` | SMS 접근 설명과 허용·거절 버튼을 함께 스크롤한다. Play의 OpenAI 동의는 별도 설정이다. |
+| `core/theme/Theme.kt` | `MoneyTalkTheme` | 라이트/다크 색상·Typography·확장 의미 색상 공급. 진녹색 시작 화면에서만 상태 표시줄 색상을 IntroActivity가 관리 |
+| `core/ui/component/transaction/card/TransactionCardCompose.kt` | `TransactionCardCompose`, `TransactionCardInfo.refundTag` | 큰 글자·좁은 폭·큰 금액 대응, 원결제의 반환액과 환불 연결 상태 |
 | `core/ui/component/transaction/header/TransactionGroupHeaderCompose.kt` | `TransactionGroupHeaderCompose` | 날짜/그룹별 수입·지출 표시 |
 | `core/ui/component/tab/SegmentedTabRowCompose.kt` | `SegmentedTabRowCompose`, `SegmentedTab` | 선택 상태·아이콘·최소 터치 크기의 공통 탭 |
 | `core/ui/component/settings/SettingsItemCompose.kt`, `SettingsSectionCompose.kt` | `SettingsItemCompose`, `SettingsSectionCompose` | 중립 설정 그룹과 내용에 따라 늘어나는 행 |
@@ -90,10 +92,10 @@ status: draft
 | `core/ui/component/chart/CumulativeTrendSection.kt` | `CumulativeTrendSection` (두 오버로드), `LegendItem` | Info 오버로드의 `showCard` 기본 true. Home만 false로 원래 배치·큰 누적 금액 사용. `scaleToVisibleLines` 기본 false, Home true는 오늘까지 주 곡선·켜진 비교선 기준 Y축. Home의 실제 `inspectionPeriodStart`로 선택 상태/원본 금액 패널을 구성하며 Canvas 오버로드는 유지 |
 | `core/ui/component/chart/VicoCumulativeChart.kt` | `VicoCumulativeChart` | 당월 주 곡선은 오늘까지, X축은 시작 0원부터 월말까지. 현재/비교 실선 3dp/2dp, 테마 축 색상·영역 채움 유지. opt-in 선택 가이드/점과 탭·롱프레스 드래그 연결 |
 | `core/ui/component/chart/CumulativeInspectionReadout.kt` | `CumulativeInspectionReadout` | 실제 날짜/기간 경과일과 표시 곡선별 원본 Long 누적 금액, 미래/누락 안내와 닫기. 차트 아래 surface 표면에 빨강 지출 금액 표시 |
-| `SmsSyncDialogs.kt` | `SmsSyncProgressDialog`, `SmsEngineSummaryDialog`, `SyncStepIndicator` | 동기화 진행/결과 표시 |
+| `SmsSyncDialogs.kt` | `SmsSyncProgressDialog`, `SmsEngineSummaryDialog`, `SyncStepIndicator` | 동기화 진행 및 신규 지출·환불·수입 건수 표시 |
 | `feature/categoryreview/ui/CategoryReviewScreen.kt` | `CategoryReviewScreen`, `CategoryReviewContent`, `CategoryReviewList`, `CategoryReviewMessage` | 전체 기간 미분류 목록, 날짜 그룹·건수, 로딩/오류/빈 상태, 기존 거래 편집 및 복귀 갱신 |
 | `feature/home/ui/HomeScreen.kt` | `HomeScreen` | 탭 수명주기, pager, dialog/coachmark. 이전 페이지 연·월의 완료/부분 수집 상태 전달 |
-| `feature/home/ui/HomePageContent.kt` | `HomePageContent` | CTA→월 요약→차트→주간 비교→카테고리→오늘 전체→고정 예상 연결. 실제 회계 시작일은 활성 페이지의 차트에만 전달. 목록 아래 80dp 여백으로 마지막 거래와 맨 위로 FAB 겹침 방지 |
+| `feature/home/ui/HomePageContent.kt` | `HomePageContent` | 월간 순지출과 확인할 문자·환불을 먼저 보여준다. 오늘의 실제 거래를 주간 비교와 카테고리보다 위에 둔다. 차트의 실제 회계 시작일은 활성 페이지에 전달하고 마지막 행과 FAB 사이 여백을 유지한다. |
 | `feature/home/ui/theme/HomeTheme.kt` | `HomeTheme` | 홈 범위의 기존 MaterialTheme·확장 색상·숫자 Typography 공급, 앱의 테마 선택·구조 유지 |
 | `feature/home/ui/theme/HomeColors.kt` | `HomeColors`의 `isDark`, `elevatedCardBackground`, `textPrimary`, `textSecondary`, `border`, `mintTint`, `mintTintContent` (`@Composable` getter) | 홈 거래 카드·CTA·카테고리에 600996a 색상 제공 |
 | `feature/home/ui/component/HomeTransactionCard.kt` | `HomeTransactionCard` | 원래 홈 카드의 22dp 반지름·테두리·카테고리 칩·지출 색상, 큰 글자 금액 배치와 기존 Info/클릭 계약 |
@@ -102,25 +104,44 @@ status: draft
 | `feature/home/briefing/SpendingBriefingCard.kt` | `SpendingBriefingCard` | 주간 비교가 있을 때만 ‘내 소비 한눈에’와 기록 기준·부분 수집 안내 표시. 예산 UI 제거 |
 | `feature/home/briefing/BriefingWeeklySection.kt` | `BriefingWeeklySection`, `BriefingPeriodAmount` | 테두리 브리핑 안의 두 7일 금액/날짜(최근 지출색·이전 보조색), 고정 제외, 전체/category 근거 진입 |
 | `feature/weeklyevidence/ui/WeeklyEvidenceScreen.kt` | `WeeklyEvidenceScreen`, `WeeklyEvidenceContent` | 동일 날짜·시간대·기준 시각의 두 기간 전환, 합계/목록 및 기존 편집/롱클릭 |
-| `feature/home/recurring/RecurringExpenseForecastCard.kt` | `RecurringExpenseForecastCard`, `RecurringExpenseHeader`, `RecurringExpenseRow`, `recurringDate`, `recurringAmount` | 고정 지출 예상 3개·전체 시트, 근거 거래 버튼, 날짜/금액 표시 |
-| `feature/home/ui/component/MonthlyOverviewSection.kt` | `MonthlyOverviewSection`, `HomeExpenseAmount` | 중앙 월 이동·그라데이션 월 전체 지출/수입. 32sp 흰색 금액·동일 크기 통화 단위를 1px 여유 폭으로 측정·재측정해 한 줄 표시 |
-| `feature/home/ui/model/HomeSpendingTrendInfo.kt` | `HomeSpendingTrendInfo.from`, `buildComparisonText` (`@Composable` factory/문구 함수) | `HomeSpendingComparison`의 동일 경과일/과거 전체/수집 상태를 기존 누적 차트 정보로 변환. 실제 0원도 금액 차이로 비교 |
+| `feature/home/recurring/RecurringExpenseForecastCard.kt` | `RecurringExpenseForecastCard`, `RecurringExpenseHeader`, `RecurringExpenseRow`, `recurringDate`, `recurringAmount` | 다가올 고정 지출 미리보기와 전체 보기 버튼, 날짜/금액 표시 |
+| `feature/home/recurring/RecurringPeriodSheet.kt` | `RecurringPeriodSheet` | 고정지출 현황 전용 창. 손잡이만 아래로 끌어 닫고 본문은 목록에서 스크롤 |
+| `feature/home/recurring/RecurringPeriodDetails.kt` | `RecurringPeriodDetails`, `RecurringPeriodSummary`, `RecurringPaymentRow` | 월 시작일 기준 3개 합계와 상태별 거래, 납부 진행률, 다음 기간 예상 펼치기 |
+| `feature/home/recurring/RecurringComparison.kt` | `RecurringComparison`, `PaidBar` | 지난달·이번 달 같은 일수의 고정비 납부액 비교. 전체 보기에서만 표시 |
+| `feature/home/recurring/InsurancePayments.kt` | `InsurancePayments` | 보험사·카드별 합계, 전월 금액 일치 건수, 원거래 펼치기 |
+| `feature/home/recurring/FixedSuggestionEntry.kt` | `FixedSuggestionEntry`, `FixedSuggestionList`, `FixedPhraseHeader` | 고정지출 추천 목록·문구 관리·AI 확인 동의 |
+| `feature/home/recurring/FixedSelectionDialog.kt` | `FixedSelectionDialog`, `FixedCheck` | 3개월 근거와 개별 선택, 별도 자동 적용 |
+| `feature/home/ui/component/MonthlyOverviewSection.kt` | `MonthlyOverviewSection`, `NetSpendingSummary`, `FittedText` | 월 이동과 순지출, 원결제액·연결 환불·수입, 큰 숫자 한 줄 재측정 |
+| `feature/home/ui/component/HomeReviewCard.kt` | `HomeReviewCard` | 수집 가능 범위, 빈 장부, 미연결 환불과 이체 후보·묶은 이체를 표시하고 확인 화면으로 진입 |
+| `feature/review/TransactionReviewSheet.kt` | `TransactionReviewSheet`, `ReviewList` | 문자함 대조와 개별 복구, 권한·읽기 실패 상태, 직접 입력, 보류·거절 안내, 원결제 연결 목록. 분석에서 환불만 열면 이체와 문자 안내를 숨김 |
+| `feature/review/RefundReviewQueue.kt` | `RefundQueueTabs`, `RefundQueueRow`, `RefundQueueAction` | 연결 전 환불의 대기·제외 목록과 개별 제외·복원 |
+| `feature/review/OwnTransferEntry.kt` | `transferEntries` → `TransferToggle`, `OwnTransferEntry` → `TransferSummary` → `TransferSide` | 두 원문 대조, 중복 후보와 문자 시각 확인, 이체 묶기·해제, 후보 거절·복원 |
+| `feature/review/ReviewEntry.kt` | `ReviewHeader`, `ReviewHint`, `ReviewEntry`, `RawMessage`, `RefundEntry`, `refundTitle`, `MessageEntry` | 상호·금액·연결 및 확인 제외 상태와 사용자가 펼치는 원문 |
+| `feature/review/RefundDetails.kt` | `RefundDetails` | 같은 사용처 결제 필터, 이미 받은 환불과 연결 후 금액, 연결·해제·제안 정정 확인, 확인 제외·복원 |
+| `feature/review/RefundStoreSearch.kt` | `RefundStoreSearch` | 환불 상호를 알 수 없을 때 원결제 상호 입력 |
+| `feature/home/ui/model/HomeSpendingTrendInfo.kt` | `HomeSpendingTrendInfo.from`, `buildComparisonText` (`@Composable` factory/문구 함수) | `HomeSpendingComparison`의 동일 경과일/과거 전체/수집 상태를 차트로 변환. `AnalysisPeriod`의 당월·전월 색 적용. 실제 0원도 비교 |
 | `feature/home/ui/component/CategoryExpenseSection.kt` | `CategoryExpenseSection`, `CategoryRankingExpenseRow` | 원래 카테고리 순위 행·퍼센트·예산 상태와 펼치기/선택 유지 |
 | `feature/home/ui/component/AiInsightCard.kt` | `AiInsightCard`, `AiCoachMascot` | 기존 선언 유지, 현재 홈 자동 표시 경로에서는 미호출 |
 | `feature/home/ui/component/EmptyExpenseSection.kt` | `EmptyExpenseSection` | 기존 빈 지출 표시 |
 | `feature/home/ui/component/SpendingTrendSection.kt` | `SpendingTrendSection` | 공통 차트 연결. 기본 `showCard = true`/`scaleToVisibleLines = false`/`inspectionPeriodStart = null`, HomePageContent만 false/true와 활성 페이지의 실제 회계 시작일 지정 |
-| `feature/history/ui/HistoryScreen.kt` | `HistoryScreen`, `TransactionListView` | 월 pager, 현재 필터/검색/보기, 날짜별 거래 행과 롱클릭 메뉴 연결 |
-| `feature/history/ui/HistoryHeader.kt` | `SearchBar`, `HistoryTitleBar`, `PeriodSummaryCard`, `FilterTabRow`, `FilterActionButton` | 접히는 제목/월 요약과 고정 보기·필터 한 줄, 활성 조건명·별도 X 초기화 |
+| `feature/history/ui/HistoryScreen.kt` | `HistoryScreen`, `TransactionListView` | 월 pager, 현재 필터/검색/보기, 날짜별 거래 행과 롱클릭 메뉴 연결. 검색어가 있을 때 빈 목록은 검색 결과 안내를 표시하고 월별 수집 CTA를 숨김 |
+| `feature/history/ui/HistoryHeader.kt` | `SearchBar`, `SearchSummary`, `HistoryTitleBar`, `PeriodSummaryCard`, `PeriodAmount`, `FilterTabRow`, `FilterActionButton` | 접히는 제목/월 요약과 고정 보기·필터 한 줄, 활성 조건명·별도 X 초기화 |
 | `feature/history/ui/HistoryScrollLayout.kt` | `HistoryScrollLayout` | 기존 월별 목록/달력의 nested scroll을 받아 요약만 접고 도구 행은 고정. 월/검색/탭 재클릭/FAB 복원 |
 | `feature/history/ui/HistoryCalendar.kt` | `rememberCalendarToday`, `BillingCycleCalendarView`, `CalendarDayCell`, `CalendarAmountText` | 복귀 시 오늘 날짜 갱신. 큰 글자에 맞춘 셀 높이·월 세로 스크롤. 7열 금액의 실제 폭을 측정해 부호·만/억 단위와 정확한 원 단위 접근성 설명을 보존 |
 | `feature/history/ui/HistoryFilter.kt` | `FilterBottomSheet` | 임시 필터 상태와 시트 조합/적용 |
 | `feature/history/ui/HistoryFilterControls.kt` | `FilterTransactionTypeSelector`, `FilterTypeTile`, `FilterGuideCard`, `FilterNoticeCard`, `FilterOptionPillRow`, `FilterOptionPill`, `FilterCategoryChipGroup`, `CategoryChoiceChip`, `FilterCategorySummaryRow` | 유형/옵션/카테고리 선택 UI |
 | `feature/history/ui/HistoryFilterPickers.kt` | `CardFilterListBottomSheet`, `CategoryFilterListBottomSheet`, `CategoryFilterListRow` | 카드/카테고리 전체 목록 선택 |
-| `feature/chat/ui/ChatScreen.kt` | `ChatScreen` | 상태 수집과 대화 목록/방 전환 |
+| `feature/chat/ui/ChatScreen.kt` | `ChatScreen` | 분석·지난 대화·질문 전환, 원격 전송 확인과 변경 제안 |
+| `feature/chat/analysis/AnalysisDashboard.kt` | `AnalysisDashboard`, `AnalysisContent`, `AnalysisCard`, `AnalysisRow`, `AnalysisNote`, `periodText`, `won` | 비교 가능 여부, 대기·제외한 환불, 미분류·중복·이체 후보, 질문 진입 |
+| `feature/chat/analysis/AnalysisSummary.kt` | `AnalysisSummary`, `comparisonMessage` | 두 기간 비교, 순지출과 결제액 전환, 환불 영향 |
+| `feature/chat/analysis/AnalysisChanges.kt` | `AnalysisChanges`, `CategoryDifference`, `PeriodComparison`, `PeriodPane` | 카테고리별 증감과 기간별 거래, 전체 내역 진입 |
+| `feature/chat/analysis/AnalysisPeriod.kt` | `PeriodLabel`, `shortPeriod` | 기간별 날짜, 도형, 밝은 화면과 어두운 화면의 색 |
+| `feature/chat/analysis/AnalysisEvidence.kt` | `AnalysisEvidence`, `EvidenceRow` | 기간별 원거래와 연결한 환불을 구분해 편집·확인으로 진입 |
+| `feature/chat/ui/ChatChangeDialog.kt` | `ChatChangeDialog`, `ChangeDetails`, `paymentText` | 변경 전후 행을 모두 미선택으로 시작하고 선택 항목만 승인 |
 | `feature/chat/ui/ChatRoomListView.kt` | `ChatRoomListView`, `SessionItem` | 새 질문 CTA, 기존 대화와 삭제 진입 |
 | `feature/chat/ui/ChatRoomView.kt` | `ChatRoomView` | 메시지 목록/입력/전송 화면 |
 | `feature/chat/ui/ChatGuideQuestions.kt` | `GuideQuestionsOverlay` | 질문 가이드 |
-| `feature/chat/ui/ChatMessageBubble.kt` | `ChatBubble` | 메시지 카드 |
+| `feature/chat/ui/ChatMessageBubble.kt` | `ChatBubble` | 기기 조회와 AI 응답을 구분하는 메시지 카드 |
 | `feature/chat/ui/ChatTypingIndicator.kt` | `TypingIndicator` | 응답 진행 표시 |
 | `feature/chat/ui/ChatRetryButton.kt` | `RetryButton` | 오류 재시도 |
 | `feature/chat/ui/ChatRewardAdDialog.kt` | `RewardAdDialog` | 크레딧 충전 광고 안내 |
@@ -128,15 +149,16 @@ status: draft
 | `feature/settings/ui/SettingsScreen.kt` | `SettingsScreen` | 탭 진입, launcher, state/intent 연결 |
 | `feature/settings/ui/SettingsDisplaySection.kt` | `SettingsDisplaySection` | 테마/화면 설정 |
 | `feature/settings/ui/SettingsBudgetSection.kt` | `SettingsBudgetSection` | 월 시작일/예산 메뉴 |
-| `feature/settings/ui/SettingsCreditSection.kt` | `SettingsCreditSection` | AI 크레딧 메뉴 |
-| `feature/settings/ui/SettingsCategorySection.kt` | `SettingsCategorySection` | 카테고리/거래처/SMS 설정 메뉴 |
+| `feature/settings/ui/SettingsCreditSection.kt` | `SettingsCreditSection` | AI 크레딧 메뉴와 잔액 화면의 단색 지갑은 `ic_notification` 사용 |
+| `feature/settings/ui/SettingsCategorySection.kt` | `SettingsCategorySection` | 카테고리와 거래처 관리, 배포용 OpenAI 자동 분류 설정 |
+| `feature/settings/ui/PlayAiConsentDialog.kt` | `PlayAiConsentDialog` | 분류와 가게명 비교를 위한 OpenAI 전송 안내, 동의와 철회 |
 | `feature/settings/ui/SettingsDataSection.kt` | `SettingsDataSection` | 동기화/백업/복원/삭제 메뉴 |
 | `feature/settings/ui/SettingsAppSection.kt` | `SettingsAppSection` | 앱 정보 메뉴 |
 | `feature/settings/ui/SettingsDialogs.kt` | `SettingsDialogs` | activeDialog 분기와 이벤트 연결 |
 | `feature/settings/ui/SettingsLoadingOverlay.kt` | `SettingsLoadingOverlay` | 장기 작업 진행 표시 |
 | `feature/categorysettings/ui/CategorySettingsScreen.kt` | `CategorySettingsScreen`, `CategoryTypeTabRow`, `CategoryListItem` | 공통 세그먼트 기반 유형 선택, 카테고리 목록/삭제 |
 | `feature/smssettings/ui/SmsSettingsScreen.kt` | `SmsSettingsScreen` | route/title/back과 하위 화면 조합 |
-| `feature/smssettings/ui/SmsSettingsMainContent.kt` | `SmsSettingsMainContent` | SMS 설정 요약/동기화/관리 메뉴 |
+| `feature/smssettings/ui/SmsSettingsMainContent.kt` | `SmsSettingsMainContent` | SMS 설정 요약/동기화/관리 메뉴. 제외 카드 아이콘은 `ic_notification` 사용 |
 | `feature/smssettings/ui/BlockedPhraseManageScreen.kt` | `BlockedPhraseManageScreen`, `BlockedPhraseItem` | 제외 문구 관리 |
 | `feature/smssettings/ui/BlockedSenderManageScreen.kt` | `BlockedSenderManageScreen` | 차단 발신자 관리 |
 | `feature/smssettings/ui/ExcludedCardManageScreen.kt` | `ExcludedCardManageScreen`, `ExcludedCardItem` | 제외 카드 관리 |
@@ -157,7 +179,7 @@ status: draft
 
 - 홈 누적 추이의 현재/이전 월 범례는 월만 표시한다. 상단 월 선택과 실제 비교 기간은 연도를 유지한다.
 
-- 다가올 고정 지출은 현재 회계월의 오늘 거래 다음, 홈 최하단에 표시한다. 실제 소비 확인을 먼저 두며 후보 없음 숨김·근거 거래 진입·80dp 하단 여백은 유지한다.
+- 현재 회계월 홈 최하단에 다가올 고정 지출을 최대 3건 표시한다. 전체 보기에서 월 시작일 기준 납부 현황을 연다. 미리보기 없이 이번 기간 내역만 있으면 전체 보기 버튼을 유지한다. 둘 다 없으면 숨긴다. 근거 거래 진입과 80dp 하단 여백은 유지한다.
 
 - 최신 색상은 `9b4b4bf`의 팔레트를 따른다. 공통 수입은 라이트 `#137FEC`·다크 `#3AC977`, 지출은 공통 `#EF4444`다. 홈 그라데이션의 큰 금액은 흰색, 수입은 흰색 80%, 점은 흰색 50%다. 통계 제외 금액은 보조색과 태그로 구분하고 고정 태그는 Coral을 사용한다. 편집은 지출 `FriendlyMoneyColors.Coral`, 수입 `FriendlyMoneyColors.Mint`, 이체 `FriendlyMoneyColors.Sky`를 사용한다. 기능·배치·차트 비교선은 유지한다. 이번 색상 복원의 실행 결과는 [후속 통합 검증 기록](../project-context/08-home-ledger-ux-validation-20260909.md)의 색상 복원 절을 따른다.
 

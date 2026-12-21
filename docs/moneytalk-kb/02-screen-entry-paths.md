@@ -32,7 +32,7 @@ status: draft
 | App Shell | 온보딩/권한 완료 후 자동 진입 | `MainActivity` -> `MoneyTalkApp` -> `NavGraph` | start destination `home` | [app-shell/README.md](app-shell/README.md) |
 | 홈 | 하단 탭 `홈`, 또는 앱 최초 Main 진입 | `NavGraph` -> `HomeScreen` | `Screen.Home.route = "home"` | [home/README.md](home/README.md) |
 | 가계부 | 하단 탭 `가계부` | `NavGraph` -> `HistoryScreen` | `Screen.History.route = "history?category={category}"`, 기본 진입은 `history` | [history/README.md](history/README.md) |
-| 인사이트 | 하단 탭 `인사이트` | `NavGraph` -> `ChatScreen` | `Screen.Chat.route = "chat"` | [chat/README.md](chat/README.md) |
+| 분석 | 하단 탭 `분석` | `NavGraph` -> `ChatScreen` -> `AnalysisDashboard` | `Screen.Chat.route = "chat"` | [chat/README.md](chat/README.md) |
 | 설정 | 하단 탭 `설정` | `NavGraph` -> `SettingsScreen` | `Screen.Settings.route = "settings"` | [settings/README.md](settings/README.md) |
 
 ## 보조 화면 Activity
@@ -77,7 +77,7 @@ status: draft
 ## QA 순서 제안
 
 1. `IntroActivity` launcher 실행 후 `MainActivity` 진입 여부 확인.
-2. 하단 탭 `홈 -> 가계부 -> 인사이트 -> 설정` 순서로 이동.
+2. 하단 탭 `홈 -> 가계부 -> 분석 -> 설정` 순서로 이동.
 3. `설정`에서 `AI 크레딧`, `카테고리 설정`, `거래처 규칙`, `문자 설정` 진입 확인.
 4. `문자 설정` 내부에서 `수신거부 문구 관리`, `수신거부 전화번호 관리`, `제외 카드 관리` 이동 확인.
 5. 데이터가 있는 기기에서는 `홈` 카테고리 선택, `가계부` 달력 날짜 선택, 거래 카드 선택으로 보조 화면 진입 확인.
