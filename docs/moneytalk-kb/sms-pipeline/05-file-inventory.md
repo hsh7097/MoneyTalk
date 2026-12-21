@@ -15,14 +15,18 @@ status: draft
 | `SmsSyncCoordinator.kt` | 배치 파싱 외부 진입점 | 파싱 순서, Fast Path fallback | 핵심 |
 | `SmsPipeline.kt` | Vector/LLM fallback orchestration | 미매칭 처리, batch extraction | 핵심 |
 | `SmsPipelineModels.kt` | 파이프라인 모델 | model field 변경 | 핵심 후보 |
+| `SmsFilter.kt` | 수신번호 정규화와 은행별 대표번호 별칭 | 국가코드, 삭제 이력 ID 호환 | 핵심 |
 | `SmsPreFilter.kt` | 비거래성 SMS 사전 필터 | 누락/과필터 문제 | 핵심 후보 |
 | `SmsIncomeFilter.kt` | PAYMENT/INCOME/SKIP 분류 | 수입/결제 분류 문제 | 핵심 |
+| `RefundSmsPolicy.kt`, `IncomeAmountParser.kt` | 환불 상태·거래액·잔액 분리 | 부분취소와 금액 없는 안내 | 핵심 |
+| `RefundIncomeSemanticDedupe.kt`, `KbCheckCardPayments.kt` | 서로 다른 발신 경로의 거래 대응 | 문자·알림 및 국민체크 이중 수신 | 핵심 |
+| `SmsReviewService.kt` | 기간별 기기 대조와 선택 복구 | 예약 처리·실패·누락 구분, 확인 직전 재검증 | 핵심 |
 | `SmsRegexRuleMatcher.kt` | sender regex Fast Path | 룰 매칭 문제 | 핵심 |
 | `SmsPatternMatcher.kt` | 벡터 패턴 매칭 | 유사도/regex fallback | 핵심 |
 | `SmsGroupClassifier.kt` | 미매칭 그룹핑과 LLM regex 생성 | 신규 패턴 처리 | 핵심 |
 | `GeminiSmsExtractor.kt` | LLM 추출과 regex 생성 | Gemini 추출 변경 | 핵심 |
-| `SmsSensitiveDataSanitizer.kt` | 외부 처리 전 직접 식별정보 최소화 | Gemini/RTDB 개인정보 경로 | 핵심 |
-| `SmsOriginSampleCollector.kt` | RTDB 성공/실패 표본과 원문 수집 gate | `sms_origin`, `send_origin_message` 변경 | 핵심 |
+| `SmsSensitiveDataSanitizer.kt` | 문자 분석 전 직접 식별정보 최소화 | Gemini 요청 | 핵심 |
+| `SmsRuleCounters.kt` | release·personal의 금융사·처리 단계별 건수 집계 | `sms_origin/aggregate_v3` 고정 경로 | 핵심 |
 | `SmsReaderV2.kt` | SMS/MMS/RCS 원본 읽기 | provider read 문제 | 핵심 |
 | `SmsSyncMessageReader.kt` | 동기화 기간 원본 읽기 래퍼 | 기간 동기화 문제 | 핵심 후보 |
 | `SmsInstantProcessor.kt` | 실시간 1건 처리 | receiver/notification 즉시 저장 | 핵심 후보 |

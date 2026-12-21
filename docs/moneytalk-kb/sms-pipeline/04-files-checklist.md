@@ -17,7 +17,8 @@ status: draft
 - 동기화 범위 또는 coverage 기록에 영향이 있는가?
 - DB 저장, 중복 제거, UI refresh까지 이어지는 변경인가?
 - sender regex Fast Path 룰 변경이면 [06-rule-json-guide.md](06-rule-json-guide.md)를 먼저 확인했는가?
-- SMS가 Gemini/RTDB로 전송되면 직접 식별정보 최소화, 권한 고지, `send_origin_message` 운영값을 함께 확인했는가?
+- Gemini 요청의 식별정보 최소화와 권한 고지를 확인했는가? release·personal에서 RTDB `/sms_origin/aggregate_v3`의 고정 금융사·이벤트별 건수만 원자적으로 증가하고 debug에서는 전송하지 않는가?
+- 진단 경로와 값에 원문, 가린 문자 일부, 발신번호, 추출 필드, 식별자나 거래 상세가 포함되지 않는가?
 
 ## 빠른 파일 찾기
 
@@ -29,5 +30,5 @@ status: draft
 | 수입 | `SmsIncomeFilter.kt`, `SmsIncomeParser.kt` |
 | 원본 읽기 | `SmsReaderV2.kt`, `SmsSyncMessageReader.kt` |
 | 실시간 | `SmsInstantProcessor.kt`, `receiver/*` |
-| 외부 AI/RTDB 표본 | `SmsSensitiveDataSanitizer.kt`, `SmsOriginSampleCollector.kt`, `PremiumManager.kt`, [06-rule-json-guide.md](06-rule-json-guide.md) |
+| 외부 AI와 문자 진단 전송 확인 | `SmsRuleCounters.kt`, `SmsSensitiveDataSanitizer.kt`, `GeminiSmsExtractor.kt`, [진단 정책](06-rule-json-guide.md), [권한 고지](../onboarding/01-sms-permission-policy.md) |
 | 저장 결과 | `MainViewModel.kt`, `finance-data` KB |
