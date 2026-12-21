@@ -3,22 +3,15 @@ package com.sanha.moneytalk.feature.home.recurring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,15 +30,15 @@ import java.time.LocalDate
 import java.util.Locale
 
 /** 예상 지출 상위 3건과 전체 목록. 클릭하면 예측의 근거인 실제 거래 ID를 전달한다. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecurringExpenseForecastCard(
     forecast: RecurringExpenseForecast,
     onTransactionClick: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canCompare: Boolean = false
 ) {
-    if (forecast.items.isEmpty()) return
-    var showAll by remember(forecast.asOfDate) { mutableStateOf(false) }
+    if (forecast.items.isEmpty() && forecast.period.payments.isEmpty()) return
+    var showAll by remember(forecast.asOfDate, forecast.period.start) { mutableStateOf(false) }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -58,56 +51,35 @@ fun RecurringExpenseForecastCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            RecurringExpenseHeader(forecast)
-            forecast.items.take(3).forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider()
-                RecurringExpenseRow(item, onTransactionClick)
-            }
-            Text(
-                text = stringResource(R.string.home_recurring_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (forecast.items.size > 3) {
-                TextButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.home_recurring_show_all, forecast.items.size))
-                }
-            }
-        }
-    }
-
-    if (showAll) {
-        ModalBottomSheet(
-            onDismissRequest = { showAll = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            if (forecast.items.isNotEmpty()) {
                 RecurringExpenseHeader(forecast)
+                forecast.items.take(3).forEachIndexed { index, item ->
+                    if (index > 0) HorizontalDivider()
+                    RecurringExpenseRow(item, onTransactionClick, item.expectedDate > forecast.period.endInclusive)
+                }
                 Text(
                     text = stringResource(R.string.home_recurring_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(forecast.items, key = { it.sourceExpenseId }) { item ->
-                    RecurringExpenseRow(item) { expenseId ->
-                        showAll = false
-                        onTransactionClick(expenseId)
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(top = 12.dp))
+            TextButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.home_recurring_show_all))
+            }
+        }
+    }
+
+    if (showAll) {
+        RecurringPeriodSheet(onDismiss = { showAll = false }) {
+            RecurringPeriodDetails(
+                forecast = forecast,
+                canCompare = canCompare,
+                onClose = { showAll = false },
+                onTransactionClick = { id ->
+                    showAll = false
+                    onTransactionClick(id)
                 }
-            }
-            TextButton(onClick = { showAll = false }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.common_close))
-            }
+            )
         }
     }
 }
@@ -135,13 +107,31 @@ private fun RecurringExpenseHeader(forecast: RecurringExpenseForecast) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.moneyTalkColors.expense
         )
+        if (forecast.variableCount > 0) {
+            if (forecast.items.size > forecast.variableCount) {
+                Text(
+                    stringResource(
+                        R.string.home_recurring_regular_total, forecast.items.size - forecast.variableCount,
+                        recurringAmount(forecast.totalExpectedAmount - forecast.variableAmount)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            Text(
+                stringResource(
+                    R.string.home_recurring_variable_total, forecast.variableCount, recurringAmount(forecast.variableAmount)
+                ),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
     }
 }
 
 @Composable
-private fun RecurringExpenseRow(
+internal fun RecurringExpenseRow(
     item: RecurringExpenseForecastItem,
-    onTransactionClick: (Long) -> Unit
+    onTransactionClick: (Long) -> Unit,
+    nextPeriod: Boolean = false
 ) {
     Column(
         modifier = Modifier
@@ -164,7 +154,10 @@ private fun RecurringExpenseRow(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = stringResource(R.string.home_recurring_expected_date, recurringDate(item.expectedDate)),
+                text = stringResource(
+                    if (nextPeriod) R.string.home_recurring_next_date else R.string.home_recurring_expected_date,
+                    recurringDate(item.expectedDate)
+                ),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -177,7 +170,10 @@ private fun RecurringExpenseRow(
             )
         }
         Text(
-            text = stringResource(R.string.home_recurring_evidence, item.observedMonthCount),
+            text = stringResource(
+                if (item.isVariableAmount) R.string.home_recurring_variable_evidence else R.string.home_recurring_evidence,
+                item.observedMonthCount
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -185,11 +181,11 @@ private fun RecurringExpenseRow(
 }
 
 @Composable
-private fun recurringDate(date: LocalDate): String =
+internal fun recurringDate(date: LocalDate): String =
     stringResource(R.string.home_recurring_date, date.monthValue, date.dayOfMonth)
 
 @Composable
-private fun recurringAmount(amount: Long): String = stringResource(
+internal fun recurringAmount(amount: Long): String = stringResource(
     R.string.home_recurring_amount,
     NumberFormat.getNumberInstance(Locale.getDefault()).format(amount)
 )

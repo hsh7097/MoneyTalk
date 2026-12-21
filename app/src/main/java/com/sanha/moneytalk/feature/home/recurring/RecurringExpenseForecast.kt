@@ -6,10 +6,12 @@ import java.time.LocalDate
 data class RecurringExpenseForecast(
     val asOfDate: LocalDate,
     val untilDate: LocalDate,
-    val items: List<RecurringExpenseForecastItem>
+    val items: List<RecurringExpenseForecastItem>,
+    val period: RecurringExpensePeriod
 ) {
-    val totalExpectedAmount: Long
-        get() = items.sumOf { it.expectedAmount }
+    val totalExpectedAmount = items.sumOf { it.expectedAmount }
+    val variableCount = items.count { it.isVariableAmount }
+    val variableAmount = items.sumOf { if (it.isVariableAmount) it.expectedAmount else 0L }
 }
 
 data class RecurringExpenseForecastItem(
@@ -20,5 +22,6 @@ data class RecurringExpenseForecastItem(
     val expectedDate: LocalDate,
     val expectedAmount: Long,
     val lastPaymentDate: LocalDate,
-    val observedMonthCount: Int
+    val observedMonthCount: Int,
+    val isVariableAmount: Boolean = false
 )
