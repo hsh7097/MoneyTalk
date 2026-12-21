@@ -91,7 +91,7 @@
             android:name=".feature.intro.ui.IntroActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.MoneyTalk">
+            android:theme="@style/Theme.MoneyTalk.Intro">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
