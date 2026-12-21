@@ -2,6 +2,7 @@ package com.sanha.moneytalk.core.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -20,10 +21,19 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "incomes",
+    foreignKeys = [ForeignKey(
+        entity = ExpenseEntity::class,
+        parentColumns = ["smsId"],
+        childColumns = ["transferPeerSmsId"],
+        onUpdate = ForeignKey.CASCADE,
+        onDelete = ForeignKey.SET_NULL
+    )],
     indices = [
         Index(value = ["smsId"], unique = true),
         Index(value = ["dateTime"]),
-        Index(value = ["senderAddress"])
+        Index(value = ["senderAddress"]),
+        Index(value = ["refundExpenseSmsId"]),
+        Index(value = ["transferPeerSmsId"], unique = true)
     ]
 )
 data class IncomeEntity(
@@ -68,5 +78,15 @@ data class IncomeEntity(
     val category: String = "미분류",
 
     /** 레코드 생성 시간 */
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+
+    /** 원결제의 고유 키. Room 행 번호가 바뀌는 백업 복원에도 연결을 유지한다. */
+    val refundExpenseSmsId: String? = null,
+
+    /** 쌍으로 확인한 내 계좌 이체. 원본 분류와 수동 통계 제외 설정은 건드리지 않는다. */
+    val transferPeerSmsId: String? = null,
+
+    /** 연결 전 환불의 확인 목록에서만 숨긴다. 수입·지출 집계와 무관하다. */
+    @ColumnInfo(defaultValue = "0")
+    val refundReviewDismissed: Boolean = false
 )

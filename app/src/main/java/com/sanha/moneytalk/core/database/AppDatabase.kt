@@ -11,6 +11,7 @@ import com.sanha.moneytalk.core.database.dao.ChatDao
 import com.sanha.moneytalk.core.database.dao.ExpenseDao
 import com.sanha.moneytalk.core.database.dao.FinancialAppCandidateDao
 import com.sanha.moneytalk.core.database.dao.IncomeDao
+import com.sanha.moneytalk.core.database.dao.OwnTransferDao
 import com.sanha.moneytalk.core.database.dao.OwnedCardDao
 import com.sanha.moneytalk.core.database.dao.SmsBlockedSenderDao
 import com.sanha.moneytalk.core.database.dao.SmsChannelProbeLogDao
@@ -40,6 +41,7 @@ import com.sanha.moneytalk.core.database.entity.SmsRegexRuleEntity
 import com.sanha.moneytalk.core.database.entity.StoreEmbeddingEntity
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
 import com.sanha.moneytalk.core.database.entity.SyncCoverageEntity
+import com.sanha.moneytalk.core.database.entity.TransferPairKey
 
 /**
  * MoneyTalk 앱의 Room 데이터베이스 정의
@@ -72,6 +74,7 @@ import com.sanha.moneytalk.core.database.entity.SyncCoverageEntity
     entities = [
         ExpenseEntity::class,
         IncomeEntity::class,
+        TransferPairKey::class,
         BudgetEntity::class,
         ChatEntity::class,
         ChatSessionEntity::class,
@@ -90,7 +93,7 @@ import com.sanha.moneytalk.core.database.entity.SyncCoverageEntity
         AiCreditBalanceEntity::class,
         AiCreditLedgerEntity::class
     ],
-    version = 8,
+    version = 11,
     exportSchema = false
 )
 @TypeConverters(FloatListConverter::class)
@@ -101,6 +104,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** 수입 내역 DAO */
     abstract fun incomeDao(): IncomeDao
+
+    abstract fun ownTransferDao(): OwnTransferDao
 
     /** 예산 관리 DAO */
     abstract fun budgetDao(): BudgetDao
@@ -313,6 +318,41 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_ai_credit_ledger_purchaseToken ON ai_credit_ledger(purchaseToken)"
                 )
+            }
+        }
+
+        val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE incomes ADD COLUMN refundExpenseSmsId TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_incomes_refundExpenseSmsId ON incomes(refundExpenseSmsId)")
+            }
+        }
+
+        val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // 양쪽의 기존 smsId 고유 인덱스를 사용한다. 기존 거래에는 확인되지 않은 연결을 만들지 않는다.
+                for ((table, peer) in listOf("expenses" to "incomes", "incomes" to "expenses")) {
+                    db.execSQL(
+                        "ALTER TABLE $table ADD COLUMN transferPeerSmsId TEXT " +
+                            "REFERENCES $peer(smsId) ON UPDATE CASCADE ON DELETE SET NULL"
+                    )
+                    db.execSQL("CREATE UNIQUE INDEX index_${table}_transferPeerSmsId ON $table(transferPeerSmsId)")
+                }
+                db.execSQL(
+                    """CREATE TABLE dismissed_transfers (
+                        withdrawalKey TEXT NOT NULL, depositKey TEXT NOT NULL,
+                        PRIMARY KEY(withdrawalKey, depositKey),
+                        FOREIGN KEY(withdrawalKey) REFERENCES expenses(smsId) ON UPDATE CASCADE ON DELETE CASCADE,
+                        FOREIGN KEY(depositKey) REFERENCES incomes(smsId) ON UPDATE CASCADE ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL("CREATE INDEX index_dismissed_transfers_depositKey ON dismissed_transfers(depositKey)")
+            }
+        }
+
+        val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE incomes ADD COLUMN refundReviewDismissed INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

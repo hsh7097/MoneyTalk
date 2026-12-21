@@ -2,6 +2,7 @@ package com.sanha.moneytalk.core.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -21,13 +22,21 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "expenses",
+    foreignKeys = [ForeignKey(
+        entity = IncomeEntity::class,
+        parentColumns = ["smsId"],
+        childColumns = ["transferPeerSmsId"],
+        onUpdate = ForeignKey.CASCADE,
+        onDelete = ForeignKey.SET_NULL
+    )],
     indices = [
         Index(value = ["smsId"], unique = true),
         Index(value = ["dateTime"]),
         Index(value = ["category"]),
         Index(value = ["cardName"]),
         Index(value = ["senderAddress"]),
-        Index(value = ["storeName", "dateTime"])
+        Index(value = ["storeName", "dateTime"]),
+        Index(value = ["transferPeerSmsId"], unique = true)
     ]
 )
 data class ExpenseEntity(
@@ -78,5 +87,8 @@ data class ExpenseEntity(
     val transferDirection: String = "",
 
     /** 레코드 생성 시간 */
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+
+    /** 쌍으로 확인한 내 계좌 이체. 원본 분류와 수동 통계 제외 설정은 건드리지 않는다. */
+    val transferPeerSmsId: String? = null
 )

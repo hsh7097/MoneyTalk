@@ -6,6 +6,8 @@ import com.sanha.moneytalk.core.database.dao.ExpenseDao
 import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.dao.MonthlySum
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.datastore.SettingsDataStore
+import com.sanha.moneytalk.core.recurring.withRecurringRule
 import com.sanha.moneytalk.core.sms.TransactionSemanticDedupe
 import com.sanha.moneytalk.core.util.CardNameNormalizer
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +28,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class ExpenseRepository @Inject constructor(
-    private val expenseDao: ExpenseDao
+    private val expenseDao: ExpenseDao,
+    private val settings: SettingsDataStore? = null
 ) {
     /** 모든 지출 목록을 Flow로 조회 (실시간 관찰) */
     fun getAllExpenses(): Flow<List<ExpenseEntity>> = expenseDao.getAllExpenses()
@@ -81,9 +84,16 @@ class ExpenseRepository @Inject constructor(
     suspend fun insertIngested(
         expense: ExpenseEntity,
         reconcileExisting: Boolean = false
-    ): ExpenseIngestionResult = expenseDao.insertIngested(expense, reconcileExisting)
+    ): ExpenseIngestionResult {
+        val rules = settings?.recurring?.rulesForIngestion().orEmpty()
+        return expenseDao.insertIngested(expense.withRecurringRule(rules), reconcileExisting)
+    }
 
-    suspend fun insertAllIngested(expenses: List<ExpenseEntity>) = expenseDao.insertAllIngested(expenses)
+    suspend fun insertAllIngested(expenses: List<ExpenseEntity>): List<ExpenseIngestionResult> {
+        val rules = settings?.recurring?.rulesForIngestion().orEmpty()
+        val rows = if (rules.isEmpty()) expenses else expenses.map { it.withRecurringRule(rules) }
+        return expenseDao.insertAllIngested(rows)
+    }
 
     /** 지출 항목 수정 */
     suspend fun update(expense: ExpenseEntity) = expenseDao.update(expense)
@@ -224,6 +234,9 @@ class ExpenseRepository @Inject constructor(
     suspend fun getUncategorizedExpenses(limit: Int): List<ExpenseEntity> =
         expenseDao.getUncategorizedExpenses(limit)
 
+    suspend fun classifyUnclassifiedStore(storeName: String, newCategory: String): Int =
+        expenseDao.classifyUnclassifiedStore(storeName, newCategory)
+
     /** 가게명으로 카테고리 일괄 변경 (학습 효과: 동일 가게 모두 변경) */
     suspend fun updateCategoryByStoreName(storeName: String, newCategory: String): Int =
         expenseDao.updateCategoryByStoreName(storeName, newCategory)
@@ -271,10 +284,9 @@ class ExpenseRepository @Inject constructor(
     /** 중복 데이터 조회 (정확 중복 + SMS/앱 알림 교차 소스 중복) */
     suspend fun getDuplicateExpenses(): List<ExpenseEntity> {
         val exactDuplicates = expenseDao.getDuplicateExpenses()
-        val allExpenses = expenseDao.getAllExpensesOnce()
-        val crossSourceDuplicateIds = findCrossSourceDuplicateIds(allExpenses)
-        val crossSourceDuplicates = allExpenses.filter { it.id in crossSourceDuplicateIds }
-        return (exactDuplicates + crossSourceDuplicates).distinctBy { it.id }
+        val sourceDuplicates = findSourceDuplicates(expenseDao.getAllExpensesOnce())
+            .map { it.second }.filterNot { expenseDao.hasLinkedRefund(it.smsId) }
+        return (exactDuplicates + sourceDuplicates).distinctBy { it.id }
     }
 
     /**
@@ -284,13 +296,12 @@ class ExpenseRepository @Inject constructor(
      */
     suspend fun deleteDuplicates(): Int {
         val exactDeleted = expenseDao.deleteDuplicates()
-        val crossSourceDuplicateIds = findCrossSourceDuplicateIds(expenseDao.getAllExpensesOnce())
-        crossSourceDuplicateIds.forEach { id -> expenseDao.deleteById(id) }
-        return exactDeleted + crossSourceDuplicateIds.size
+        val sourceDuplicates = findSourceDuplicates(expenseDao.getAllExpensesOnce())
+        return exactDeleted + sourceDuplicates.count { (keep, remove) -> expenseDao.mergeSourceDuplicate(keep, remove) }
     }
 
-    private fun findCrossSourceDuplicateIds(expenses: List<ExpenseEntity>): Set<Long> {
-        val deleteIds = linkedSetOf<Long>()
+    private fun findSourceDuplicates(expenses: List<ExpenseEntity>): List<Pair<ExpenseEntity, ExpenseEntity>> {
+        val duplicates = mutableMapOf<Long, Pair<ExpenseEntity, ExpenseEntity>>()
         val groupedExpenses = expenses
             .filter { it.id > 0L }
             .groupBy { expense ->
@@ -302,7 +313,7 @@ class ExpenseRepository @Inject constructor(
         groupedExpenses.values.forEach { group ->
             val sortedGroup = group.sortedBy { it.dateTime }
             sortedGroup.forEachIndexed { index, current ->
-                if (current.id in deleteIds) return@forEachIndexed
+                if (current.id in duplicates) return@forEachIndexed
 
                 for (nextIndex in index + 1 until sortedGroup.size) {
                     val next = sortedGroup[nextIndex]
@@ -310,22 +321,25 @@ class ExpenseRepository @Inject constructor(
                     if (timeDiff > TransactionSemanticDedupe.CROSS_SOURCE_WINDOW_MS) {
                         break
                     }
-                    if (next.id in deleteIds) continue
-                    if (!TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(current, next)) {
-                        continue
-                    }
-
-                    val appGeneratedDuplicate =
-                        if (TransactionSemanticDedupe.isAppGenerated(current)) {
-                            current
-                        } else {
-                            next
+                    if (next.id in duplicates) continue
+                    val (keep, remove) = when {
+                        TransactionSemanticDedupe.isSameSmsRedelivery(current, next) -> {
+                            if (current.memo.isNullOrBlank() && !next.memo.isNullOrBlank()) next to current else current to next
                         }
-                    deleteIds += appGeneratedDuplicate.id
+                        TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(current, next) -> {
+                            if (TransactionSemanticDedupe.isAppGenerated(current)) next to current else current to next
+                        }
+                        else -> continue
+                    }
+                    if (!remove.memo.isNullOrBlank() || remove.isFixed != keep.isFixed ||
+                        remove.isExcludedFromStats != keep.isExcludedFromStats
+                    ) continue
+                    duplicates[remove.id] = keep to remove
+                    if (remove.id == current.id) break
                 }
             }
         }
-        return deleteIds
+        return duplicates.values.toList()
     }
 
     /**

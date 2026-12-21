@@ -7,8 +7,10 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
+import com.sanha.moneytalk.core.sms.RefundIncomeSemanticDedupe
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -31,15 +33,85 @@ interface IncomeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(income: IncomeEntity): Long
 
-    /** 자동 수집은 DB 쓰기 차례를 얻은 뒤 삭제 기록을 다시 확인한다. 수동/복원 삽입과 분리한다. */
+    /** 자동 수집은 DB 쓰기 차례를 얻은 뒤 삭제 기록과 사용자가 방금 변경한 연결을 다시 확인한다. */
     @Transaction
-    suspend fun insertIngested(income: IncomeEntity): Long? {
-        if (income.smsId?.let(DeletedSmsTracker::isDeleted) == true) return null
-        return insert(income)
+    suspend fun insertIngested(income: IncomeEntity): Long? = reconcileIngested(income, null)
+
+    @Transaction
+    suspend fun reconcileIngested(income: IncomeEntity, duplicateId: Long?): Long? {
+        val key = income.smsId
+        if (key?.let(DeletedSmsTracker::isDeleted) == true) return null
+        val current = if (income.id > 0) getIncomeById(income.id) ?: return null else null
+        val existingId = key?.let { getIncomeBySmsId(it)?.id }
+        if (existingId != null && existingId != current?.id) return null
+        if (current == null) return insert(
+            income.copy(refundExpenseSmsId = null, transferPeerSmsId = null, refundReviewDismissed = false)
+        )
+
+        val other = duplicateId?.takeIf { it != current.id }?.let { getIncomeById(it) ?: return null }
+        if (current.transferPeerSmsId != null || other?.transferPeerSmsId != null) return null
+        if (other != null && !RefundIncomeSemanticDedupe.isPotentialDuplicate(income, other)) return null
+        val links = listOfNotNull(current.refundExpenseSmsId, other?.refundExpenseSmsId).distinct()
+        if (links.size > 1) return null
+        val hasRefund = current.type == "환불" || income.type == "환불" || other?.type == "환불"
+        val sameMessage = current.smsId == key && current.originalSms == income.originalSms
+        // 동일 원문의 재수집으로 수정 금액·날짜·메모를 되돌리거나 해제한 연결을 복원하지 않는다.
+        val updated = (if (sameMessage) current else income).copy(
+            type = if (hasRefund) "환불" else current.type,
+            amount = current.amount,
+            dateTime = if (links.isNotEmpty() || sameMessage) current.dateTime else income.dateTime,
+            refundExpenseSmsId = links.singleOrNull().takeIf { hasRefund },
+            refundReviewDismissed = hasRefund && links.isEmpty() &&
+                (current.refundReviewDismissed || other?.refundReviewDismissed == true),
+            transferPeerSmsId = null,
+            memo = current.memo ?: other?.memo,
+            category = current.category,
+            isRecurring = current.isRecurring,
+            recurringDay = current.recurringDay,
+            createdAt = current.createdAt
+        )
+        updateRow(updated)
+        other?.let { deleteById(it.id) }
+        return updated.id
+    }
+
+    /** 중복 정리 후보 선정 이후 연결 또는 사용자 편집이 생기면 그대로 둔다. */
+    @Transaction
+    suspend fun mergeRefundDuplicate(keep: IncomeEntity, remove: IncomeEntity): Boolean {
+        if (keep.transferPeerSmsId != null || remove.transferPeerSmsId != null ||
+            keep.refundExpenseSmsId != null || remove.refundExpenseSmsId != null ||
+            !keep.memo.isNullOrBlank() || !remove.memo.isNullOrBlank()
+        ) return false
+        if (getIncomeById(keep.id) != keep || getIncomeById(remove.id) != remove) return false
+        if (!RefundIncomeSemanticDedupe.isPotentialDuplicate(keep, remove)) return false
+        if (keep.type == "입금" || remove.refundReviewDismissed) {
+            updateRow(keep.copy(type = "환불", refundReviewDismissed = keep.refundReviewDismissed || remove.refundReviewDismissed))
+        }
+        DeletedSmsTracker.linkSameTransaction(keep.smsId, remove.smsId)
+        deleteById(remove.id)
+        return true
     }
 
     @Update
-    suspend fun update(income: IncomeEntity)
+    suspend fun updateRow(income: IncomeEntity)
+
+    @Query("UPDATE expenses SET transferPeerSmsId = NULL WHERE transferPeerSmsId = :deposit")
+    suspend fun clearWithdrawalLink(deposit: String)
+
+    @Transaction
+    suspend fun update(income: IncomeEntity) {
+        val current = getIncomeById(income.id) ?: return
+        val changed = income.amount != current.amount || income.dateTime != current.dateTime || income.type != current.type
+        if (current.transferPeerSmsId != null && changed) current.smsId?.let { clearWithdrawalLink(it) }
+        // 편집 화면을 연 뒤 변경한 확인 상태도 유지한다.
+        updateRow(
+            income.copy(
+                transferPeerSmsId = current.transferPeerSmsId.takeUnless { changed },
+                refundReviewDismissed = current.refundReviewDismissed && income.type == "환불" &&
+                    income.refundExpenseSmsId == null
+            )
+        )
+    }
 
     @Delete
     suspend fun delete(income: IncomeEntity)
@@ -74,18 +146,18 @@ interface IncomeDao {
     @Query("SELECT COUNT(*) FROM incomes")
     suspend fun getIncomeCount(): Int
 
-    @Query("SELECT * FROM incomes WHERE isRecurring = 1")
+    @Query("SELECT * FROM incomes WHERE transferPeerSmsId IS NULL AND isRecurring = 1")
     fun getRecurringIncomes(): Flow<List<IncomeEntity>>
 
-    @Query("SELECT SUM(amount) FROM incomes WHERE dateTime BETWEEN :startTime AND :endTime")
+    @Query("SELECT SUM(amount) FROM incomes WHERE transferPeerSmsId IS NULL AND type != '환불' AND dateTime BETWEEN :startTime AND :endTime")
     suspend fun getTotalIncomeByDateRange(startTime: Long, endTime: Long): Int?
 
     /** 날짜별 수입 합계 (달력 셀 표시용) - ExpenseDao.getDailyTotals()와 동일 패턴 */
-    @Query("SELECT date(dateTime/1000, 'unixepoch', 'localtime') as date, SUM(amount) as total FROM incomes WHERE dateTime BETWEEN :startTime AND :endTime GROUP BY date ORDER BY date DESC")
+    @Query("SELECT date(dateTime/1000, 'unixepoch', 'localtime') as date, SUM(amount) as total FROM incomes WHERE transferPeerSmsId IS NULL AND type != '환불' AND dateTime BETWEEN :startTime AND :endTime GROUP BY date ORDER BY date DESC")
     suspend fun getDailyTotals(startTime: Long, endTime: Long): List<DailySum>
 
     /** 월별 수입 합계 (6개월 바 차트용) */
-    @Query("SELECT strftime('%Y-%m', dateTime/1000, 'unixepoch', 'localtime') as month, SUM(amount) as total FROM incomes GROUP BY month ORDER BY month DESC")
+    @Query("SELECT strftime('%Y-%m', dateTime/1000, 'unixepoch', 'localtime') as month, SUM(amount) as total FROM incomes WHERE transferPeerSmsId IS NULL AND type != '환불' GROUP BY month ORDER BY month DESC")
     suspend fun getMonthlyTotals(): List<MonthlySum>
 
     @Query("SELECT * FROM incomes WHERE dateTime BETWEEN :startTime AND :endTime ORDER BY dateTime DESC")
@@ -112,6 +184,9 @@ interface IncomeDao {
         """
         DELETE FROM incomes
         WHERE COALESCE(originalSms, '') != ''
+          AND refundExpenseSmsId IS NULL
+          AND transferPeerSmsId IS NULL
+          AND COALESCE(memo, '') = ''
           AND EXISTS (
             SELECT 1 FROM incomes keep
             WHERE keep.amount = incomes.amount
@@ -119,6 +194,10 @@ interface IncomeDao {
               AND replace(lower(keep.senderAddress), ' ', '') =
                   replace(lower(incomes.senderAddress), ' ', '')
               AND COALESCE(keep.originalSms, '') = COALESCE(incomes.originalSms, '')
+              AND NOT (
+                  (incomes.type = '환불' OR keep.type = '환불') AND incomes.smsId IS NOT NULL
+                  AND keep.smsId IS NOT NULL AND incomes.smsId != keep.smsId
+              )
               AND (
                   (keep.smsId IS NOT NULL AND incomes.smsId IS NULL)
                   OR (
@@ -144,6 +223,21 @@ interface IncomeDao {
     )
     suspend fun deleteDuplicates(): Int
 
+    @Query("UPDATE incomes SET type = '환불' WHERE id = :id AND transferPeerSmsId IS NULL AND type = '입금'")
+    suspend fun markRefundDeposit(id: Long)
+
+    @Query("UPDATE incomes SET refundExpenseSmsId = :key WHERE id = :id AND transferPeerSmsId IS NULL AND type = '환불' AND refundReviewDismissed = 0")
+    suspend fun setRefundLink(id: Long, key: String?): Int
+
+    @Query("SELECT * FROM expenses WHERE smsId IN (:keys)")
+    suspend fun refundPurchases(keys: List<String>): List<ExpenseEntity>
+
+    @Query("SELECT * FROM incomes WHERE type = '환불' AND refundExpenseSmsId IN (:keys)")
+    suspend fun refundsForExpenses(keys: List<String>): List<IncomeEntity>
+
+    @Query("SELECT * FROM incomes WHERE type = '환불' AND dateTime BETWEEN :start AND :end ORDER BY dateTime DESC")
+    suspend fun refundsInPeriod(start: Long, end: Long): List<IncomeEntity>
+
     /** 메모 업데이트 */
     @Query("UPDATE incomes SET memo = :memo WHERE id = :incomeId")
     suspend fun updateMemo(incomeId: Long, memo: String?)
@@ -152,17 +246,48 @@ interface IncomeDao {
     @Query("UPDATE incomes SET category = :category WHERE id = :incomeId")
     suspend fun updateCategory(incomeId: Long, category: String)
 
-    /** 미분류 수입 조회 (분류 파이프라인용) */
-    @Query("SELECT * FROM incomes WHERE category = '미분류' ORDER BY dateTime DESC")
-    suspend fun getUnclassifiedIncomes(): List<IncomeEntity>
+    /** 같은 출처·유형·설명의 과거 분류가 모두 일치할 때만 기존 카테고리를 제공한다. */
+    @Query(
+        """
+        SELECT i.id, i.source, i.type, i.description, history.category AS previousCategory
+        FROM incomes AS i
+        LEFT JOIN (
+            SELECT source, type, description, MIN(category) AS category
+            FROM incomes
+            WHERE transferPeerSmsId IS NULL AND type != '환불'
+              AND category != '미분류' AND source != ''
+            GROUP BY source, type, description
+            HAVING COUNT(DISTINCT category) = 1 AND (
+                MIN(category) IN (:incomeCategories)
+                OR MIN(category) IN (SELECT displayName FROM custom_categories WHERE categoryType = 'INCOME')
+            )
+        ) AS history
+        ON i.source = history.source AND i.type = history.type AND i.description = history.description
+        WHERE i.transferPeerSmsId IS NULL AND i.type != '환불' AND i.category = '미분류'
+        ORDER BY i.dateTime DESC
+        """
+    )
+    suspend fun getPendingClassifications(incomeCategories: List<String>): List<PendingIncomeClassification>
 
     /** 미분류 수입 수 조회 */
-    @Query("SELECT COUNT(*) FROM incomes WHERE category = '미분류'")
+    @Query("SELECT COUNT(*) FROM incomes WHERE transferPeerSmsId IS NULL AND type != '환불' AND category = '미분류'")
     suspend fun getUnclassifiedIncomeCount(): Int
 
-    /** source 기준 카테고리 일괄 변경 (미분류 항목만) */
-    @Query("UPDATE incomes SET category = :newCategory WHERE source = :source AND category = '미분류'")
-    suspend fun updateCategoryBySource(source: String, newCategory: String): Int
+    /** 조회 이후 직접 분류하거나 내용을 바꾼 수입, 새로 연결한 이체는 유지한다. */
+    @Query(
+        """
+        UPDATE incomes SET category = :newCategory
+        WHERE id IN (:ids) AND source = :source AND type = :type AND description = :description
+          AND transferPeerSmsId IS NULL AND type != '환불' AND category = '미분류'
+        """
+    )
+    suspend fun classifyPendingIncomes(
+        ids: List<Long>,
+        source: String,
+        type: String,
+        description: String,
+        newCategory: String
+    ): Int
 
     /** 설명/출처 키워드 기준 카테고리 일괄 변경 */
     @Query(
@@ -190,14 +315,23 @@ interface IncomeDao {
     @Query(
         """
         SELECT * FROM incomes
-        WHERE description LIKE '%' || :query || '%'
-           OR type LIKE '%' || :query || '%'
-           OR source LIKE '%' || :query || '%'
-           OR category LIKE '%' || :query || '%'
-           OR memo LIKE '%' || :query || '%'
+        WHERE instr(replace(lower(description), ' ', ''), :text) > 0
+           OR instr(replace(lower(type), ' ', ''), :text) > 0
+           OR instr(replace(lower(source), ' ', ''), :text) > 0
+           OR instr(replace(lower(category), ' ', ''), :text) > 0
+           OR instr(replace(lower(memo), ' ', ''), :text) > 0
+           OR (transferPeerSmsId IS NOT NULL AND :text IN ('내계좌이체', '이체'))
+           OR amount = :amount
+           OR senderAddress IN (:senders)
         ORDER BY dateTime DESC
     """
     )
-    suspend fun searchIncomes(query: String): List<IncomeEntity>
+    suspend fun findIncomeEntries(text: String, amount: Int?, senders: List<String>): List<IncomeEntity>
+
+    suspend fun searchIncomes(query: String): List<IncomeEntity> {
+        val term = LedgerSearchTerm.parse(query)
+        if (term.text.isEmpty()) return emptyList()
+        return findIncomeEntries(term.text, term.amount, term.senders)
+    }
 
 }
