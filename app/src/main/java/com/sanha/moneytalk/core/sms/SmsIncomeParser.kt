@@ -119,7 +119,7 @@ object SmsIncomeParser {
             message.contains("환급") -> "환급"
             message.contains("정산") -> "정산"
             message.contains("이체") -> "이체"
-            message.contains("송금") -> "송금"
+            message.contains("송금") || TransactionMessagePolicy.remittanceSender(message) != null -> "송금"
             else -> "입금"
         }
     }
@@ -136,6 +136,7 @@ object SmsIncomeParser {
         if (RefundSmsPolicy.status(message) == RefundSmsPolicy.Status.CONFIRMED) {
             extractRefundMerchant(message, lines)?.let { return it }
         }
+        TransactionMessagePolicy.remittanceSender(message)?.let { return it }
         for (i in lines.indices) {
             if (lines[i] == "입금") {
                 for (j in (i - 1) downTo 0) {

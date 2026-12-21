@@ -36,6 +36,7 @@ object SmsFilter {
     }
 
     internal val kbBankSenders = setOf("16449999", "15889999", "15999999")
+    internal const val TOSS_BANK_SENDER = "16617654"
     private val bankSenders = kbBankSenders + setOf("15881688", "15993333")
 
     /** 비교용으로만 대표번호의 국가코드를 제거한다. 기존 내역과 삭제 이력의 ID는 유지한다. */
@@ -58,16 +59,18 @@ object SmsFilter {
      * 금융기관은 대표번호(1588, 1544, 02 등)로 SMS를 발송하므로 개인번호 차단 안전.
      *
      * @param address 원본 발신번호
-     * @param body SMS 본문 (미사용, 호출부 시그니처 유지)
-     * @return true면 건너뛰기 (개인 문자), false면 처리 대상
+     * @param body ‘입금’ 표기가 없는 토스뱅크 수취 문구는 발신번호까지 맞아야 한다.
+     * @return true면 건너뛰기, false면 처리 대상
      */
     fun shouldSkipBySender(
         address: String,
-        @Suppress("UNUSED_PARAMETER") body: String,
+        body: String,
         blockedAddresses: Set<String> = emptySet()
     ): Boolean {
         val normalized = normalizeAddress(address)
         return normalized.startsWith("010") || normalized.startsWith("070") ||
-            (blockedAddresses.isNotEmpty() && senderKey(address) in blockedAddresses)
+            (blockedAddresses.isNotEmpty() && senderKey(address) in blockedAddresses) ||
+            (body.contains("보내") && TransactionMessagePolicy.remittanceSender(body) != null &&
+                senderKey(address) != TOSS_BANK_SENDER)
     }
 }
