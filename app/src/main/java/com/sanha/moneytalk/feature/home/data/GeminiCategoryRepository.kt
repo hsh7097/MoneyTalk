@@ -1,11 +1,12 @@
 package com.sanha.moneytalk.feature.home.data
 
 /**
- * Gemini API를 사용한 카테고리 분류 Repository 인터페이스
+ * 빌드 유형에 따라 선택하는 원격 분류 인터페이스. 기존 이름은 호출부 호환을 위해 유지한다.
  *
  * @see GeminiCategoryRepositoryImpl
  */
 interface GeminiCategoryRepository {
+    val mappingSource: String get() = "gemini"
 
     /** Firebase AI Logic 서비스 사용 가능 여부 확인. 메서드명은 기존 호출부 호환을 위해 유지한다. */
     suspend fun hasApiKey(): Boolean
@@ -30,8 +31,8 @@ interface GeminiCategoryRepository {
     /**
      * 수입 출처 목록을 수입 카테고리로 분류
      *
-     * @param incomeDescriptions Map<출처(source), 설명(description)>
-     * @return Map<출처, 수입카테고리>
+     * @param incomeDescriptions Map<묶음 ID, 출처와 분류에 필요한 설명>
+     * @return Map<묶음 ID, 수입카테고리>
      */
     suspend fun classifyIncomeSources(incomeDescriptions: Map<String, String>): Map<String, String>
 }

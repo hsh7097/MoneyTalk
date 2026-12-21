@@ -11,36 +11,18 @@ import javax.inject.Singleton
 class CategoryRepository @Inject constructor(
     private val categoryMappingDao: CategoryMappingDao
 ) {
-    /**
-     * 가게명으로 카테고리 조회
-     * 1. 정확히 일치하는 매핑 검색
-     * 2. 부분 일치하는 매핑 검색
-     * 3. 없으면 null 반환
-     */
+    /** 부분적으로 겹치는 다른 가게의 분류가 적용되지 않도록 정확 매핑만 사용한다. */
     suspend fun getCategoryByStoreName(storeName: String): String? {
-        // 정확히 일치
-        categoryMappingDao.getCategoryByStoreName(storeName)?.let {
-            return it.category
-        }
-
-        // 부분 일치
-        categoryMappingDao.getCategoryByStoreNamePartial(storeName)?.let {
-            return it.category
-        }
-
-        return null
+        if (storeName.isBlank()) return null
+        return categoryMappingDao.getCategoryByStoreName(storeName)?.category
+            ?.takeIf { ExpenseCategoryLookup.isUsable(it) }
     }
 
     /**
      * 새로운 가게명-카테고리 매핑 저장
      */
     suspend fun saveMapping(storeName: String, category: String, source: String = "local") {
-        val mapping = CategoryMappingEntity(
-            storeName = storeName,
-            category = category,
-            source = source
-        )
-        categoryMappingDao.insertOrReplace(mapping)
+        saveMappings(listOf(storeName to category), source)
     }
 
     /**
@@ -54,7 +36,8 @@ class CategoryRepository @Inject constructor(
                 source = source
             )
         }
-        categoryMappingDao.insertAll(entities)
+        if (source == "user") categoryMappingDao.insertAll(entities)
+        else categoryMappingDao.insertAutomatic(entities)
     }
 
     /** 백업 복원용 매핑 일괄 저장 */

@@ -12,9 +12,7 @@ import com.sanha.moneytalk.core.firebase.FirebaseAiRateLimitPolicy
 import com.sanha.moneytalk.core.firebase.FirebaseAiRequestCircuit
 import com.sanha.moneytalk.core.firebase.GeminiConfigProvider
 import com.sanha.moneytalk.core.firebase.GeminiModelConfig
-import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryProvider
-import com.sanha.moneytalk.core.util.StoreNameNormalizer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +70,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun canAttemptClassification(): Boolean {
-        return configProvider.isServiceAvailable() && !isAppCheckTemporarilyBlocked()
+        return !isAppCheckTemporarilyBlocked() && configProvider.isAvailableForSync()
     }
 
     private fun initModel(modelName: String) {
@@ -94,7 +92,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
      */
     override suspend fun classifyStoreNames(storeNames: List<String>): Map<String, String> =
         withContext(Dispatchers.IO) {
-            if (!configProvider.isServiceAvailable()) {
+            if (!configProvider.isAvailableForSync()) {
                 MoneyTalkLogger.w("Firebase AI Logic 서비스가 비활성화됨")
                 return@withContext emptyMap()
             }
@@ -126,7 +124,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
 
             // 배치 처리 (카테고리는 prompt가 길어 작은 배치가 wall time에 유리)
             val results = mutableMapOf<String, String>()
-            val batches = storeNames.chunked(CATEGORY_BATCH_SIZE)
+            val batches = storeNames.distinct().chunked(CATEGORY_BATCH_SIZE)
 
             val batchResults = coroutineScope {
                 batches.mapIndexed { index, batch ->
@@ -193,7 +191,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
                 val text = response.text
 
                 if (text != null) {
-                    val parsed = parseClassificationResponse(text, batch, categories.toSet())
+                    val parsed = CategoryBatchRows.parse(text, batch, categories.toSet())
                     return parsed to hitRateLimit
                 }
             } catch (e: CancellationException) {
@@ -261,171 +259,13 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
     ): String {
         val categoriesText =
             categories.mapIndexed { idx, cat -> "${idx + 1}. $cat" }.joinToString("\n")
-        val storeNamesText =
-            storeNames.mapIndexed { idx, name -> "${idx + 1}. $name" }.joinToString("\n")
+        val storeNamesText = CategoryBatchRows.format(storeNames)
         return context.getString(
             R.string.prompt_category_classification,
             categoriesText,
             referenceText,
             storeNamesText
         )
-    }
-
-    private fun parseClassificationResponse(
-        response: String,
-        storeNames: List<String>,
-        expenseCategoryNames: Set<String>
-    ): Map<String, String> {
-        val results = mutableMapOf<String, String>()
-        val validCategories = expenseCategoryNames +
-                setOf(Category.UNCLASSIFIED.displayName)
-
-        // 잘못된 카테고리명을 올바른 카테고리명으로 매핑
-        val categoryMapping = mapOf(
-            // 의료/건강 관련
-            "의료" to "의료/건강",
-            "건강" to "의료/건강",
-            "병원" to "의료/건강",
-            "약국" to "의료/건강",
-            // 보험
-            "보험료" to "보험",
-            // 문화/여가 관련
-            "문화" to "문화/여가",
-            "여가" to "문화/여가",
-            "엔터테인먼트" to "문화/여가",
-            "오락" to "문화/여가",
-            "레저" to "문화/여가",
-            // 술/유흥 관련
-            "술" to "술/유흥",
-            "유흥" to "술/유흥",
-            "음주" to "술/유흥",
-            "바" to "술/유흥",
-            "호프" to "술/유흥",
-            // 교통 관련
-            "대중교통" to "교통",
-            "택시" to "교통",
-            "주유" to "자동차",
-            // 쇼핑 관련
-            "마트" to "온라인쇼핑",
-            "쇼핑" to "온라인쇼핑",
-            "편의점" to "식비",
-            // 배달 관련
-            "배달앱" to "배달",
-            "배달음식" to "배달",
-            "배민" to "배달",
-            "요기요" to "배달",
-            "쿠팡이츠" to "배달",
-            // 패션 관련
-            "패션" to "패션/쇼핑",
-            "의류" to "패션/쇼핑",
-            // 뷰티 관련
-            "뷰티" to "뷰티/미용",
-            "미용" to "뷰티/미용",
-            "화장품" to "뷰티/미용",
-            // 운동 관련
-            "헬스" to "운동",
-            "피트니스" to "운동",
-            "스포츠" to "운동",
-            "체육" to "운동",
-            // 주거/통신 관련
-            "주거" to "주거/통신",
-            "부동산" to "주거/통신",
-            "임대" to "주거/통신",
-            "월세" to "주거/통신",
-            "전세" to "주거/통신",
-            "공과금" to "주거/통신",
-            "통신" to "주거/통신",
-            // 교육/학습 관련
-            "교육" to "교육/학습",
-            "학습" to "교육/학습",
-            // 여행/숙박 관련
-            "여행" to "여행/숙박",
-            "숙박" to "여행/숙박",
-            // 경조/선물 관련
-            "경조" to "경조/선물",
-            "경조사" to "경조/선물",
-            "축의금" to "경조/선물",
-            "조의금" to "경조/선물",
-            "부조" to "경조/선물",
-            "선물" to "경조/선물",
-            // 카페 관련 (레거시)
-            "카페" to "카페/간식",
-            // 기타 표현들
-            "미분류" to "기타",
-            "알수없음" to "기타",
-            "불명" to "기타"
-        )
-
-        response.lines().forEach { line ->
-            // ":" 또는 " - " 등 다양한 구분자 처리
-            val parts = line.split(Regex("[:\\-]"), limit = 2)
-            if (parts.size >= 2) {
-                val storeName = parts[0].trim().replace(Regex("^\\d+\\.\\s*"), "")
-                var category = parts[1].trim()
-
-                // 괄호 안의 추가 정보 제거 (예: "보험 (의료/건강)" -> "보험", "생활 (구독)" -> "생활")
-                category = category.replace(Regex("\\s*\\([^)]*\\)"), "").trim()
-
-                // 카테고리 정규화
-                category = normalizeCategory(category, validCategories, categoryMapping)
-
-                // 유효한 카테고리인지 확인
-                if (category in validCategories) {
-                    // 원래 가게명 찾기 (정확히 일치 우선, 그 다음 부분 일치)
-                    val originalName = storeNames.find {
-                        StoreNameNormalizer.equalsForComparison(it, storeName)
-                    } ?: storeNames.find {
-                        StoreNameNormalizer.containsForComparison(it, storeName) ||
-                            StoreNameNormalizer.containsForComparison(storeName, it)
-                    }
-
-                    if (originalName != null) {
-                        results[originalName] = category
-                    }
-                } else {
-                    MoneyTalkLogger.w("유효하지 않은 카테고리 무시: $storeName -> $category")
-                }
-            }
-        }
-
-        return results
-    }
-
-    /**
-     * 카테고리명 정규화 - 유효하지 않은 카테고리명을 앱의 카테고리로 변환
-     */
-    private fun normalizeCategory(
-        rawCategory: String,
-        validCategories: Set<String>,
-        categoryMapping: Map<String, String>
-    ): String {
-        val trimmed = rawCategory.trim()
-
-        // 이미 유효한 카테고리면 그대로 반환
-        if (trimmed in validCategories) {
-            return trimmed
-        }
-
-        // 매핑 테이블에서 찾기
-        categoryMapping[trimmed]?.let { return it }
-
-        // 부분 일치로 찾기
-        validCategories.forEach { validCat ->
-            if (trimmed.contains(validCat) || validCat.contains(trimmed)) {
-                return validCat
-            }
-        }
-
-        // 매핑 테이블 키와 부분 일치
-        categoryMapping.entries.forEach { (key, value) ->
-            if (trimmed.contains(key, ignoreCase = true)) {
-                return value
-            }
-        }
-
-        // 찾지 못하면 기타로 반환
-        MoneyTalkLogger.w("알 수 없는 카테고리 -> 기타로 변환: $rawCategory")
-        return "기타"
     }
 
     /**
@@ -442,7 +282,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
     override suspend fun classifyIncomeSources(
         incomeDescriptions: Map<String, String>
     ): Map<String, String> = withContext(Dispatchers.IO) {
-        if (!configProvider.isServiceAvailable()) {
+        if (!configProvider.isAvailableForSync()) {
             MoneyTalkLogger.w("Firebase AI Logic 서비스가 비활성화됨 (수입 분류)")
             return@withContext emptyMap()
         }
@@ -503,7 +343,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
                 val text = response.text
 
                 if (text != null) {
-                    val parsed = parseIncomeClassificationResponse(text, batch.map { it.key }, categories.toSet())
+                    val parsed = CategoryBatchRows.parse(text, batch.map { it.key }, categories.toSet())
                     return parsed to hitRateLimit
                 }
             } catch (e: CancellationException) {
@@ -582,36 +422,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
         categories: List<String>
     ): String {
         val categoriesText = categories.mapIndexed { idx, cat -> "${idx + 1}. $cat" }.joinToString("\n")
-        val itemsText = items.mapIndexed { idx, (source, desc) ->
-            "${idx + 1}. $source: $desc"
-        }.joinToString("\n")
+        val itemsText = CategoryBatchRows.format(items.map { it.value })
         return context.getString(R.string.prompt_income_classification, categoriesText, itemsText)
-    }
-
-    private fun parseIncomeClassificationResponse(
-        response: String,
-        sources: List<String>,
-        incomeCategoryNames: Set<String>
-    ): Map<String, String> {
-        val results = mutableMapOf<String, String>()
-        val validCategories = incomeCategoryNames +
-                setOf(Category.INCOME_UNCLASSIFIED.displayName)
-
-        response.lines().forEach { line ->
-            val parts = line.split(Regex("[:\\-]"), limit = 2)
-            if (parts.size >= 2) {
-                val source = parts[0].trim().replace(Regex("^\\d+\\.\\s*"), "")
-                val category = parts[1].trim().replace(Regex("\\s*\\([^)]*\\)"), "").trim()
-
-                if (category in validCategories) {
-                    val originalSource = sources.find { it == source }
-                        ?: sources.find { it.contains(source) || source.contains(it) }
-                    if (originalSource != null) {
-                        results[originalSource] = category
-                    }
-                }
-            }
-        }
-        return results
     }
 }

@@ -12,7 +12,7 @@ status: draft
 
 | 데이터 | 역할 | 관련 파일 |
 |---|---|---|
-| `CategoryMappingEntity` | 가게명-카테고리 정확 매핑 | `CategoryRepository.kt`, `CategoryMappingDao.kt` |
+| `CategoryMappingEntity` | 가게명-카테고리 정확 매핑. 자동 저장은 공백과 영문 대소문자가 다른 `source=user` 매핑도 보존 | `CategoryRepository.kt`, `CategoryMappingDao.kt` |
 | `StoreEmbeddingEntity` | 가게명 embedding과 category cache | `StoreEmbeddingRepositoryImpl.kt`, `StoreEmbeddingDao.kt` |
 | `ExpenseEntity.category` | 지출 표시/통계 카테고리 | `ExpenseRepository.kt`, History/Home |
 | `IncomeEntity.category` | 수입 카테고리 | `IncomeRepository.kt`, `IncomeCategoryMapper.kt` |

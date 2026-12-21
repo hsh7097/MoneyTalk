@@ -4,39 +4,34 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.sanha.moneytalk.core.database.entity.CategoryMappingEntity
+import com.sanha.moneytalk.core.model.Category
+import com.sanha.moneytalk.core.util.StoreNameNormalizer
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CategoryMappingDao {
 
-    /**
-     * 가게명으로 카테고리 조회
-     */
-    @Query(
-        """
-        SELECT * FROM category_mappings
-        WHERE replace(lower(storeName), ' ', '') = replace(lower(:storeName), ' ', '')
-        ORDER BY updatedAt DESC
-        LIMIT 1
-    """
-    )
-    suspend fun getCategoryByStoreName(storeName: String): CategoryMappingEntity?
+    suspend fun getCategoryByStoreName(storeName: String): CategoryMappingEntity? {
+        val key = StoreNameNormalizer.normalizeForComparison(storeName)
+        if (key.isEmpty()) return null
+        return findExactMapping(key, Category.UNCLASSIFIED.displayName)
+    }
 
-    /**
-     * 가게명으로 카테고리 조회 (부분 일치)
-     */
+    /** 백업에 같은 가게의 여러 표기가 남은 경우 사용자 수정, 최신 수정 순으로 선택한다. */
     @Query(
         """
         SELECT * FROM category_mappings
-        WHERE replace(lower(:storeName), ' ', '') LIKE '%' || replace(lower(storeName), ' ', '') || '%'
-           OR replace(lower(storeName), ' ', '') LIKE '%' || replace(lower(:storeName), ' ', '') || '%'
-        ORDER BY updatedAt DESC
+        WHERE replace(replace(replace(replace(replace(replace(lower(storeName),
+              ' ', ''), char(9), ''), char(10), ''), char(13), ''), char(160), ''), char(12288), '') = :key
+          AND trim(category) != '' AND category != :unclassified
+        ORDER BY (source = 'user') DESC, updatedAt DESC, id DESC
         LIMIT 1
     """
     )
-    suspend fun getCategoryByStoreNamePartial(storeName: String): CategoryMappingEntity?
+    suspend fun findExactMapping(key: String, unclassified: String): CategoryMappingEntity?
 
     /**
      * 모든 매핑 조회
@@ -73,6 +68,17 @@ interface CategoryMappingDao {
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(mappings: List<CategoryMappingEntity>)
+
+    @Query("SELECT storeName FROM category_mappings WHERE source = 'user'")
+    suspend fun userStoreNames(): List<String>
+
+    /** 원격 결과가 돌아올 때까지 생긴 사용자 매핑도 조회와 같은 기준으로 보호한다. */
+    @Transaction
+    suspend fun insertAutomatic(mappings: List<CategoryMappingEntity>) {
+        if (mappings.isEmpty()) return
+        val manual = userStoreNames().mapTo(mutableSetOf(), StoreNameNormalizer::normalizeForComparison)
+        insertAll(mappings.filterNot { StoreNameNormalizer.normalizeForComparison(it.storeName) in manual })
+    }
 
     /**
      * 매핑 업데이트
