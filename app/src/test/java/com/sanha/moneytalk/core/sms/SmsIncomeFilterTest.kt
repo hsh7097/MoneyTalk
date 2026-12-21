@@ -98,6 +98,27 @@ class SmsIncomeFilterTest {
     }
 
     @Test
+    fun `debit amount before a store name takes precedence over incidental income words`() {
+        val samples = listOf(
+            "KB국민체크1234\n승인\n21,050원\n가상여울식당\n고객명\n홍*동님\n승인시각\n12/18 08:32",
+            "[카카오뱅크]\n홍*동(1234)\n12/18 08:32\n출금 16,840원\n보너스마트\n잔액 300,000원"
+        )
+
+        samples.forEach { assertEquals(SmsType.PAYMENT, filter.classify(it).first) }
+    }
+
+    @Test
+    fun `real bonuses deposits and cancellations still take the income path`() {
+        val samples = listOf(
+            "KB국민은행 상여금 300,000원 출금계좌 1234",
+            "[카카오뱅크]\n보너스 입금 20,000원\n출금 10,000원\n잔액 300,000원",
+            "KB국민체크1234 승인취소 21,050원 가상여울식당"
+        )
+
+        samples.forEach { assertEquals(SmsType.INCOME, filter.classify(it).first) }
+    }
+
+    @Test
     fun `spaced payment cancel is classified as income`() {
         val body = "14,500원 결제 취소 KB국민체크 | 구글페이먼트코리아(일시불)"
 

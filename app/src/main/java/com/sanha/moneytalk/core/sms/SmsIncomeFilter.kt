@@ -125,6 +125,7 @@ class SmsIncomeFilter @Inject constructor() {
 
     /** 금액 패턴 (사전 컴파일) */
     private val AMOUNT_PATTERN_WITH_WON = Regex("""[\d,]+\h*원""")
+    private val debitAmount = Regex("""(?:^|\s)(?:승인|출금|결제)\s*[:：]?\s*\d[\d,]*\h*원(?=\s)""")
 
     // ===== 사용자 제외 키워드 =====
 
@@ -198,7 +199,16 @@ class SmsIncomeFilter @Inject constructor() {
         // 6. 명확한 수입 키워드
         // "입금 ... 출금계좌"처럼 출금 키워드가 보조 설명으로 함께 오는 케이스를 우선 보정
         val matchedPriorityIncome = priorityIncomeKeywords.firstOrNull { bodyLower.contains(it) }
-        if (matchedPriorityIncome != null) return SmsType.INCOME to "incomeKw[$matchedPriorityIncome]"
+        if (matchedPriorityIncome != null) {
+            // 승인·출금 금액 뒤 가맹점명에 '상여'나 '보너스'가 들어갈 수 있다.
+            val debit = debitAmount.find(body)
+            if (debit != null && body.indexOf(matchedPriorityIncome) > debit.range.last &&
+                !body.contains("입금") && !body.contains("받으셨습니다")
+            ) {
+                return SmsType.PAYMENT to "paymentKw"
+            }
+            return SmsType.INCOME to "incomeKw[$matchedPriorityIncome]"
+        }
 
         // 7. 결제 → 지출
         if (paymentKeywords.any { bodyLower.contains(it) }) return SmsType.PAYMENT to "paymentKw"
