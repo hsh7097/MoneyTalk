@@ -2,18 +2,28 @@ package com.sanha.moneytalk.core.sms
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.Gson
+import com.sanha.moneytalk.core.database.SmsBlockedSenderRepository
 import com.sanha.moneytalk.core.database.SmsRegexRuleRepository
+import com.sanha.moneytalk.core.database.dao.SmsBlockedSenderDao
 import com.sanha.moneytalk.core.database.dao.SmsChannelProbeLogDao
 import com.sanha.moneytalk.core.database.dao.SmsPatternDao
 import com.sanha.moneytalk.core.database.dao.SmsRegexRuleDao
+import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.SmsChannelProbeLogEntity
+import com.sanha.moneytalk.core.database.entity.SmsBlockedSenderEntity
 import com.sanha.moneytalk.core.database.entity.SmsPatternEntity
 import com.sanha.moneytalk.core.database.entity.SmsRegexRuleEntity
-import kotlinx.coroutines.flow.Flow
+import com.sanha.moneytalk.core.refund.earnedIncome
+import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
@@ -24,6 +34,202 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
 class SmsRegexRuleMatcherAssetIntegrationTest {
+
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
+    private fun blockedSenders() =
+        SmsBlockedSenderRepository(object : SmsBlockedSenderDao {
+            private val rows = mutableMapOf<String, SmsBlockedSenderEntity>()
+            override fun observeAll() = flowOf(rows.values.toList())
+            override suspend fun getAllAddresses() = rows.keys.toList()
+            override suspend fun insert(entity: SmsBlockedSenderEntity) { rows[entity.address] = entity }
+            override suspend fun deleteByAddress(address: String) = if (rows.remove(address) != null) 1 else 0
+        })
+
+    private fun coordinator(repository: SmsBlockedSenderRepository, extractor: StubExtractor): SmsSyncCoordinator {
+        val embeddings = SmsEmbeddingService()
+        val templates = SmsTemplateEngine(embeddings)
+        val dao = InMemorySmsPatternDao()
+        val patterns = SmsPatternMatcher(dao, RemoteSmsRuleRepository(null), embeddings)
+        val groups = SmsGroupClassifier(dao, extractor, patterns, templates, SmsRuleCounters(null))
+        val pre = SmsPreFilter()
+        return SmsSyncCoordinator(
+            pre, SmsIncomeFilter(), SmsPipeline(pre, templates, patterns, groups),
+            createMatcher(FakeSmsRegexRuleDao(loadAssetRules())), repository
+        )
+    }
+
+    @Test
+    fun blockedSendersCannotReachImmediateOrDeferredProcessingAndUnblockingLetsNewMessagesThrough() = runBlocking {
+        val repository = blockedSenders()
+        val extractor = StubExtractor()
+        val coordinator = coordinator(repository, extractor)
+        val approved = SmsInput("first", "스마일카드승인 김*수 30,000원 일시불 12/12 22:20 테스트가게", "15220080", sampleTimestamp())
+        val queue = SmsFallbackQueue(File(temporaryFolder.root, "synthetic.json"), Gson())
+        queue.enqueue(approved, queue.generation(), approved.date)
+        val pending = queue.pending().single()
+        assertTrue(repository.getBlockedAddressSet().isEmpty())
+        repository.addBlockedSender("1522-0080")
+        val blocked = coordinator.process(listOf(pending.toInput()))
+        assertEquals(1, blocked.stats.skipped)
+        assertTrue(blocked.expenses.isEmpty())
+        assertTrue(blocked.incomes.isEmpty())
+        val dao = RecordingExpenses()
+        val expenses = ExpenseRepository(dao)
+        expenses.insertAllIngested(blocked.expenses.map { it.toRow() })
+        assertTrue(dao.rows.isEmpty())
+        for (sender in listOf("15220080", "+82 1522 0080", "8215220080")) {
+            assertTrue(sender, SmsFilter.shouldSkipBySender(sender, approved.body, repository.getBlockedAddressSet()))
+            assertTrue(sender, repository.isBlocked(sender))
+        }
+        val other = approved.copy(id = "other", address = "15220081", body = "[우리은행] 12/21 입금 30,000원 처리 완료")
+        val batch = coordinator.process(listOf(approved.copy(address = "+82 1522 0080"), other))
+        assertTrue(batch.expenses.isEmpty())
+        assertEquals(listOf(other), batch.incomes)
+        assertEquals(0, extractor.representativeCalls)
+        assertTrue(repository.removeBlockedSender("15220080"))
+        val newInput = approved.copy(id = "new", date = approved.date + 120_000L)
+        val unblocked = coordinator.process(listOf(newInput))
+        assertEquals(listOf(newInput), unblocked.expenses.map { it.input })
+        expenses.insertAllIngested(unblocked.expenses.map { it.toRow() })
+        assertEquals(30_000, dao.rows.single().amount)
+    }
+
+    private fun SmsParseResult.toRow() = ExpenseEntity(
+        amount = analysis.amount, storeName = analysis.storeName, smsId = input.id, dateTime = input.date,
+        originalSms = input.body, cardName = analysis.cardName, senderAddress = SmsFilter.normalizeAddress(input.address),
+        category = SmsParser.inferCategory(analysis.storeName, input.body)
+    )
+
+    @Test
+    fun structuredBankWithdrawalsAreSavedLocallyWhenExternalExtractionIsUnavailable() = runBlocking {
+        val extractor = StubExtractor(unavailable = true)
+        val coordinator = coordinator(blockedSenders(), extractor)
+        val first = "[신한]12/12 22:20\n1234*567\n테스트상점\n출금\n3,500\n잔액87,000원"
+        val second = "[우리]12/15 12:12\n1234*555\n스마트약국\n출금\n9,100원\n잔액19,000원"
+        val input = listOf(
+            "15998000" to first,
+            "+82 1588 5000" to "[Web발신]\r\n${second.replace("\n", "\r\n")}",
+            "15998000" to first.replace("테스트상점", "한도초과"),
+            "15885000" to second.replace("스마트약국", "거절"),
+            "15885000" to second.replace("출금", "출금 예정")
+        ).mapIndexed { index, (sender, body) -> SmsInput.fromInbox(sender, body, sampleTimestamp() + index * 60_000L, 0) }
+        val result = coordinator.process(input)
+        assertEquals(2, result.stats.fastPathMatchCount)
+        assertEquals(3, result.stats.skipped)
+        assertEquals(0, result.stats.fallbackToPipelineCount)
+        assertEquals(0, extractor.representativeCalls + extractor.regexCalls + extractor.batchCalls)
+        assertTrue(result.incomes.isEmpty())
+        val dao = RecordingExpenses()
+        ExpenseRepository(dao).insertAllIngested(result.expenses.map { it.toRow() })
+        assertEquals(listOf(3_500, 9_100), dao.rows.map { it.amount })
+        assertEquals(listOf("테스트상점", "스마트약국"), dao.rows.map { it.storeName })
+        assertEquals("의료/건강", dao.rows.last().category)
+        assertEquals(input.take(2).map { it.id }, dao.rows.map { it.smsId })
+    }
+
+    @Test
+    fun mixedReceiptsSaveOnlyApprovedChargesAndConfirmedIncomeWithoutCountingRefundsAsEarnings() = runBlocking {
+        val extractor = StubExtractor(unavailable = true)
+        val receipt = "스마일카드승인 김*수 30,000원 일시불 12/12 22:20 네이버주문"
+        val incoming = "[토스뱅크] 테스트님에게서 500,000원 송금 받았습니다"
+        val deposit = "[우리은행] 12/21 입금 25,000원 출금계좌 테스트"
+        val refund = "[KB국민카드] 원승인 600,000원 부분취소 50,000원"
+        val input = listOf(
+            "15220080" to receipt,
+            "16617654" to incoming,
+            "15885000" to deposit,
+            "15881688" to refund,
+            "15220080" to receipt.replace("승인", "승인\n거절"),
+            "15220080" to receipt.replace("승인", "승인 보류"),
+            "15220080" to "(광고) $receipt",
+            "15220080" to "$receipt 배송 예정",
+            "15220080" to "$receipt 인증번호 123123",
+            "16617654" to "[토스뱅크] 12/21 송금 500,000원",
+            "15885000" to deposit.replace("입금", "입금 실패"),
+            "15881688" to "KB국민체크1234 해외승인\n홍*동님\n19.95(USD) 12/20 12:34\nEXAMPLE SHOP\n누적 123,450원"
+        ).mapIndexed { index, (sender, body) -> SmsInput.fromInbox(sender, body, sampleTimestamp() + index * 60_000L, 0) }
+        val result = coordinator(blockedSenders(), extractor).process(input)
+        assertEquals(8, result.stats.skipped)
+        assertEquals(0, result.stats.fallbackToPipelineCount)
+        assertEquals(0, extractor.representativeCalls + extractor.regexCalls + extractor.batchCalls)
+        val expenses = RecordingExpenses()
+        ExpenseRepository(expenses).insertAllIngested(result.expenses.map { it.toRow() })
+        assertEquals(input.first().id, expenses.rows.single().smsId)
+        assertEquals(30_000, expenses.rows.single().amount)
+        assertEquals("네이버주문", expenses.rows.single().storeName)
+        val incomes = RecordingIncomeDao()
+        for (sms in result.incomes) {
+            incomes.insertIngested(
+                IncomeEntity(
+                    smsId = sms.id, senderAddress = sms.address, originalSms = sms.body, dateTime = sms.date,
+                    amount = SmsIncomeParser.extractIncomeAmount(sms.body), type = SmsIncomeParser.extractIncomeType(sms.body),
+                    source = SmsIncomeParser.extractIncomeSource(sms.body), description = "", isRecurring = false
+                )
+            )
+        }
+        assertEquals(input.slice(1..3).map { it.id }, incomes.rows.values.map { it.smsId })
+        assertEquals(
+            listOf("송금" to 500_000, "입금" to 25_000, "환불" to 50_000),
+            incomes.rows.values.map { it.type to it.amount }
+        )
+        assertEquals(525_000, incomes.rows.values.earnedIncome())
+    }
+
+    @Test
+    fun bankLayoutsKeepTheDebitThroughSpacingCountryPrefixAndBalanceVariations() = runBlocking {
+        val extractor = StubExtractor(unavailable = true)
+        val approved = mutableListOf<SmsInput>()
+        val rejected = mutableListOf<SmsInput>()
+        val expected = mutableMapOf<String, Int>()
+        for ((bank, number) in listOf("신한" to "15998000", "우리" to "15885000")) {
+            for (sender in listOf(number, "+82-$number", "82$number")) {
+                for (separator in listOf("\n", "\r\n")) {
+                    for (amount in listOf("3,500", "9100 원")) {
+                        for (balance in listOf("잔액: -87,000원", "잔액19,000원")) {
+                            val lines = listOf("[$bank]12/12 22:20", "1234**567", "스마트세탁소", "출금", amount, balance)
+                            val body = lines.joinToString(separator)
+                            val at = sampleTimestamp() + approved.size * 120_000L
+                            val input = SmsInput.fromInbox(sender, body, at, 0)
+                            approved += input
+                            expected[input.id] = if (amount.startsWith("3")) 3_500 else 9_100
+                            for (status in listOf("거절", "한도초과", "처리 중")) {
+                                rejected += SmsInput.fromInbox(sender, body.replace("스마트세탁소", status), at, 0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val result = coordinator(blockedSenders(), extractor).process(approved + rejected)
+        assertEquals(48, result.stats.fastPathMatchCount)
+        assertEquals(144, result.stats.skipped)
+        assertEquals(0, result.stats.fallbackToPipelineCount)
+        assertTrue(result.incomes.isEmpty())
+        assertEquals(0, extractor.representativeCalls + extractor.regexCalls + extractor.batchCalls)
+        val dao = RecordingExpenses()
+        ExpenseRepository(dao).insertAllIngested(result.expenses.map { it.toRow() })
+        assertEquals(48, dao.rows.size)
+        assertEquals(expected, dao.rows.associate { it.smsId to it.amount })
+        assertTrue(dao.rows.all { it.category == "생활" && it.storeName == "스마트세탁소" })
+    }
+
+    @Test
+    fun dedicatedBankRuleNeedsAConsistentSenderAndCompleteReceipt() {
+        val receipt = "[신한]12/12 22:20\n1234*567\n테스트상점\n출금\n3,500\n잔액87,000원"
+        val inputs = listOf(
+            "15885000" to receipt,
+            "15998000" to receipt.replace("신한", "우리"),
+            "15998000" to receipt.replace("1234*567", "1234567"),
+            "15998000" to receipt.replace("3,500", ""),
+            "15998000" to receipt.replace("3,500", "19.95 USD"),
+            "15998000" to receipt.replace("잔액", "누적"),
+            "15998000" to "추가 안내\n$receipt",
+            "15998000" to "$receipt\n다른 안내"
+        ).mapIndexed { index, (sender, body) -> SmsInput("control-$index", body, sender, sampleTimestamp()) }
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        assertEquals(inputs, runSuspend { matcher.matchPaymentCandidates(inputs) }.unmatched)
+    }
 
     @Test
     fun `asset rules parse covered issuer samples through SmsRegexRuleMatcher`() {
@@ -44,7 +250,8 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
             )
         }
 
-        assertEquals("all synthetic samples must match in runtime matcher", samples.size, result.matched.size)
+        val missed = result.unmatched.map { samples[it.id.substringAfterLast('-').toInt()].issuer }
+        assertEquals("unmatched samples $missed", samples.size, result.matched.size)
         assertTrue("no sample should fall back to pipeline", result.unmatched.isEmpty())
         assertEquals("matcher should update rule match counts", samples.size, ruleDao.matchCountUpdates)
 
@@ -257,10 +464,92 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
         }
     }
 
-    private fun createMatcher(ruleDao: SmsRegexRuleDao): SmsRegexRuleMatcher {
+    @Test
+    fun orderInAMerchantNameIsDifferentFromOrderNotifications() {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val receipt = "스마일카드승인 김*수 30,000원 일시불 12/12 22:20 네이버주문"
+        val inputs = listOf(
+            receipt, "(광고) $receipt", "$receipt 배송 예정", "$receipt 인증번호 123123",
+            "네이버주문 안내 카드 결제 30,000원 12/12 22:20",
+            "$receipt 안내", "스마일카드 주문 완료 30,000원 12/12 22:20"
+        ).mapIndexed { i, body -> SmsInput("order-$i", body, "15220080", sampleTimestamp()) }
+        val filtered = SmsPreFilter().filter(inputs)
+        assertEquals(listOf(inputs.first()), filtered)
+        val (payments, incomes) = SmsIncomeFilter().classifyAll(filtered)
+        assertTrue(incomes.isEmpty())
+        val result = runSuspend { matcher.matchPaymentCandidates(payments) }
+        assertEquals(30_000, result.matched.single().analysis.amount)
+        assertEquals("네이버주문", result.matched.single().analysis.storeName)
+    }
+
+    @Test
+    fun blockedAndApprovedTransactionsWithSameIssuerUseDifferentPaths() {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val inputs = listOf("승인 거절", "승인\n거절", "승인 보류", "승인", "승인 실패").mapIndexed { i, state ->
+            SmsInput("status-$i", "스마일카드$state 김*수 30,000원 일시불 12/12 22:20 테스트가게", "15220080", sampleTimestamp())
+        }
+        val (payments, incomes) = SmsIncomeFilter().classifyAll(SmsPreFilter().filter(inputs))
+        assertTrue(incomes.isEmpty())
+        assertEquals(listOf(inputs[3]), payments)
+        val results = runSuspend { matcher.matchPaymentCandidates(payments) }
+        assertEquals(listOf(30_000), results.matched.map { it.analysis.amount })
+    }
+
+    @Test
+    fun foreignApprovalIsNeverTruncatedOrConvertedUsingTheCumulativeAmount() {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val header = "KB국민체크1234 해외승인\n홍*동님\n"
+        for (token in listOf("19.95(USD)", "19.95 USD", "1900(JPY)", "EUR 19.95", "USD 19")) {
+            val body = "$header$token 12/20 12:34\nEXAMPLE SHOP"
+            for (message in listOf(body, "$body\n누적 123,450원")) {
+                val input = SmsInput("fx", message, "15881688", sampleTimestamp())
+                val result = runSuspend { matcher.matchPaymentCandidates(listOf(input)) }
+                assertEquals(message, emptyList<SmsParseResult>(), result.matched)
+                assertEquals(message, SmsType.SKIP, SmsIncomeFilter().classify(message).first)
+                assertEquals(message, null, AppNotificationTransactionParser.parseExpense(message, "KB국민", "test.kb"))
+            }
+        }
+    }
+
+    @Test
+    fun explicitlySettledWonOnForeignApprovalIsUsedInsteadOfForeignAmount() {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val body = "KB국민체크1234 해외승인\n홍*동님\n19.95(USD) 12/20 12:34\nEXAMPLE SHOP\n원화 결제금액 28,500원\n누적 123,450원"
+        val input = SmsInput("fx-won", body, "15881688", sampleTimestamp())
+        assertEquals(listOf(input), SmsPreFilter().filter(listOf(input)))
+        assertEquals(SmsType.PAYMENT, SmsIncomeFilter().classify(body).first)
+        val result = runSuspend { matcher.matchPaymentCandidates(listOf(input)) }
+        assertEquals(listOf(28_500), result.matched.map { it.analysis.amount })
+        assertEquals(28_500, AppNotificationTransactionParser.parseExpense(body, "KB국민", "test.kb")?.amount)
+    }
+
+    @Test
+    fun previouslyLearnedBalanceRegexCannotSupplyTheAmountForFastPath() {
+        val dao = InMemorySmsPatternDao()
+        // 발신자 규칙을 내려받지 못한 경우에도 기존 오학습 규칙이 잔액을 꺼낼 수 없다.
+        val matcher = createMatcher(FakeSmsRegexRuleDao(emptyList()), dao)
+        val body = "[신한]12/12 22:20\n1234*567\n테스트상점\n출금\n3,500\n잔액87,000원"
+        val input = SmsInput("old", body, "15998000", sampleTimestamp())
+        val template = SmsTemplateEngine(SmsEmbeddingService()).templateize(body)
+        runSuspend {
+            dao.insert(SmsPatternEntity(
+                smsTemplate = template, senderAddress = input.address, embedding = emptyList(),
+                amountRegex = """([\d,]+)원""", storeRegex = """\n([^\n]+)\n출금"""
+            ))
+        }
+        val result = runSuspend { matcher.matchPaymentCandidates(listOf(input)) }
+        assertTrue(result.matched.isEmpty())
+        assertEquals(listOf(input), result.unmatched)
+        assertEquals(1, dao.getSingle().matchCount)
+    }
+
+    private fun createMatcher(
+        ruleDao: SmsRegexRuleDao,
+        patterns: SmsPatternDao = InMemorySmsPatternDao()
+    ): SmsRegexRuleMatcher {
         return SmsRegexRuleMatcher(
             ruleRepository = SmsRegexRuleRepository(ruleDao),
-            smsPatternDao = EmptySmsPatternDao(),
+            smsPatternDao = patterns,
             templateEngine = SmsTemplateEngine(SmsEmbeddingService()),
             ruleCounters = SmsRuleCounters(null),
             channelProbeCollector = SmsChannelProbeCollector(EmptySmsChannelProbeLogDao())
@@ -870,26 +1159,6 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
             val type: String,
             val ruleKey: String
         )
-    }
-
-    private class EmptySmsPatternDao : SmsPatternDao {
-        override suspend fun insert(pattern: SmsPatternEntity): Long = 0L
-        override suspend fun insertAll(patterns: List<SmsPatternEntity>) = Unit
-        override suspend fun update(pattern: SmsPatternEntity) = Unit
-        override suspend fun delete(pattern: SmsPatternEntity) = Unit
-        override suspend fun getAllPaymentPatterns(): List<SmsPatternEntity> = emptyList()
-        override suspend fun getAllNonPaymentPatterns(): List<SmsPatternEntity> = emptyList()
-        override suspend fun getAllPatterns(): List<SmsPatternEntity> = emptyList()
-        override suspend fun getPatternsBySender(address: String): List<SmsPatternEntity> = emptyList()
-        override suspend fun getMainPatternBySender(address: String): SmsPatternEntity? = null
-        override suspend fun getMainPatternsBySenders(addresses: List<String>): List<SmsPatternEntity> = emptyList()
-        override suspend fun getPatternCount(): Int = 0
-        override suspend fun getPaymentPatternCount(): Int = 0
-        override suspend fun incrementMatchCount(patternId: Long, timestamp: Long) = Unit
-        override suspend fun incrementMatchCountBy(patternId: Long, count: Int, timestamp: Long) = Unit
-        override suspend fun deleteStalePatterns(threshold: Long) = Unit
-        override suspend fun deleteAll() = Unit
-        override fun observeAllPatterns(): Flow<List<SmsPatternEntity>> = flowOf(emptyList())
     }
 
     private class EmptySmsChannelProbeLogDao : SmsChannelProbeLogDao {
