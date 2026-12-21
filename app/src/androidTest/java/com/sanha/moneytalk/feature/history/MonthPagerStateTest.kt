@@ -6,6 +6,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
 import com.sanha.moneytalk.core.ui.component.rememberMonthPagerPageCount
+import com.sanha.moneytalk.feature.history.ui.rememberHistoryPagerState
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -86,7 +88,40 @@ class MonthPagerStateTest {
         compose.runOnIdle { assertEquals(currentLastPage + 1, pager.currentPage) }
     }
 
-    private fun showPager(initialPage: Int) {
+    @Test
+    fun historySelectsNewPeriodWithoutSwipingAndKeepsManualSelectionWithinPeriod() {
+        clockMonth = YearMonth.of(2026, 12)
+        var selected: YearMonth? = null
+        showPager { pageCount ->
+            rememberHistoryPagerState(monthStartDay.intValue, pageCount) { year, month ->
+                selected = YearMonth.of(year, month)
+            }
+        }
+        fun assertMonth(expected: YearMonth) = compose.runOnIdle {
+            assertEquals(pageFor(expected), pager.currentPage)
+            assertEquals(expected, selected)
+        }
+
+        assertMonth(YearMonth.of(2026, 12))
+        compose.runOnIdle { monthStartDay.intValue = 19 }
+        assertMonth(YearMonth.of(2027, 1))
+        swipeBackward()
+        resume()
+        assertMonth(YearMonth.of(2026, 12))
+        swipeForward()
+        assertMonth(YearMonth.of(2027, 1))
+        compose.runOnIdle { clockMonth = clockMonth.plusMonths(1) }
+        resume()
+        assertMonth(YearMonth.of(2027, 2))
+        compose.runOnIdle { monthStartDay.intValue = 1 }
+        assertMonth(YearMonth.of(2027, 1))
+    }
+
+    private fun showPager(initialPage: Int) = showPager { pageCount ->
+        rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
+    }
+
+    private fun showPager(createPager: @Composable (Int) -> PagerState) {
         lateinit var owner: LifecycleOwner
         compose.runOnIdle {
             owner = object : LifecycleOwner {
@@ -101,7 +136,7 @@ class MonthPagerStateTest {
                     val month = clockMonth.plusMonths(if (startDay == 1) 0 else 1)
                     month.year to month.monthValue
                 }
-                pager = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
+                pager = createPager(pageCount)
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.fillMaxSize().testTag("month-boundary-pager"),

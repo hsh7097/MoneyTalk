@@ -38,7 +38,6 @@ import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +60,7 @@ import com.sanha.moneytalk.core.ui.component.MonthKey
 import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
 import com.sanha.moneytalk.core.ui.component.rememberMonthPagerPageCount
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardCompose
 import com.sanha.moneytalk.core.ui.component.transaction.header.TransactionGroupHeaderCompose
 import androidx.compose.foundation.lazy.items
@@ -78,6 +77,24 @@ import com.sanha.moneytalk.core.ui.component.cta.ImportDataCtaSection
 import com.sanha.moneytalk.feature.history.ui.coachmark.historyCoachMarkSteps
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** 탭 진입과 정산 기간 변경 시 최신 월에서 시작하고, 같은 기간의 화면 갱신에는 수동 탐색을 유지한다. */
+@Composable
+internal fun rememberHistoryPagerState(
+    monthStartDay: Int,
+    pageCount: Int,
+    onMonthSelected: (Int, Int) -> Unit
+): PagerState {
+    // 탭에 저장된 이전 페이지가 새 기간을 덮어쓰지 않도록 화면을 떠나면 위치를 복원하지 않는다.
+    val pager = remember(monthStartDay, pageCount) {
+        PagerState(currentPage = pageCount - 1) { pageCount }
+    }
+    LaunchedEffect(pager, pager.currentPage) {
+        val (year, month) = MonthPagerUtils.pageToYearMonth(pager.currentPage)
+        onMonthSelected(year, month)
+    }
+    return pager
+}
 
 /**
  * History 탭 메인 화면
@@ -125,43 +142,19 @@ fun HistoryScreen(
     val mainScreenUiState by mainViewModel.screenSyncUiState
         .collectAsStateWithLifecycle(initialValue = ScreenSyncUiState())
 
-    // HorizontalPager — Virtual Infinite Pager
-    val initialPage = remember {
-        MonthPagerUtils.yearMonthToPage(uiState.selectedYear, uiState.selectedMonth)
-    }
-    val pageCount = rememberMonthPagerPageCount(uiState.monthStartDay)
-    val pagerState = rememberPagerState(
-        initialPage = initialPage,
-        pageCount = { pageCount }
+    val pagerState = rememberHistoryPagerState(
+        monthStartDay = uiState.monthStartDay,
+        pageCount = rememberMonthPagerPageCount(uiState.monthStartDay),
+        onMonthSelected = viewModel::setMonth
     )
     val coroutineScope = rememberCoroutineScope()
 
-    // ViewModel의 선택 월이 외부 요인(예: DataStore 설정 로드)으로 변경되면 Pager 위치도 동기화
-    LaunchedEffect(uiState.selectedYear, uiState.selectedMonth) {
-        val selectedPage = MonthPagerUtils.yearMonthToPage(
-            uiState.selectedYear, uiState.selectedMonth
-        )
-        if (pagerState.currentPage != selectedPage) {
-            pagerState.scrollToPage(selectedPage)
-        }
-    }
-
-    // 페이지 변경 시 ViewModel에 월 변경 통지
-    LaunchedEffect(pagerState.currentPage) {
-        val (year, month) = MonthPagerUtils.pageToYearMonth(pagerState.currentPage)
-        viewModel.setMonth(year, month)
-    }
-
     // 내역 탭 재클릭 → 오늘(현재 커스텀 월) 페이지로 이동 + 필터 초기화
-    val currentMonthStartDay by rememberUpdatedState(uiState.monthStartDay)
-    LaunchedEffect(historyTabReClickEvent) {
+    LaunchedEffect(historyTabReClickEvent, pagerState) {
         historyTabReClickEvent?.collect {
             headerResetGeneration += 1
             viewModel.resetFilters()
-            val (effYear, effMonth) = com.sanha.moneytalk.core.util.DateUtils.getEffectiveCurrentMonth(
-                currentMonthStartDay
-            )
-            val todayPage = MonthPagerUtils.yearMonthToPage(effYear, effMonth)
+            val todayPage = pagerState.pageCount - 1
             if (pagerState.currentPage != todayPage) {
                 pagerState.animateScrollToPage(todayPage)
             }

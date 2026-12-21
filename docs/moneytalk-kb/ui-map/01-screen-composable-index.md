@@ -124,7 +124,7 @@ status: draft
 | `feature/home/ui/component/AiInsightCard.kt` | `AiInsightCard`, `AiCoachMascot` | 기존 선언 유지, 현재 홈 자동 표시 경로에서는 미호출 |
 | `feature/home/ui/component/EmptyExpenseSection.kt` | `EmptyExpenseSection` | 기존 빈 지출 표시 |
 | `feature/home/ui/component/SpendingTrendSection.kt` | `SpendingTrendSection` | 공통 차트 연결. 기본 `showCard = true`/`scaleToVisibleLines = false`/`inspectionPeriodStart = null`, HomePageContent만 false/true와 활성 페이지의 실제 회계 시작일 지정 |
-| `feature/history/ui/HistoryScreen.kt` | `HistoryScreen`, `TransactionListView` | 월 pager, 현재 필터/검색/보기, 날짜별 거래 행과 롱클릭 메뉴 연결. 검색어가 있을 때 빈 목록은 검색 결과 안내를 표시하고 월별 수집 CTA를 숨김 |
+| `feature/history/ui/HistoryScreen.kt` | `HistoryScreen`, `rememberHistoryPagerState`, `TransactionListView` | 탭 진입·월 시작일 변경·기간 전환 시 최신 월 선택, 현재 필터/검색/보기, 날짜별 거래 행과 롱클릭 메뉴 연결. 검색어가 있을 때 빈 목록은 검색 결과 안내를 표시하고 월별 수집 CTA를 숨김 |
 | `feature/history/ui/HistoryHeader.kt` | `SearchBar`, `SearchSummary`, `HistoryTitleBar`, `PeriodSummaryCard`, `PeriodAmount`, `FilterTabRow`, `FilterActionButton` | 접히는 제목/월 요약과 고정 보기·필터 한 줄, 활성 조건명·별도 X 초기화 |
 | `feature/history/ui/HistoryScrollLayout.kt` | `HistoryScrollLayout` | 기존 월별 목록/달력의 nested scroll을 받아 요약만 접고 도구 행은 고정. 월/검색/탭 재클릭/FAB 복원 |
 | `feature/history/ui/HistoryCalendar.kt` | `rememberCalendarToday`, `BillingCycleCalendarView`, `CalendarDayCell`, `CalendarAmountText` | 복귀 시 오늘 날짜 갱신. 큰 글자에 맞춘 셀 높이·월 세로 스크롤. 7열 금액의 실제 폭을 측정해 부호·만/억 단위와 정확한 원 단위 접근성 설명을 보존 |

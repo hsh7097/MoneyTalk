@@ -232,26 +232,19 @@ class HistoryViewModel @Inject constructor(
      * 월 시작일이 변경되면 자동으로 지출 내역을 다시 로드합니다.
      */
     private fun loadSettings() {
-        var isFirstEmit = true
         viewModelScope.launch {
             settingsDataStore.monthStartDayFlow
                 .distinctUntilChanged()
                 .collect { startDay ->
-                    if (isFirstEmit) {
-                        // 최초: 커스텀 시작일 기준 실효 월로 selectedYear/selectedMonth 설정
-                        val (year, month) = DateUtils.getEffectiveCurrentMonth(startDay)
-                        _uiState.update {
-                            it.copy(
-                                monthStartDay = startDay,
-                                selectedYear = year,
-                                selectedMonth = month
-                            )
-                        }
-                        isFirstEmit = false
-                    } else {
-                        _uiState.update { it.copy(monthStartDay = startDay) }
-                    }
+                    val (year, month) = DateUtils.getEffectiveCurrentMonth(startDay)
                     clearAllPageCache()
+                    _uiState.update {
+                        it.copy(
+                            monthStartDay = startDay,
+                            selectedYear = year,
+                            selectedMonth = month
+                        )
+                    }
                     loadCurrentAndAdjacentPages()
                 }
         }

@@ -24,6 +24,8 @@ status: draft
 `HistoryUiState`는 월별 `pageCache`, 선택 필터, 선택 연/월, 검색어, 정렬, 지출/수입 표시 여부를 가진다.
 각 월별 데이터는 `HistoryPageData`로 분리되어 `HorizontalPager` 페이지 단위 렌더링에 사용된다.
 
+`loadSettings()`는 월 시작일을 처음 읽거나 값이 바뀌면 기존 월 캐시를 비우고 오늘이 속한 기간의 종료 연·월을 선택한다. 예를 들어 2026년 12월 19일에 시작일이 19일이면 2027년 1월(12/19~1/18)이 선택된다. 같은 설정이 다시 전달되면 사용자가 탐색한 월을 유지한다.
+
 ```text
 Repository/Settings/DataRefreshEvent
 → HistoryViewModel

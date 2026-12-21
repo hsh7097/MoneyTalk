@@ -21,6 +21,7 @@ import com.sanha.moneytalk.core.model.CategoryProvider
 import com.sanha.moneytalk.core.ui.AppSnackbarBus
 import com.sanha.moneytalk.core.ui.component.MonthKey
 import com.sanha.moneytalk.core.util.DataRefreshEvent
+import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
@@ -79,6 +80,31 @@ class HistorySearchViewModelTest {
             runBlocking { withTimeout(5_000) { scopeJob?.join() } }
         }
         if (::database.isInitialized) database.close()
+    }
+
+    @Test
+    fun changingStartDaySelectsCurrentPeriodAndIncludesItsFirstTransaction() = runBlocking<Unit>(Dispatchers.IO) {
+        val settings = SettingsDataStore(context)
+        val original = settings.getMonthStartDay()
+        try {
+            settings.saveMonthStartDay(1)
+            val (start, _) = DateUtils.getCurrentCustomMonthPeriod(19)
+            val previous = expense(1).copy(dateTime = start - 1)
+            val current = expense(2).copy(dateTime = start)
+            expenses.insertAll(listOf(previous, current))
+            startViewModel()
+            onMain { viewModel.previousMonth() }
+
+            settings.saveMonthStartDay(19)
+            val state = withTimeout(5_000) {
+                viewModel.uiState.first { it.monthStartDay == 19 && !it.currentPage.isLoading }
+            }
+            assertEquals(DateUtils.getEffectiveCurrentMonth(19), state.selectedYear to state.selectedMonth)
+            assertEquals(listOf(current), state.currentPage.expenses)
+            assertEquals(current.amount, state.filteredExpenseTotal)
+        } finally {
+            settings.saveMonthStartDay(original)
+        }
     }
 
     @Test
