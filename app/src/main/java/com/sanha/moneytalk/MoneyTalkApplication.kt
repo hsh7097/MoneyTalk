@@ -15,17 +15,25 @@ import com.sanha.moneytalk.core.sms.DeletedSmsTracker
 import com.sanha.moneytalk.core.sms.SmsFallbackScheduler
 import com.sanha.moneytalk.core.util.BuildVariantPolicy
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
+import com.sanha.moneytalk.feature.home.data.LunaCategoryRepository
 import com.sanha.moneytalk.receiver.MmsContentObserver
 import com.sanha.moneytalk.receiver.RcsContentObserver
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import javax.inject.Provider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class MoneyTalkApplication : Application(), AppFunctionConfiguration.Provider {
 
     @Inject
     lateinit var premiumManager: PremiumManager
+
+    @Inject
+    lateinit var personalClassifier: Provider<LunaCategoryRepository>
 
     @Inject
     lateinit var smsNotificationManager: SmsNotificationManager
@@ -63,6 +71,10 @@ class MoneyTalkApplication : Application(), AppFunctionConfiguration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+
+        if (BuildConfig.BUILD_TYPE == "personal") {
+            CoroutineScope(Dispatchers.IO).launch { personalClassifier.get().prepareDevice() }
+        }
 
         // 사용자 삭제 SMS 추적기 복원 (동기화 시 재삽입 방지)
         DeletedSmsTracker.init(this)

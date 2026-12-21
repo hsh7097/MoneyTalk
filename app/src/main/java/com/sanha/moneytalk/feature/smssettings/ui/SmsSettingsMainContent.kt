@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sms
@@ -13,7 +12,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.ui.component.settings.SettingsItemCompose
@@ -92,7 +93,7 @@ internal fun SmsSettingsMainContent(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SettingsItemCompose(
                     info = object : SettingsItemInfo {
-                        override val icon = Icons.Default.AccountBalanceWallet
+                        override val icon = ImageVector.vectorResource(R.drawable.ic_notification)
                         override val title = stringResource(R.string.sms_settings_excluded_card_title)
                         override val subtitle = if (excludedCardCount > 0) {
                             stringResource(

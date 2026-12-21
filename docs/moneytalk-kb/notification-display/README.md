@@ -40,6 +40,8 @@ Notification Display는 SMS/앱 알림/RCS 입력을 파싱해 거래를 저장�
 
 ## 핵심 경계
 
+- 지출·수입 모두 `R.drawable.ic_notification`을 작은 아이콘으로 지정한다. 체크 없이 영수증과 지갑을 분리한 흰색 벡터이며 투명 영역은 유지한다. 시스템이 상태바 색을 적용하므로 런처 배경이나 컬러 로고를 넣지 않는다. [시작 화면과 아이콘](../onboarding/README.md#시작-화면과-아이콘)을 참고한다.
+
 - 알림 채널은 `sms_transaction_v2`이며 importance는 HIGH다.
 - Android 13 이상은 `POST_NOTIFICATIONS` 권한이 없으면 표시하지 않는다.
 - 지출 알림은 설정의 거래 알림 toggle과 제외 카드 정책을 모두 통과해야 한다.

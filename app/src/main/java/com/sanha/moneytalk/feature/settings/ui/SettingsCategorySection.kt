@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -119,6 +120,20 @@ internal fun SettingsCategorySection(
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            uiState.playAiGranted?.let { granted ->
+                SettingsItemCompose(
+                    info = object : SettingsItemInfo {
+                        override val icon = Icons.Default.Lock
+                        override val title = stringResource(R.string.settings_play_ai_title)
+                        override val subtitle = stringResource(
+                            if (granted) R.string.settings_play_ai_enabled else R.string.settings_play_ai_disabled
+                        )
+                    },
+                    modifier = Modifier.testTag("settings_play_ai"),
+                    onClick = { onIntent(SettingsIntent.ShowPlayAiConsent) }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
             // 카테고리 설정
             SettingsItemCompose(
                 info = object : SettingsItemInfo {

@@ -26,12 +26,11 @@ data class MainUiState(
     val syncStepIndex: Int = 0,
     /** 동기화 다이얼로그가 사용자에 의해 dismiss되었는지 여부 */
     val syncDialogDismissed: Boolean = false,
-    // AI 성과 요약 카드 (초기 동기화 완료 후)
+    // 초기 동기화 결과
     val showEngineSummary: Boolean = false,
     val engineSummaryTotalSms: Int = 0,
     val engineSummaryPatterns: Int = 0,
-    val engineSummaryExpenses: Int = 0,
-    val engineSummaryIncomes: Int = 0,
+    val engineSummaryAdded: String = "",
     // 월별 SMS 동기화 CTA (리워드 광고)
     val syncedMonths: Set<String> = emptySet(),
     /** 실제 동기화 구간 목록 변경 감지용 버전 */
@@ -84,8 +83,7 @@ data class MainDialogUiState(
     val showEngineSummary: Boolean = false,
     val engineSummaryTotalSms: Int = 0,
     val engineSummaryPatterns: Int = 0,
-    val engineSummaryExpenses: Int = 0,
-    val engineSummaryIncomes: Int = 0,
+    val engineSummaryAdded: String = "",
     val showFullSyncAdDialog: Boolean = false,
     val fullSyncAdYear: Int = 0,
     val fullSyncAdMonth: Int = 0,

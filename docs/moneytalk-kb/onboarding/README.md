@@ -35,8 +35,17 @@ Onboarding은 앱 최초 진입, 소개 화면, SMS 권한 안내, Splash 화면
 | `feature/intro/ui/PermissionScreen.kt` | SMS 권한 안내 UI |
 | `MainActivity.kt` | 실제 권한 요청 launcher와 앱 root |
 
+## 시작 화면과 아이콘
+
+- `Theme.MoneyTalk.Intro`는 런처 Activity에만 적용한다. 시스템 시작 화면은 앱의 적응형 아이콘과 진녹색 배경을 사용한다.
+- `IntroActivity`는 권한 안내까지 진녹색 배경 위에 밝은 시스템 아이콘을 유지한다. 이 Activity에서만 `MoneyTalkTheme`에 `manageStatusBar = false`를 전달한다. 권한 카드와 강제 업데이트 대화상자는 기존 테마를 따르고 홈에서는 일반 상태 표시줄 정책을 쓴다.
+- `drawable/ic_moneytalk_wallet.xml`에 지갑·영수증·체크 원본을 둔다. `ic_launcher_foreground`는 런처용 여백을 추가한다. 일반형과 원형, 밀도별 WebP도 같은 그림이다.
+- `SplashScreen`과 첫 `OnboardingPageContent`는 여백이 없는 같은 벡터를 색조 변경 없이 사용한다. `ic_launcher_background`를 홈 전환 직전까지 공유한다. 두 번째와 세 번째 안내의 기능별 그림은 유지한다.
+- 작은 아이콘에는 단색 `ic_notification`을 쓴다. 거래 알림, AI 크레딧 잔액과 설정의 크레딧·제외 카드 메뉴가 같은 모양을 사용한다.
+
 ## 주의 경계
 
 - 시스템 권한 요청은 Activity 경계에서 처리한다.
+- `PermissionScreen`은 작은 화면에서도 SMS 접근 설명과 선택 버튼까지 스크롤할 수 있다. SMS 권한 설명 확인이나 온보딩 완료는 OpenAI 동의 상태를 변경하지 않는다. Play 사용자는 [카테고리 관리](../settings/package-reference/05-menu-map.md)에서 별도로 동의하거나 철회할 수 있다.
 - 화면별 기능 코치마크는 이 도메인이 아니라 `coachmark` 기능 KB와 각 화면 KB에서 관리한다.
 - SMS 권한 고지와 Play Console 선언은 [01-sms-permission-policy.md](01-sms-permission-policy.md)를 기준으로 실제 데이터 흐름과 동기화한다.

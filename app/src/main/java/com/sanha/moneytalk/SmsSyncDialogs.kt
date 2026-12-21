@@ -101,7 +101,6 @@ internal fun SmsSyncProgressDialog(dialogUiState: MainDialogUiState, onDismiss: 
 
 @Composable
 internal fun SmsEngineSummaryDialog(dialogUiState: MainDialogUiState, onDismiss: () -> Unit) {
-    // AI 성과 요약 카드 (초기 동기화 완료 후)
     if (dialogUiState.showEngineSummary) {
         AlertDialog(
             onDismissRequest = { onDismiss() },
@@ -126,20 +125,12 @@ internal fun SmsEngineSummaryDialog(dialogUiState: MainDialogUiState, onDismiss:
                             style = MaterialTheme.typography.bodyLarge
                         )
                     }
-                    val parts = mutableListOf<String>()
-                    if (dialogUiState.engineSummaryExpenses > 0) {
-                        parts.add(stringResource(R.string.engine_summary_expense_count, dialogUiState.engineSummaryExpenses))
-                    }
-                    if (dialogUiState.engineSummaryIncomes > 0) {
-                        parts.add(stringResource(R.string.engine_summary_income_count, dialogUiState.engineSummaryIncomes))
-                    }
-                    if (parts.isNotEmpty()) {
+                    if (dialogUiState.engineSummaryAdded.isNotBlank()) {
                         Text(
-                            text = stringResource(R.string.engine_summary_registered, parts.joinToString(" · ")),
+                            text = dialogUiState.engineSummaryAdded,
                             style = MaterialTheme.typography.bodyLarge
                         )
                     }
-
                 }
             },
             confirmButton = {

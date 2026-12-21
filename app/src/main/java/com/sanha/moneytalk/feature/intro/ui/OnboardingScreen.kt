@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,8 +44,6 @@ import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.theme.OnPrimary
 import com.sanha.moneytalk.core.theme.Primary
-import com.sanha.moneytalk.core.theme.PrimaryDark
-import com.sanha.moneytalk.core.theme.PrimaryLight
 import com.sanha.moneytalk.core.util.toDpTextUnit
 
 /**
@@ -66,7 +67,6 @@ fun OnboardingScreen(
 ) {
     val pages = listOf(
         OnboardingPage(
-            emoji = "\uD83D\uDCB3", // 💳
             titleRes = R.string.onboarding_title_1,
             descRes = R.string.onboarding_desc_1,
             featureRes = listOf(
@@ -103,10 +103,10 @@ fun OnboardingScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(PrimaryLight, Primary, PrimaryDark)
-                )
+            .paint(
+                painterResource(R.drawable.ic_launcher_background),
+                sizeToIntrinsics = false,
+                contentScale = ContentScale.FillBounds
             )
     ) {
         // 1) 전체 화면 스와이프 페이저
@@ -191,13 +191,13 @@ fun OnboardingScreen(
 
 /** 온보딩 페이지 데이터 */
 private data class OnboardingPage(
-    val emoji: String,
+    val emoji: String? = null,
     @StringRes val titleRes: Int,
     @StringRes val descRes: Int,
     val featureRes: List<Int>
 )
 
-/** 온보딩 페이지 콘텐츠 (이모지 + 제목 + 설명 + feature bullets) */
+/** 온보딩 페이지 콘텐츠 (앱 로고 또는 이모지 + 제목 + 설명 + feature bullets) */
 @Composable
 private fun OnboardingPageContent(page: OnboardingPage) {
     Column(
@@ -206,10 +206,15 @@ private fun OnboardingPageContent(page: OnboardingPage) {
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = page.emoji,
-            fontSize = 72.toDpTextUnit
-        )
+        if (page.emoji == null) {
+            Image(
+                painter = painterResource(R.drawable.ic_moneytalk_wallet),
+                contentDescription = stringResource(R.string.splash_logo_description),
+                modifier = Modifier.size(88.dp)
+            )
+        } else {
+            Text(text = page.emoji, fontSize = 72.toDpTextUnit)
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 

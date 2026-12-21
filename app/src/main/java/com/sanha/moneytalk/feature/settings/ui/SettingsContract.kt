@@ -17,6 +17,7 @@ sealed interface SettingsIntent {
     data object ShowGoogleDriveDialog : SettingsIntent
     data object ShowAppInfoDialog : SettingsIntent
     data object ShowPrivacyDialog : SettingsIntent
+    data object ShowPlayAiConsent : SettingsIntent
     data object ShowThemeDialog : SettingsIntent
     data object ShowMonthlyBudgetDialog : SettingsIntent
     data object ShowBudgetBottomSheet : SettingsIntent
@@ -33,6 +34,7 @@ sealed interface SettingsIntent {
     ) : SettingsIntent
     data class SaveThemeMode(val mode: ThemeMode) : SettingsIntent
     data object ClassifyUnclassified : SettingsIntent
+    data class SetPlayAiConsent(val granted: Boolean) : SettingsIntent
     data object DeleteAllData : SettingsIntent
     data object DeleteDuplicates : SettingsIntent
     data object DebugFullSyncAllMessages : SettingsIntent
@@ -61,6 +63,7 @@ enum class SettingsDialog {
     GOOGLE_DRIVE,
     APP_INFO,
     PRIVACY,
+    PLAY_AI_CONSENT,
     THEME,
     MONTHLY_BUDGET,
     BUDGET_BOTTOM_SHEET
@@ -83,6 +86,7 @@ data class SettingsUiState(
     val googleAccountName: String? = null,
     val driveBackupFiles: List<DriveBackupFile> = emptyList(),
     // 카테고리 분류 관련
+    val playAiGranted: Boolean? = null,
     val unclassifiedCount: Int = 0,
     val isReviewCountLoading: Boolean = true,
     val hasReviewCountError: Boolean = false,

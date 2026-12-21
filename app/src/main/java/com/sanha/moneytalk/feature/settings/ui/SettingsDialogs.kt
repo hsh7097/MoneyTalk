@@ -148,6 +148,16 @@ internal fun SettingsDialogs(
             PrivacyPolicyDialog(onDismiss = { onIntent(SettingsIntent.DismissDialog) })
         }
 
+        SettingsDialog.PLAY_AI_CONSENT -> {
+            uiState.playAiGranted?.let { granted ->
+                PlayAiConsentDialog(
+                    granted = granted,
+                    onDismiss = { onIntent(SettingsIntent.DismissDialog) },
+                    onConfirm = { onIntent(SettingsIntent.SetPlayAiConsent(!granted)) }
+                )
+            }
+        }
+
         SettingsDialog.MONTHLY_BUDGET -> {
             MonthlyBudgetDialog(
                 initialAmount = uiState.monthlyBudget ?: 0,

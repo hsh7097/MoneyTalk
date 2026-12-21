@@ -21,7 +21,8 @@ Settings는 하단 탭 네 번째 화면이다. 단순 preference 화면이 아�
 | 기간/예산 | 월 예산/카테고리 예산 | `BudgetBottomSheet` | `SettingsIntent.ShowBudgetBottomSheet`, `SaveBudgets` | `BudgetDao`, 홈 예산 카드, 예산 관련 채팅/App Functions |
 | AI | AI 크레딧 | 조건부 섹션 | `AiCreditActivity.open(context)` | `CreditFeaturePolicy`, `AiCreditRepository` |
 | 카테고리 관리 | 미정리 거래 | `SettingsItemCompose` | `CategoryReviewActivity.open(context)` -> 기존 거래 편집 | `CategoryReviewRepository`의 표시 가능한 미분류 지출, 읽기 전용 진입 |
-| 카테고리 관리 | 자동으로 분류하기 | custom row | `SettingsIntent.ClassifyUnclassified` | 기존 `CategoryClassifierService`, local embedding, Firebase AI Logic/App Check |
+| 카테고리 관리 | 자동으로 분류하기 | custom row | `SettingsIntent.ClassifyUnclassified` | `CategoryClassifierService`의 현재 분류 경로 |
+| 카테고리 관리 | OpenAI로 자동 분류 | `SettingsItemCompose`, `PlayAiConsentDialog` | `ShowPlayAiConsent` → 명시적으로 확인 시 `SetPlayAiConsent` | Play 배포용에서만 분류와 가게명 비교에 대한 동의·철회 |
 | 카테고리 관리 | 카테고리 설정 | `SettingsItemCompose` | `CategorySettingsActivity.open(context)` | `CustomCategoryRepository`, category picker |
 | 카테고리 관리 | 거래처 규칙 | `SettingsItemCompose` | `StoreRuleSettingsActivity.open(context)` | `StoreRuleRepository`, 신규/수정 거래 카테고리/고정/통계 제외 |
 | 데이터 관리 | 거래 알림 | switch row | `SettingsIntent.ToggleNotification` | `SettingsDataStore.notificationEnabled`, `SmsInstantProcessor`의 노티 표시 조건 |
@@ -49,10 +50,11 @@ Settings는 하단 탭 네 번째 화면이다. 단순 preference 화면이 아�
 | 조건 | 대상 | 코드 기준 |
 |---|---|---|
 | `uiState.isCreditFeatureEnabled == true` | AI 크레딧 섹션 | debug build나 feature flag 상태에 따라 row가 숨겨질 수 있다. |
+| `uiState.playAiGranted != null` | OpenAI로 자동 분류 | release에서 기기 동의 상태를 읽은 뒤 표시한다. 기본값은 꺼짐이다. |
 | `BuildConfig.DEBUG == true` | 전체 문자/오늘 문자 재동기화 | 운영 빌드에서 노출되면 안 된다. |
 | `uiState.notificationAccessEnabled == false` | 알림 접근 warning text | 알림 리스너 권한 안내만 표시하며 권한 요청은 시스템 설정으로 이동한다. |
 
-API key 설정 row와 dialog는 없다. AI 관련 원격 운영 값은 RTDB의 service/model 설정만 읽고 실제 Gemini 요청은 Firebase AI Logic을 통해 전송한다.
+API key 설정 row와 dialog는 없다. Play 사용자는 SMS 접근 권한과 별개로 설정에서 OpenAI에 동의할 수 있다. 미동의·철회 상태에서는 기존 Gemini와 기기 내 가게명 비교를 사용한다. 동의하면 Firebase 중계를 통해 거래 분류와 기존·신규 가게명 비교를 OpenAI에 요청할 수 있다. AI 상담과 문자 분석에는 기존 Gemini 경로를 유지한다.
 
 ## 하위 KB 연결
 
