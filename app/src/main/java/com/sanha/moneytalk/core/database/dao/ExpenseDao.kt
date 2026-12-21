@@ -159,6 +159,9 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE id = :id")
     suspend fun getExpenseById(id: Long): ExpenseEntity?
 
+    @Query("SELECT * FROM expenses WHERE id IN (:ids) ORDER BY dateTime DESC, id DESC")
+    suspend fun getExpensesByIds(ids: List<Long>): List<ExpenseEntity>
+
     @Query("SELECT * FROM expenses WHERE smsId = :smsId LIMIT 1")
     suspend fun getExpenseBySmsId(smsId: String): ExpenseEntity?
 

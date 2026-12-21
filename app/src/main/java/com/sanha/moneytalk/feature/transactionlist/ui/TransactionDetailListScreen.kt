@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,12 +79,15 @@ fun TransactionDetailListScreen(
         // TopBar
         TopAppBar(
             title = {
+                val group = uiState.spendingGroup
                 Text(
-                    text = stringResource(
-                        R.string.transaction_list_title,
-                        uiState.monthStr,
-                        uiState.dayNum
-                    ),
+                    text = when {
+                        group != null -> stringResource(R.string.spending_alert_history_title, group)
+                        uiState.fromSpendingAlert -> stringResource(R.string.spending_alert_locked_title)
+                        else -> stringResource(R.string.transaction_list_title, uiState.monthStr, uiState.dayNum)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -150,7 +154,8 @@ fun TransactionDetailListScreen(
                 when (item) {
                     is TransactionDetailListItem.Expense -> TransactionCardCompose(
                         info = ExpenseTransactionCardInfo(
-                            item.expense, uiState.returnedByPurchase[item.expense.smsId] ?: 0
+                            item.expense, uiState.returnedByPurchase[item.expense.smsId] ?: 0,
+                            includeDate = uiState.fromSpendingAlert
                         ),
                         onLongClick = { quickActions.open(TransactionTarget.Expense(item.expense.id)) },
                         onClick = {

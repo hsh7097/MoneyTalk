@@ -107,6 +107,10 @@ class ExpenseRepository @Inject constructor(
     /** ID로 지출 항목 조회 */
     suspend fun getExpenseById(id: Long): ExpenseEntity? = expenseDao.getExpenseById(id)
 
+    suspend fun getExpensesByIds(ids: Collection<Long>): List<ExpenseEntity> =
+        ids.distinct().chunked(500).flatMap { expenseDao.getExpensesByIds(it) }
+            .sortedWith(compareByDescending<ExpenseEntity> { it.dateTime }.thenByDescending { it.id })
+
     /** 메모 수정 */
     suspend fun updateMemo(expenseId: Long, memo: String?): Int =
         expenseDao.updateMemo(expenseId, memo)

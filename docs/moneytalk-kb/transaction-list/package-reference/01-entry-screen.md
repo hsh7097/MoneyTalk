@@ -22,7 +22,11 @@ History calendar/day surface
 ```
 
 Transaction Detail List는 하단 탭 route가 아니라 날짜별 거래를 보여주는 별도 Activity다.
-날짜 `yyyy-MM-dd` 문자열은 필수이며, 달력 진입에서는 현재 내역 필터를 함께 전달한다. 기존 `open(context, date)`와 날짜 extra만 있는 intent는 필터 없는 기본 동작을 유지한다.
+달력 진입은 날짜 `yyyy-MM-dd` 문자열과 현재 내역 필터를 함께 전달한다. 기존 `open(context, date)`와 날짜 extra만 있는 intent는 필터 없는 기본 동작을 유지한다.
+
+잠금 중 전면 소비 알림의 묶음에서 앱을 열면 `spendingIntent(context, ids)`로 결제 ID 배열만 전달한다. 날짜를 넘긴 경우에도 해당 묶음의 거래만 표시한다. 단건은 거래 상세로 바로 이동한다.
+
+전면 창의 ‘내역 보기’ 또는 묶음 각 행의 누적 정보를 누르면 `monthlySpendingIntent(context, alert)`가 이번 달 집계에 실제 포함된 거래 ID 배열과 카테고리 또는 가게명, 조회 기간, 고정지출 제외 여부를 전달한다. `SpendingHistoryFilter`가 이 조건을 복원한다. 알림 수신 금액 하한은 집계와 목록 조회에 적용하지 않는다. 결제 날짜가 여러 날에 걸칠 수 있어 각 행에 날짜와 시각을 함께 표시한다.
 
 ## Activity 계약
 

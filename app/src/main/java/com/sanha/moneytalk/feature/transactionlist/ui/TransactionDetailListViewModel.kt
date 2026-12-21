@@ -28,6 +28,8 @@ private const val EXTRA_DATE = "extra_date"
 @Stable
 data class TransactionDetailListUiState(
     val isLoading: Boolean = true,
+    val fromSpendingAlert: Boolean = false,
+    val spendingGroup: String? = null,
     val dateString: String = "",
     val monthStr: String = "",
     val dayNum: Int = 0,
@@ -56,8 +58,12 @@ class TransactionDetailListViewModel @Inject constructor(
     private val dateString: String =
         savedStateHandle[EXTRA_DATE] ?: ""
     private val filter = TransactionDetailFilter.fromSavedStateHandle(savedStateHandle)
+    private val spendingIds: LongArray? = savedStateHandle[TransactionDetailListActivity.EXTRA_SPENDING_IDS]
+    private val spendingHistory = spendingIds?.let { SpendingHistoryFilter.from(savedStateHandle) }
 
-    private val _uiState = MutableStateFlow(TransactionDetailListUiState())
+    private val _uiState = MutableStateFlow(
+        TransactionDetailListUiState(fromSpendingAlert = spendingIds != null, spendingGroup = spendingHistory?.group)
+    )
     val uiState: StateFlow<TransactionDetailListUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -82,6 +88,22 @@ class TransactionDetailListViewModel @Inject constructor(
     private fun loadTransactions() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            if (spendingIds != null) {
+                val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+                val expenses = visible.expenses(expenseRepository.getExpensesByIds(spendingIds.asList()))
+                val returned = incomeRepository.returnedByPurchase(expenses, visible::incomes)
+                val selected = if (spendingHistory == null) expenses else expenses.filter {
+                    spendingHistory.includes(it, returned)
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        items = selected.map { row -> TransactionDetailListItem.Expense(row) },
+                        returnedByPurchase = returned
+                    )
+                }
+                return@launch
+            }
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA)
             val date = try {
                 dateFormat.parse(dateString)

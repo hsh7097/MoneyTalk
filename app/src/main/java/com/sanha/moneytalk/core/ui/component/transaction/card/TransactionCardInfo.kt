@@ -79,9 +79,10 @@ interface TransactionCardInfo {
 /** ExpenseEntity → TransactionCardInfo 변환 */
 class ExpenseTransactionCardInfo(
     private val expense: ExpenseEntity,
-    override val returnedAmount: Int = 0
+    override val returnedAmount: Int = 0,
+    includeDate: Boolean = false
 ) : TransactionCardInfo {
-    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val timeFormat = SimpleDateFormat(if (includeDate) "M.dd HH:mm" else "HH:mm", Locale.getDefault())
     private val isTransferDeposit =
         expense.transactionType == "TRANSFER" &&
                 expense.transferDirection == TransferDirection.DEPOSIT.dbValue
