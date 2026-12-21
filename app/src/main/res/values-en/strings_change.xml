@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="change_exclude">Add blocked SMS keyword</string>
+    <string name="change_restore">Remove blocked SMS keyword</string>
+    <string name="change_budget">Monthly budget</string>
+    <string name="change_summary">Selected %2$d / %1$d</string>
+    <string name="change_empty">Not set</string>
+    <string name="change_new">After</string>
+    <string name="change_selected">Apply changes (%d)</string>
+    <string name="change_select_hint">Select the changes to apply.</string>
+    <string name="change_note">Select any deletions individually. Deleted entries may not be reimported.</string>
+</resources>

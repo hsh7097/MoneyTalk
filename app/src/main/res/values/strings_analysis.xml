@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="analysis_title">소비 분석</string>
+    <string name="analysis_history">지난 대화</string>
+    <string name="analysis_ask">질문하기</string>
+    <string name="analysis_load">기록을 계산하고 있어요</string>
+    <string name="analysis_scope">%1$s – %2$s</string>
+    <string name="analysis_compare">지난달 같은 기간보다</string>
+    <string name="analysis_increase">%s 더 썼어요</string>
+    <string name="analysis_decrease">%s 덜 썼어요</string>
+    <string name="analysis_missing">가져온 기록 기준이에요. 두 달의 기록을 모두 가져오면 차이를 보여드려요.</string>
+    <string name="analysis_organize">확인할 내역</string>
+    <string name="analysis_unclassified">미분류</string>
+    <string name="analysis_duplicates">중복 후보</string>
+    <string name="analysis_duplicate_note">같은 시각·가게·카드·금액이 겹쳐요. 실제로 두 번 결제했을 수 있어요.</string>
+    <string name="analysis_counter">%d건</string>
+    <string name="analysis_pairs">%d그룹</string>
+    <string name="analysis_category">카테고리별 순지출</string>
+    <string name="analysis_empty">이 기간에 기록된 지출이 없어요. 홈에서 누락된 문자를 확인할 수 있어요.</string>
+    <string name="analysis_evidence">금액에 포함된 거래</string>
+    <string name="analysis_refund">환불 · %s</string>
+    <string name="analysis_no_entries">해당 기간에 거래가 없어요.</string>
+    <string name="analysis_offline">간단한 조회는 기기에서 무료로 처리해요. AI 답변은 전송 전에 확인할 수 있어요.</string>
+    <string name="analysis_session_back">분석으로 돌아가기</string>
+    <string name="analysis_new_chat">새 질문</string>
+    <string name="analysis_local_chat">기기에서 조회할 수 있어요</string>
+    <string name="analysis_online_confirm">AI에게 질문을 보낼까요?</string>
+    <string name="analysis_online_info">질문과 대화 맥락, 답변에 필요한 거래 정보가 AI 서비스로 전송돼요.</string>
+    <string name="analysis_online_cost">AI 답변에 %d크레딧이 필요해요.</string>
+    <string name="analysis_send">AI에 보내기</string>
+    <string name="analysis_local_scope">기간이나 결제수단을 하나씩 지정해 주세요. 예를 들어 ‘11월 국민카드 지출 내역 보여줘’처럼 물어볼 수 있어요.</string>
+    <string name="analysis_local_error">기기에서 답을 찾지 못했어요. 조건을 확인해 주세요.</string>
+    <string name="analysis_chat_action_review">변경할 내역 확인</string>
+    <string name="analysis_chat_action_unsupported">요청 범위를 한 번에 확인하기 어려워 변경하지 않았어요. 가계부나 설정에서 직접 확인해 주세요.</string>
+    <string name="analysis_chat_action_cancelled">변경을 취소했어요. 내역은 그대로예요.</string>
+    <string name="analysis_chat_action_done">확인한 변경 %d건을 반영했어요.</string>
+    <string name="analysis_chat_action_stale">내역이 바뀌었거나 처리할 수 없어요. 변경하지 않았어요.</string>
+    <string name="analysis_chat_action_update">변경</string>
+    <string name="analysis_chat_action_new">거래 추가</string>
+    <string name="analysis_chat_action_remove">삭제</string>
+    <string name="analysis_processing_error">요청 결과를 확인하지 못했어요. 다시 시도하기 전에 가계부와 크레딧 잔액을 확인해 주세요.</string>
+    <string name="analysis_change_error">변경 결과를 확인하지 못했어요. 다시 시도하기 전에 가계부를 확인해 주세요.</string>
+</resources>

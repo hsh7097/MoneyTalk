@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="change_exclude">문자 제외 키워드 추가</string>
+    <string name="change_restore">문자 제외 키워드 해제</string>
+    <string name="change_budget">월 예산</string>
+    <string name="change_summary">제안 %1$d건 · 선택 %2$d건</string>
+    <string name="change_empty">미설정</string>
+    <string name="change_new">변경 후</string>
+    <string name="change_selected">선택한 %d건 반영</string>
+    <string name="change_select_hint">아래에서 반영할 항목을 선택해 주세요.</string>
+    <string name="change_note">삭제할 항목은 직접 선택해야 해요. 삭제한 문자는 다시 가져오지 않을 수 있어요.</string>
+</resources>
