@@ -215,6 +215,114 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
     }
 
     @Test
+    fun compactAndSpacedWonReceiptsKeepTheirMerchantAndDate() = runBlocking {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val receipt = "스마일카드승인 이*준 21,300 원 일시불 04/24 11:20 "
+        val cases = listOf(
+            "네이버주문 서쪽2호점" to "네이버주문 서쪽2호점",
+            "푸른문구\r\n승인거절 문의 고객센터" to "푸른문구",
+            "지연약국" to "지연약국",
+            "미승인쇄소" to "미승인쇄소",
+            "별빛서점 1 원룸점" to "별빛서점 1 원룸점"
+        )
+        for ((tail, shop) in cases) {
+            val input = SmsInput(shop, receipt + tail, "15220080", sampleTimestamp())
+            val filtered = SmsPreFilter().filter(listOf(input))
+            assertEquals(tail, listOf(input), filtered)
+            val matched = matcher.matchPaymentCandidates(filtered)
+            assertEquals("$tail ${matched.failureReasonCounts}", 1, matched.matched.size)
+            val parsed = matched.matched.single()
+            assertEquals(21_300, parsed.analysis.amount)
+            assertEquals(shop, parsed.analysis.storeName)
+            assertEquals("2026-04-24 11:20", parsed.analysis.dateTime)
+            assertEquals(input, parsed.input)
+        }
+        for (tail in listOf("네이버주문 배송", "네이버주문 접수 완료", "네이버주문 안내", "네이버주문 확인 시점")) {
+            assertTrue(tail, SmsPreFilter().isObviouslyNonPayment(receipt + tail))
+        }
+    }
+
+    @Test
+    fun inlineBankDebitsRequireMaskedAccountMerchantAndBalance() = runBlocking {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        for ((name, sender) in listOf("우리" to "15885000", "신한" to "15998000")) {
+            val body = "[${name}은행]04-24 11:20:39\r\n800**123\r\n서쪽제과\r\n출금 5,650 원\r\n잔고: 105,700원"
+            val input = SmsInput("bank-$sender", body, "+82-$sender", sampleTimestamp())
+            val item = matcher.matchPaymentCandidates(listOf(input)).matched.single()
+            assertEquals(5_650, item.analysis.amount)
+            assertEquals("서쪽제과", item.analysis.storeName)
+            assertEquals(name, item.analysis.cardName)
+            assertEquals("2026-04-24 11:20", item.analysis.dateTime)
+            for (bad in listOf("800**123", "서쪽제과", "5,650 원", "잔고: 105,700원")) {
+                val broken = input.copy(body = body.replace(bad, ""))
+                assertTrue(bad, matcher.matchPaymentCandidates(listOf(broken)).matched.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun onlyConfirmedOutgoingTransfersWithConsistentSenderUseLocalDebitRules() = runBlocking {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val cases = listOf(
+            Triple("16617654", "[토스뱅크] 04/24 11:20 양*정님에게 45,600원을 송금했어요", "양*정"),
+            Triple("16617654", "[토스뱅크] 04/24 11:20 45,600원을 양*정님께 보냈습니다", "양*정"),
+            Triple("15885000", "[우리은행] 04/24 11:20 출금 45,600원\n입금 계좌번호 98**4567", "계좌출금"),
+            Triple("15998000", "[신한은행] 04/24 11:20 입금계좌 문*정\n출금 45,600원", "문*정")
+        )
+        for ((sender, body, store) in cases) {
+            val input = SmsInput(body, body, sender, sampleTimestamp())
+            assertEquals(SmsType.PAYMENT, SmsIncomeFilter().classify(body).first)
+            val result = matcher.matchPaymentCandidates(listOf(input)).matched.single().analysis
+            assertEquals(45_600, result.amount)
+            assertEquals(store, result.storeName)
+            assertEquals("이체", result.category)
+            assertEquals("2026-04-24 11:20", result.dateTime)
+            val invalid = listOf(
+                input.copy(address = "15771111"),
+                input.copy(body = "$body 예정"),
+                input.copy(body = body.replace("45,600원", "45,60원"))
+            )
+            assertEquals(invalid, matcher.matchPaymentCandidates(invalid).unmatched)
+        }
+    }
+
+    @Test
+    fun syncRoutesBothDirectionsWithoutExternalExtractionOrTrustingAnUnrelatedSender() = runBlocking {
+        val extractor = StubExtractor(unavailable = true)
+        val incoming = "[토스뱅크] 04/24 11:20 김*영님께서 70,000원을 보내셨어요"
+        val inputs = listOf(
+            "+82-1661-7654" to incoming,
+            "16617654" to "[토스뱅크] 04/24 11:22 25,000원을 홍*수님께 보냈습니다",
+            "15885000" to "[우리은행] 04/24 11:23 출금 2,000원 입금계좌번호 12**3456",
+            "15885000" to incoming,
+            "16617654" to "[토스뱅크] 04/24 11:25 입금이 지연되고 있습니다 78,900원",
+            "15998000" to "[신한은행] 04/24 11:25 입금계좌 안내 17,600원"
+        ).mapIndexed { i, (sender, body) -> SmsInput("sync-$i", body, sender, sampleTimestamp()) }
+        val result = coordinator(blockedSenders(), extractor).process(inputs)
+        assertEquals(listOf(inputs.first()), result.incomes)
+        assertEquals(listOf(25_000, 2_000), result.expenses.map { it.analysis.amount })
+        assertTrue(result.expenses.all { it.analysis.category == "이체" })
+        assertEquals(3, result.stats.skipped)
+        assertEquals(0, result.stats.fallbackToPipelineCount)
+        assertEquals(0, extractor.representativeCalls + extractor.regexCalls + extractor.batchCalls)
+    }
+
+    @Test
+    fun foreignCheckoutRequiresConfirmedWonEvenWithMerchantAndTime() = runBlocking {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        for (currency in listOf("2,300(JPY)", "20.22(EUR)")) {
+            val head = "KB국민체크4080 해외승인\n이*준님\n$currency 04/24 11:20\nDEMO BOOKS\n"
+            val input = SmsInput(currency, head + "원화 승인금액 32,700원\n누적 99,900원", "15881688", sampleTimestamp())
+            val analysis = matcher.matchPaymentCandidates(listOf(input)).matched.single().analysis
+            assertEquals(32_700, analysis.amount)
+            assertEquals("DEMO BOOKS", analysis.storeName)
+            for (tail in listOf("예상 원화 32,700원", "누적 99,900원", "원화 승인금액 32,700원 (예상)")) {
+                assertTrue(matcher.matchPaymentCandidates(listOf(input.copy(body = head + tail))).matched.isEmpty())
+            }
+        }
+    }
+
+    @Test
     fun dedicatedBankRuleNeedsAConsistentSenderAndCompleteReceipt() {
         val receipt = "[신한]12/12 22:20\n1234*567\n테스트상점\n출금\n3,500\n잔액87,000원"
         val inputs = listOf(

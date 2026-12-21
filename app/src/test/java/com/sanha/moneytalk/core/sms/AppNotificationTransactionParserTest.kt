@@ -8,6 +8,17 @@ import org.junit.Test
 class AppNotificationTransactionParserTest {
 
     @Test
+    fun incompleteBankReceiptWithoutCurrencyCannotUseGenericFallback() {
+        val body = "[우리]04/24 08:09\n출금 23,000\n잔고 99,000"
+        assertNull(AppNotificationTransactionParser.parseExpense(body, "가상은행", "test.bank"))
+        assertNull(AppNotificationTransactionParser.parseExpense("${body}원", "가상은행", "test.bank"))
+        val receipt = "${body}원".replace("출금", "810**192\n별빛서점\n출금")
+        assertEquals(23_000, AppNotificationTransactionParser.parseExpense(receipt, "가상은행", "test.bank")?.amount)
+        assertNull(AppNotificationTransactionParser.parseExpense(receipt.replace("별빛서점", ""), "가상은행", "test.bank"))
+        assertNull(AppNotificationTransactionParser.parseExpense(receipt.replace("**", "00"), "가상은행", "test.bank"))
+    }
+
+    @Test
     fun `ssgpay merchant field takes precedence over amount label`() {
         val body = """
             [결제 알림]

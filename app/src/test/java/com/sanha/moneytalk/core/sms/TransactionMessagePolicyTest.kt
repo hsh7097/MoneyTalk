@@ -44,6 +44,48 @@ class TransactionMessagePolicyTest {
     }
 
     @Test
+    fun declinedApprovalsAndDelayedDepositsAreNeverPosted() {
+        for (body in listOf(
+            "스마일카드미승인 김*수 4,500원 일시불 04/24 09:21 새봄가게",
+            "스마일카드불승인 김*수 4,500원 일시불 04/24 09:21 새봄가게",
+            "스마일카드승인 불승인 김*수 4,500원 일시불 04/24 09:21 새봄가게",
+            "[토스뱅크] 04/24 09:21 입금이 지연되고 있습니다 32,800원",
+            "[토스뱅크] 04/24 09:21 입금 처리가 지연되었습니다 32,800원",
+            "[토스뱅크] 04/24 09:21 입금 지연 후 재시도 32,800원",
+            "[토스뱅크] 04/24 09:21 입금 지연 안내 32,800원"
+        )) {
+            assertTrue(body, preFilter.isObviouslyNonPayment(body))
+            assertEquals(body, SmsType.SKIP, filter.classify(body).first)
+            assertEquals(body, SmsType.SKIP, AppNotificationTypeClassifier.classify(body))
+            assertNull(body, AppNotificationTransactionParser.parseExpense(body, "가상은행", "test.bank"))
+            assertEquals(body, 0, SmsIncomeParser.extractIncomeAmount(body))
+        }
+        assertTransaction("[신한카드] 04/24 승인 4,500원 지연약국", SmsType.PAYMENT)
+        assertTransaction("[우리은행] 04/24 입금 지연 후 입금 완료 32,800원", SmsType.INCOME)
+    }
+
+    @Test
+    fun moneySentBySomeoneAndMoneySentToSomeoneHaveOppositeDirections() {
+        val header = "[토스뱅크] 04/24 09:21 "
+        for (sentence in listOf("윤*영님께서 32,800원을 보내셨어요", "윤*영님이 32,800원을 보내셨습니다.")) {
+            val body = header + sentence
+            assertTransaction(body, SmsType.INCOME)
+            assertFalse(SmsFilter.shouldSkipBySender("+82-1661-7654", body))
+            assertTrue(SmsFilter.shouldSkipBySender("15885000", body))
+            assertTrue(SmsFilter.shouldSkipBySender("16617654", body, setOf("16617654")))
+            assertEquals(32_800, SmsIncomeParser.extractIncomeAmount(body))
+            assertEquals("송금", SmsIncomeParser.extractIncomeType(body))
+            assertEquals("윤*영", SmsIncomeParser.extractIncomeSource(body))
+        }
+        assertTransaction(header + "32,800원을 윤*영님께 보냈습니다", SmsType.PAYMENT)
+        for (suffix in listOf("보내셨습니다. 입금 대기", "보내실 예정입니다", "보내셨어요. 받기 요청")) {
+            val body = header + "윤*영님께서 32,800원을 " + suffix
+            assertFalse(body, filter.classify(body).first == SmsType.INCOME)
+            assertEquals(body, SmsType.SKIP, AppNotificationTypeClassifier.classify(body))
+        }
+    }
+
+    @Test
     fun transferRecipientsAndDestinationAccountLabelsDoNotFlipTheLedger() {
         assertTransaction("[토스뱅크] 12/21 김*수님한테서 500,000원 송금 완료", SmsType.INCOME)
         assertTransaction("[토스뱅크] 12/21 내가 김*수님에게 500,000원을 송금 완료", SmsType.PAYMENT)
