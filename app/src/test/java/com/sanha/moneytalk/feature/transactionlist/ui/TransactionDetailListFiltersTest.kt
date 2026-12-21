@@ -104,11 +104,18 @@ class TransactionDetailListFiltersTest {
     }
 
     @Test
-    fun incomeOnlyMode_keepsHistoryDateOrderEvenWhenAmountSortWasSelected() {
-        val incomes = listOf(income(1).copy(amount = 500), income(2).copy(amount = 100))
-        val filter = TransactionDetailFilter(showExpenses = false, showTransfers = false, sortOrder = SortOrder.AMOUNT_DESC)
+    fun incomeOnlyMode_respectsSelectedSortOrder() {
+        val incomes = listOf(
+            income(3).copy(source = "은행", amount = 100),
+            income(2).copy(source = "회사", amount = 200),
+            income(1).copy(source = "회사", amount = 500)
+        )
+        val filter = TransactionDetailFilter(showExpenses = false, showTransfers = false)
+        fun sortedIds(order: SortOrder) = build(emptyList(), incomes, filter.copy(sortOrder = order)).ids()
 
-        assertEquals(listOf("I2", "I1"), build(emptyList(), incomes, filter).ids())
+        assertEquals(listOf("I3", "I2", "I1"), sortedIds(SortOrder.DATE_DESC))
+        assertEquals(listOf("I1", "I2", "I3"), sortedIds(SortOrder.AMOUNT_DESC))
+        assertEquals(listOf("I2", "I1", "I3"), sortedIds(SortOrder.STORE_FREQ))
     }
 
     @Test

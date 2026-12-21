@@ -71,12 +71,39 @@ class TransactionListMapperInstrumentedTest {
     }
 
     @Test
-    fun incomeOnly_keepsDateGroupingDespiteAmountSortSelection() {
-        // Repository supplies newest-first income rows; grouping must retain that order.
-        val result = history.build(emptyList(), listOf(income(2, 14, 100), income(1, 13, 500)),
-            SortOrder.AMOUNT_DESC, false, true, false)
-        assertEquals(listOf("I2", "I1"), result.ids())
-        assertEquals(1, result.filterIsInstance<TransactionListItem.Header>().size)
+    fun incomeOnly_amountSortRanksAcrossDaysAndTotalsVisibleIncome() {
+        val incomes = listOf(
+            income(5, 16, 900).copy(type = "환불"),
+            income(4, 15, 100),
+            income(3, 14, 500),
+            income(2, 13, 500),
+            income(1, 12, 700).copy(dateTime = at(7, 12))
+        )
+        val result = history.build(listOf(expense(1, 10, 800)), incomes, SortOrder.AMOUNT_DESC,
+            showExpenses = false, showIncomes = true, showTransfers = false)
+
+        assertEquals(listOf("I1", "I3", "I2", "I4"), result.ids())
+        val header = result.filterIsInstance<TransactionListItem.Header>().single()
+        assertEquals(1800, header.incomeTotal)
+        assertEquals(0, header.expenseTotal)
+    }
+
+    @Test
+    fun incomeOnly_dateAndSourceSortUseTheirOwnGroups() {
+        val incomes = listOf(
+            income(3, 14, 100).copy(source = "은행"),
+            income(2, 13, 200),
+            income(1, 12, 500).copy(dateTime = at(7, 12))
+        )
+        fun rows(order: SortOrder) = history.build(emptyList(), incomes, order,
+            showExpenses = false, showIncomes = true, showTransfers = false)
+
+        val byDate = rows(SortOrder.DATE_DESC)
+        assertEquals(listOf("I3", "I2", "I1"), byDate.ids())
+        assertEquals(listOf(300, 500), byDate.filterIsInstance<TransactionListItem.Header>().map { it.incomeTotal })
+        val bySource = rows(SortOrder.STORE_FREQ)
+        assertEquals(listOf("I2", "I1", "I3"), bySource.ids())
+        assertEquals(listOf(700, 100), bySource.filterIsInstance<TransactionListItem.Header>().map { it.incomeTotal })
     }
 
     @Test

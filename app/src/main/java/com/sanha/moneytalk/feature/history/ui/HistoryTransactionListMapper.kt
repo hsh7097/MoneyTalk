@@ -63,11 +63,6 @@ internal class HistoryTransactionListMapper(private val context: Context) {
         // 금액순에서도 필터로 모두 숨긴 경우 0건 헤더를 만들지 않는다.
         if (filteredExpenses.isEmpty() && filteredIncomes.isEmpty()) return emptyList()
 
-        // 수입만 보기 모드: 날짜별 그룹핑
-        if (!showExpenses && !showTransfers && showIncomes) {
-            return buildIncomeDayGroups(filteredIncomes)
-        }
-
         val items = when (sortOrder) {
             SortOrder.DATE_DESC -> buildDateDescItems(filteredExpenses, filteredIncomes, linked)
             SortOrder.AMOUNT_DESC -> buildAmountDescItems(filteredExpenses, filteredIncomes, linked)
@@ -214,33 +209,6 @@ internal class HistoryTransactionListMapper(private val context: Context) {
                 sourceIncomes.sortedByDescending { it.dateTime }
                     .forEach { items.add(it.listItem(linked)) }
             }
-        }
-
-        return items
-    }
-
-    /** 수입 전용: 날짜별 그룹핑 */
-    private fun buildIncomeDayGroups(incomes: List<IncomeEntity>): List<TransactionListItem> {
-        val items = mutableListOf<TransactionListItem>()
-
-        val groupedIncomes = incomes.groupBy { it.dateTime.toDateKey() }
-            .toSortedMap(compareByDescending { it })
-
-        groupedIncomes.forEach { (date, dayIncomes) ->
-            val dailyTotal = dayIncomes.earnedIncome()
-            val calendar = Calendar.getInstance().apply { time = date }
-            val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
-            val dayOfWeekStr =
-                context.getString(getDayOfWeekResId(calendar.get(Calendar.DAY_OF_WEEK)))
-            val title = context.getString(R.string.history_day_header, dayOfMonth, dayOfWeekStr)
-
-            items.add(
-                TransactionListItem.Header(
-                    title = title,
-                    incomeTotal = dailyTotal
-                )
-            )
-            dayIncomes.forEach { items.add(TransactionListItem.IncomeItem(it)) }
         }
 
         return items

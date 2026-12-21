@@ -142,6 +142,25 @@ class HistorySearchViewModelTest {
     }
 
     @Test
+    fun incomeAmountSortAppliesToMonthAndSearchResults() = runBlocking<Unit>(Dispatchers.IO) {
+        val recent = income(2).copy(amount = 1_000)
+        incomes.insert(recent)
+        incomes.insert(income(1).copy(amount = 50_000, dateTime = recent.dateTime - 1))
+        expenses.insert(expense())
+        startViewModel()
+        onMain { applyFilter(SortOrder.AMOUNT_DESC, showExpenses = false, showTransfers = false) }
+
+        val month = awaitSearchPage("")
+        val results = search("검색")
+        for (page in listOf(month, results)) {
+            val rows = page.transactionListItems.filterIsInstance<TransactionListItem.IncomeItem>()
+            assertEquals(listOf(50_000, 1_000), rows.map { it.income.amount })
+            assertEquals(51_000, page.monthlyIncomeTotal)
+            assertTrue(page.expenses.isEmpty())
+        }
+    }
+
+    @Test
     fun mixedSearchRetainsBothTablesWhenIdsOverlapAndSortsByExistingPolicy() = runBlocking<Unit>(Dispatchers.IO) {
         expenses.insert(expense())
         incomes.insert(income().copy(amount = 90_000))

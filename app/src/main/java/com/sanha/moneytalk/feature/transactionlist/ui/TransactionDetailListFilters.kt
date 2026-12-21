@@ -70,11 +70,6 @@ internal object TransactionDetailListFilters {
                 filteredExpenses.sortedByDescending { it.dateTime }.map { TransactionDetailListItem.Expense(it) }
         }
 
-        // History의 수입만 보기 모드는 정렬 선택과 무관하게 날짜순을 사용한다.
-        if (!selection.showExpenses && !selection.showTransfers && selection.showIncomes) {
-            return filteredIncomes.sortedByDescending { it.dateTime }.map { TransactionDetailListItem.Income(it) }
-        }
-
         val items: List<TransactionDetailListItem> = filteredExpenses.map { TransactionDetailListItem.Expense(it) } +
             filteredIncomes.map { TransactionDetailListItem.Income(it) }
         return when (selection.sortOrder) {

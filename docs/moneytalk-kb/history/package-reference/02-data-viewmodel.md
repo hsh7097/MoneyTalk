@@ -51,7 +51,8 @@ Repository/Settings/DataRefreshEvent
 - MVVM + 기존 `HistoryIntent` 단방향 이벤트 처리를 유지한다. Repository 조회/월 캐시/refresh Job과 기존 mutation은 `HistoryViewModel` 소유다. 롱클릭 메뉴 상태와 삭제는 `TransactionQuickActionViewModel`과 `TransactionQuickActionService`가 담당하고, 수정 입력/저장은 기존 상세 편집 화면이 담당한다.
 - `HistoryUiState`, `HistoryIntent`, `TransactionListItem`을 각각 계약 파일로 분리했다. 기존 패키지와 타입 이름은 유지해 날짜 상세 등 소비자의 참조 계약을 보존한다.
 - `HistoryTransactionListMapper`가 유형·고정 필터, 날짜/금액/사용처 정렬, 그룹 헤더 합계를 담당한다. DB/네트워크나 StateFlow 변경은 하지 않는다.
-- 통계 제외 거래는 행에서 유지하고 합계에서 제외한다. 이체 입금은 지출 합계에서 빼고 수입 합계에 포함한다. 수입 전용 모드는 기존 최신순 날짜 그룹을 유지한다.
+- 통계 제외 거래는 행에서 유지하고 합계에서 제외한다. 이체 입금은 지출 합계에서 빼고 수입 합계에 포함한다.
+- 월별 목록과 검색 결과에서 수입만 선택해도 지정한 정렬을 적용한다. 최신순은 날짜별로 묶고, 금액순은 날짜 구분 없이 큰 금액부터 표시한다. 사용처별은 입금 출처별로 묶어 건수가 많은 순으로 표시한다.
 - 검증: `TransactionListMapperInstrumentedTest`의 혼합 유형/통계 제외/고정 필터/각 정렬/자정 경계, 기존 `TransactionDetailListFiltersTest`의 달력 상세 계약.
 
 ## 지출/수입 검색
