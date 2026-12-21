@@ -41,9 +41,12 @@ class DataBackupManagerTest {
             recurringDay = 25,
             createdAt = 1_700_000_004_000L
         )
+        val refund = income.copy(
+            id = 43, type = "환불", smsId = "cancel-id", refundExpenseSmsId = "original-id"
+        )
         val json = DataBackupManager.createBackupJson(
             expenses = emptyList(),
-            incomes = listOf(income, manualIncome),
+            incomes = listOf(income, manualIncome, refund),
             monthlyIncome = 0,
             monthStartDay = 1
         )
@@ -51,7 +54,7 @@ class DataBackupManagerTest {
 
         val restored = DataBackupManager.convertToIncomeEntities(backup.incomes)
 
-        assertEquals(listOf(income.copy(id = 0), manualIncome.copy(id = 0)), restored)
+        assertEquals(listOf(income.copy(id = 0), manualIncome.copy(id = 0), refund.copy(id = 0)), restored)
     }
 
     @Test

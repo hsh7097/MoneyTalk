@@ -13,6 +13,7 @@ import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.OwnedCardEntity
 import com.sanha.moneytalk.core.database.entity.SmsExclusionKeywordEntity
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
+import com.sanha.moneytalk.core.database.entity.TransferPairKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -105,7 +106,11 @@ data class ExpenseBackup(
     @SerializedName("transferDirection")
     val transferDirection: String = "",
     @SerializedName("createdAt")
-    val createdAt: Long? = null
+    val createdAt: Long? = null,
+    @SerializedName("transferPeerSmsId")
+    val transferPeerSmsId: String? = null,
+    @SerializedName("dismissedTransferKeys")
+    val dismissedTransferKeys: List<String>? = null
 )
 
 data class IncomeBackup(
@@ -134,7 +139,11 @@ data class IncomeBackup(
     @SerializedName("memo")
     val memo: String? = null,
     @SerializedName("createdAt")
-    val createdAt: Long? = null
+    val createdAt: Long? = null,
+    @SerializedName("refundExpenseSmsId")
+    val refundExpenseSmsId: String? = null,
+    @SerializedName("refundReviewDismissed")
+    val refundReviewDismissed: Boolean = false
 )
 
 data class CategoryMappingBackup(
@@ -303,8 +312,13 @@ object DataBackupManager {
         storeRules: List<StoreRuleEntity> = emptyList(),
         budgets: List<BudgetEntity> = emptyList(),
         ownedCards: List<OwnedCardEntity> = emptyList(),
-        smsExclusionKeywords: List<SmsExclusionKeywordEntity> = emptyList()
+        smsExclusionKeywords: List<SmsExclusionKeywordEntity> = emptyList(),
+        dismissedTransfers: List<TransferPairKey> = emptyList()
     ): String {
+        // 필터에 양쪽 원본이 모두 포함된 쌍만 출금 행에 한 번 저장한다.
+        val deposits = incomes.associateBy { it.smsId }
+        val dismissed = dismissedTransfers.filter { it.depositKey in deposits }
+            .groupBy({ it.withdrawalKey }, { it.depositKey })
         val backupData = BackupData(
             settings = BackupSettings(
                 monthlyIncome = monthlyIncome,
@@ -325,7 +339,9 @@ object DataBackupManager {
                     isExcludedFromStats = expense.isExcludedFromStats,
                     transactionType = expense.transactionType,
                     transferDirection = expense.transferDirection,
-                    createdAt = expense.createdAt
+                    createdAt = expense.createdAt,
+                    transferPeerSmsId = expense.transferPeerSmsId?.takeIf { deposits[it]?.transferPeerSmsId == expense.smsId },
+                    dismissedTransferKeys = dismissed[expense.smsId]
                 )
             },
             incomes = incomes.map { income ->
@@ -342,7 +358,9 @@ object DataBackupManager {
                     category = income.category,
                     source = income.source,
                     memo = income.memo,
-                    createdAt = income.createdAt
+                    createdAt = income.createdAt,
+                    refundExpenseSmsId = income.refundExpenseSmsId,
+                    refundReviewDismissed = income.refundReviewDismissed
                 )
             },
             categoryMappings = categoryMappings.map { mapping ->
@@ -596,6 +614,9 @@ object DataBackupManager {
                 originalSms = backup.originalSms,
                 category = backup.category.orDefaultIfBlank("미분류"),
                 source = backup.source.orEmpty(),
+                refundExpenseSmsId = backup.refundExpenseSmsId,
+                refundReviewDismissed = backup.refundReviewDismissed && backup.type == "환불" &&
+                    backup.refundExpenseSmsId == null,
                 memo = backup.memo,
                 createdAt = backup.createdAt ?: System.currentTimeMillis()
             )
