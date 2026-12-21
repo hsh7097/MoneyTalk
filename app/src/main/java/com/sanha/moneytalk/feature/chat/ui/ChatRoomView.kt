@@ -57,7 +57,10 @@ fun ChatRoomView(
     onDismissRewardAdDialog: () -> Unit = {},
     rewardChatCount: Int = 5
 ) {
-    var messageText by remember { mutableStateOf("") }
+    var messageText by remember(uiState.currentSessionId) { mutableStateOf("") }
+    LaunchedEffect(uiState.isLoading) {
+        if (uiState.isLoading) messageText = ""
+    }
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
@@ -106,7 +109,7 @@ fun ChatRoomView(
                     )
                     Text(
                         text = if (!hasApiKey) {
-                            stringResource(R.string.chat_subtitle_no_api)
+                            stringResource(R.string.analysis_local_chat)
                         } else if (uiState.isLoading) {
                             stringResource(R.string.chat_subtitle_loading)
                         } else if (uiState.isRewardAdEnabled) {
@@ -114,7 +117,7 @@ fun ChatRoomView(
                         } else if (uiState.messages.isNotEmpty()) {
                             stringResource(R.string.chat_subtitle_in_conversation)
                         } else {
-                            stringResource(R.string.chat_subtitle_with_api)
+                            stringResource(R.string.analysis_local_chat)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -175,11 +178,7 @@ fun ChatRoomView(
                 GuideQuestionsOverlay(
                     questions = guideQuestions,
                     hasApiKey = hasApiKey,
-                    onQuestionClick = { question ->
-                        if (hasApiKey) {
-                            onSendMessage(question)
-                        }
-                    }
+                    onQuestionClick = onSendMessage
                 )
             }
         }
@@ -195,7 +194,7 @@ fun ChatRoomView(
             Text(
                 text = stringResource(R.string.chat_ai_disclaimer),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -231,18 +230,20 @@ fun ChatRoomView(
                     },
                     shape = RoundedCornerShape(16.dp),
                     maxLines = 3,
-                    enabled = hasApiKey && !uiState.isLoading
+                    enabled = !uiState.isLoading
                 )
 
                 FilledIconButton(
                     onClick = {
                         if (messageText.isNotBlank()) {
                             onSendMessage(messageText)
-                            messageText = ""
+                            if (com.sanha.moneytalk.core.util.LocalChatQueryRouter.tryRoute(messageText) != null) {
+                                messageText = ""
+                            }
                         }
                     },
                     modifier = Modifier.size(48.dp),
-                    enabled = messageText.isNotBlank() && !uiState.isLoading && hasApiKey
+                    enabled = messageText.isNotBlank() && !uiState.isLoading
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,

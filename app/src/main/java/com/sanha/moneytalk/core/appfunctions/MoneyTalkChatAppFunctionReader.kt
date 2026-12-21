@@ -11,6 +11,11 @@ import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.database.entity.CustomCategoryEntity
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.dao.LedgerSearchTerm
+import com.sanha.moneytalk.core.database.entity.isIncludedInExpenseStats
+import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
+import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.refund.isEarnedIncome
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.OwnedCardEntity
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
@@ -73,24 +78,28 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         category: String?
     ): MoneyTalkAmountSummary {
         val range = parseDateRange(startDate, endDate)
-        val expenses = getExpensesInRange(range)
+        val expenses = netSpending(range)
         val filtered = category?.takeIf { it.isNotBlank() }?.let { filterByCategory(expenses, it) } ?: expenses
         return MoneyTalkAmountSummary(
             periodStart = range.start,
             periodEnd = range.end,
             totalAmount = filtered.sumOf { it.amount },
-            transactionCount = filtered.size
+            transactionCount = filtered.count { it.amount > 0 }
         )
     }
 
     suspend fun getTotalIncome(startDate: String?, endDate: String?): MoneyTalkAmountSummary {
         val range = parseDateRange(startDate, endDate)
-        val incomes = incomeRepository.getIncomesByDateRangeOnce(range.start, range.end)
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+        val incomes = visible.incomes(incomeRepository.getIncomesByDateRangeOnce(range.start, range.end))
+            .filter { it.isEarnedIncome }
+        val deposits = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(range.start, range.end))
+            .filter { it.isIncludedInTransferIncomeStats() }
         return MoneyTalkAmountSummary(
             periodStart = range.start,
             periodEnd = range.end,
-            totalAmount = incomes.sumOf { it.amount },
-            transactionCount = incomes.size
+            totalAmount = incomes.sumOf { it.amount } + deposits.sumOf { it.amount },
+            transactionCount = incomes.size + deposits.size
         )
     }
 
@@ -100,16 +109,16 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         category: String?
     ): MoneyTalkCategoryTotalsResponse {
         val range = parseDateRange(startDate, endDate)
-        val expenses = getExpensesInRange(range)
+        val expenses = netSpending(range)
         val filtered = category?.takeIf { it.isNotBlank() }?.let { filterByCategory(expenses, it) } ?: expenses
         val total = filtered.sumOf { it.amount }
-        val categories = filtered.groupBy { it.category }
-            .map { (categoryName, items) ->
-                val amount = items.sumOf { it.amount }
+        val totals = filtered.groupBy { it.category }.mapValues { (_, rows) -> rows.sumOf { it.amount } }
+        val positiveTotal = totals.values.sumOf { it.coerceAtLeast(0) }
+        val categories = totals.map { (categoryName, amount) ->
                 MoneyTalkCategoryTotal(
                     category = categoryName,
                     amount = amount,
-                    expenseRatioPercentX100 = percentX100(amount, total)
+                    expenseRatioPercentX100 = percentX100(amount.coerceAtLeast(0), positiveTotal)
                 )
             }
             .sortedByDescending { it.amount }
@@ -159,8 +168,9 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
     ): MoneyTalkExpenseListResponse {
         if (cardName.isBlank()) return emptyExpenseList()
         val range = parseDateRange(startDate, endDate)
+        val issuer = LedgerSearchTerm.parse(cardName)
         val expenses = getExpensesInRange(range)
-            .filter { it.cardName.contains(cardName, ignoreCase = true) }
+            .filter { issuer.matchesIssuer(it.cardName, it.senderAddress) }
             .sortedByDescending { it.dateTime }
         return expenses.toExpenseListResponse(limit)
     }
@@ -171,15 +181,18 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
     ): MoneyTalkDailyTotalsResponse {
         val range = parseDateRange(startDate, endDate)
         return MoneyTalkDailyTotalsResponse(
-            days = expenseRepository.getDailyTotals(range.start, range.end)
-                .map { MoneyTalkDailyTotal(date = it.date, amount = it.total) }
+            days = netSpending(range).groupBy { DateUtils.formatDateTime(it.dateTime).take(10) }
+                .toSortedMap(reverseOrder())
+                .map { (date, rows) -> MoneyTalkDailyTotal(date, rows.sumOf { it.amount }) }
         )
     }
 
     suspend fun getMonthlyExpenseTotals(): MoneyTalkMonthlyTotalsResponse {
         return MoneyTalkMonthlyTotalsResponse(
-            months = expenseRepository.getMonthlyTotals()
-                .map { MoneyTalkMonthlyTotal(month = it.month, amount = it.total) }
+            months = netSpending(TimestampRange(0L, Long.MAX_VALUE))
+                .groupBy { DateUtils.formatDateTime(it.dateTime).take(7) }
+                .toSortedMap(reverseOrder())
+                .map { (month, rows) -> MoneyTalkMonthlyTotal(month, rows.sumOf { it.amount }) }
         )
     }
 
@@ -205,9 +218,12 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
     ): MoneyTalkCategoryRatioResponse {
         val range = parseDateRange(startDate, endDate)
         val monthlyIncome = settingsDataStore.getMonthlyIncome()
-        val expenses = getExpensesInRange(range)
+        val expenses = netSpending(range)
         val filtered = category?.takeIf { it.isNotBlank() }?.let { filterByCategory(expenses, it) } ?: expenses
         val totalExpense = expenses.sumOf { it.amount }
+        val positiveTotal = expenses.groupBy { it.category }.values.sumOf { rows ->
+            rows.sumOf { it.amount }.coerceAtLeast(0)
+        }
 
         val items = filtered.groupBy { it.category }
             .map { (categoryName, transactions) ->
@@ -216,7 +232,7 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
                     category = categoryName,
                     amount = amount,
                     incomeRatioPercentX100 = percentX100(amount, monthlyIncome),
-                    expenseRatioPercentX100 = percentX100(amount, totalExpense)
+                    expenseRatioPercentX100 = percentX100(amount.coerceAtLeast(0), positiveTotal)
                 )
             }
             .sortedByDescending { it.amount }
@@ -272,7 +288,9 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         limit: Int?
     ): MoneyTalkIncomeListResponse {
         val range = parseDateRange(startDate, endDate, fullRangeWhenMissing = true)
-        val incomes = incomeRepository.getIncomesByDateRangeOnce(range.start, range.end)
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+        val incomes = visible.incomes(incomeRepository.getIncomesByDateRangeOnce(range.start, range.end))
+            .filter { it.isEarnedIncome }
             .sortedByDescending { it.dateTime }
         return incomes.toIncomeListResponse(limit)
     }
@@ -304,16 +322,12 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
             )
         }
 
+        val net = netSpending(range)
         val items = budgets.map { budget ->
             val spent = if (budget.category == TOTAL_BUDGET_CATEGORY) {
-                expenseRepository.getTotalExpenseByDateRange(range.start, range.end)
+                net.sumOf { it.amount }
             } else {
-                val categories = categoryNamesIncludingCustom(budget.category)
-                expenseRepository.getTotalExpenseByCategoriesAndDateRange(
-                    categories,
-                    range.start,
-                    range.end
-                )
+                filterByCategory(net, budget.category).sumOf { it.amount }
             }
             MoneyTalkBudgetStatusItem(
                 category = budget.category,
@@ -340,7 +354,7 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
     ): MoneyTalkAnalyticsResponse {
         val range = parseDateRange(startDate, endDate)
         return analyticsCalculator.calculate(
-            sourceExpenses = getExpensesInRange(range),
+            sourceExpenses = netSpending(range),
             filters = filters,
             groupBy = groupBy,
             metrics = metrics,
@@ -350,7 +364,15 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
     }
 
     private suspend fun getExpensesInRange(range: TimestampRange): List<ExpenseEntity> {
-        return expenseRepository.getExpensesByDateRangeOnce(range.start, range.end)
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+        return visible.expenses(expenseRepository.getExpensesByDateRangeOnce(range.start, range.end))
+    }
+
+    private suspend fun netSpending(range: TimestampRange): List<ExpenseEntity> {
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
+        val rows = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(range.start, range.end))
+        val receipts = visible.incomes(incomeRepository.refundsInPeriod(range.start, range.end))
+        return rows.filter { it.isIncludedInExpenseStats() } + incomeRepository.refundLedger(receipts, visible::expenses).adjustments()
     }
 
     private fun filterByCategory(

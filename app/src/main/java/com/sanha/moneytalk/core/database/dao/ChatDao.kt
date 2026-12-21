@@ -44,6 +44,15 @@ interface ChatDao {
     @Query("SELECT * FROM chat_sessions ORDER BY updatedAt DESC")
     fun getAllSessions(): Flow<List<ChatSessionEntity>>
 
+    /** 분석 화면의 기록 목록에서 빈 방만 숨긴다. 과거 데이터와 백업은 건드리지 않는다. */
+    @Query("""
+        SELECT * FROM chat_sessions s
+        WHERE EXISTS (SELECT 1 FROM chat_history h WHERE h.sessionId = s.id)
+            OR length(trim(coalesce(s.currentSummary, ''))) > 0
+        ORDER BY s.updatedAt DESC
+    """)
+    fun getConversationHistory(): Flow<List<ChatSessionEntity>>
+
     @Query("SELECT * FROM chat_sessions ORDER BY updatedAt DESC")
     suspend fun getAllSessionsOnce(): List<ChatSessionEntity>
 

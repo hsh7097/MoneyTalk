@@ -8,10 +8,12 @@ import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.CustomCategoryRepository
 import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
+import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.notification.NotificationTestDependencies
 import com.sanha.moneytalk.core.util.CategoryReferenceProvider
 import com.sanha.moneytalk.core.util.DataRefreshEvent
+import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
@@ -92,6 +94,41 @@ class MoneyTalkAppFunctionExecutionTest {
         val analysis = reader.analyzeExpenses("2026-09-08", "2026-09-08", null, null, null, null, null)
         assertEquals(12_000, analysis.results.single().metrics.first().value)
         assertEquals(1, analysis.filteredCount)
+    }
+
+    @Test
+    fun linkedRefundsReduceOnlyNetSpendingAndNeverAppearAsEarnedIncome() = runBlocking(Dispatchers.IO) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val settings = SettingsDataStore(context)
+        val summary = MoneyTalkFinanceSummaryReader(
+            context, ExpenseRepository(database.expenseDao()), IncomeRepository(database.incomeDao()),
+            settings, SmsExclusionRepository(database.smsExclusionKeywordDao()), database.budgetDao(),
+            OwnedCardRepository(database.ownedCardDao())
+        )
+        val (start, _) = DateUtils.getCustomMonthPeriod(2026, 9, settings.getMonthStartDay())
+        val date = DateUtils.formatDateTime(start + 5 * 86_400_000L).take(10)
+        val created = actions.addExpense("테스트서점", 30_000, date, null, "식비", null)
+        val purchase = requireNotNull(database.expenseDao().getExpenseById(created.resourceId))
+        val returned = IncomeEntity(
+            smsId = "linked", amount = 5_000, type = "환불", description = "승인취소",
+            isRecurring = false, dateTime = purchase.dateTime, refundExpenseSmsId = purchase.smsId
+        )
+        database.incomeDao().insert(returned)
+        database.incomeDao().insert(returned.copy(smsId = "open", amount = 7_000, refundExpenseSmsId = null))
+        database.incomeDao().insert(returned.copy(smsId = "earned", type = "급여", amount = 50_000, refundExpenseSmsId = null))
+        val month = summary.readMonthlySummary(2026, 9)
+        assertEquals(25_000, month.monthlyExpense)
+        assertEquals(50_000, month.monthlyIncome)
+        assertEquals(1, month.expenseCount)
+        assertEquals(1, month.incomeCount)
+        assertEquals(25_000, month.balance)
+        val net = reader.getTotalExpense(date, date, null)
+        assertEquals(25_000, net.totalAmount)
+        assertEquals(1, net.transactionCount)
+        assertEquals(50_000, reader.getTotalIncome(date, date).totalAmount)
+        val analysis = reader.analyzeExpenses(date, date, null, null, null, null, null)
+        assertEquals(1, analysis.filteredCount)
+        assertEquals(listOf(25_000, 1), analysis.results.single().metrics.map { it.value })
     }
 
     @Test

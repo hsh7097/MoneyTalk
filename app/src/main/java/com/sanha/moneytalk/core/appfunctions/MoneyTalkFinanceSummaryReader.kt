@@ -3,6 +3,11 @@ package com.sanha.moneytalk.core.appfunctions
 import android.content.Context
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
+import com.sanha.moneytalk.core.database.OwnedCardRepository
+import com.sanha.moneytalk.core.database.entity.isIncludedInExpenseStats
+import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
+import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.refund.isEarnedIncome
 import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
@@ -25,7 +30,8 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
     private val incomeRepository: IncomeRepository,
     private val settingsDataStore: SettingsDataStore,
     private val smsExclusionRepository: SmsExclusionRepository,
-    private val budgetDao: BudgetDao
+    private val budgetDao: BudgetDao,
+    private val ownedCards: OwnedCardRepository
 ) {
     suspend fun readMonthlySummary(year: Int?, month: Int?): MoneyTalkMonthlyFinanceSummary {
         val monthStartDay = settingsDataStore.getMonthStartDay().coerceIn(MIN_MONTH_START_DAY, MAX_MONTH_START_DAY)
@@ -45,13 +51,14 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
         )
         val comparisonEnd = calculateComparisonEnd(periodStart, periodEnd, previousStart, previousEnd)
 
-        val exclusionKeywords = smsExclusionRepository.getAllKeywordStrings()
-        val expenses = expenseRepository.getExpensesByDateRangeOnce(periodStart, periodEnd)
-            .filterNot { it.matchesAnyKeyword(exclusionKeywords) }
-        val incomes = incomeRepository.getIncomesByDateRangeOnce(periodStart, periodEnd)
-            .filterNot { it.matchesAnyKeyword(exclusionKeywords) }
-        val previousExpenses = expenseRepository.getExpensesByDateRangeOnce(previousStart, comparisonEnd)
-            .filterNot { it.matchesAnyKeyword(exclusionKeywords) }
+        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCards)
+        val expenses = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(periodStart, periodEnd))
+        val receipts = visible.incomes(incomeRepository.getIncomesByDateRangeOnce(periodStart, periodEnd))
+        val incomes = receipts.filter { it.isEarnedIncome }
+        val refunds = incomeRepository.refundLedger(receipts, visible::expenses)
+        val previousExpenses = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(previousStart, comparisonEnd))
+        val previousReceipts = visible.incomes(incomeRepository.refundsInPeriod(previousStart, comparisonEnd))
+        val previousRefunds = incomeRepository.refundLedger(previousReceipts, visible::expenses)
 
         budgetDao.migrateToDefault()
         val budgets = budgetDao.getBudgetsByMonthOnce(DEFAULT_BUDGET_MONTH)
@@ -62,14 +69,14 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
 
         val incomeTransactions = incomes.map { it.toRecentTransaction() }
         val expenseTransactions = expenses.map { it.toRecentTransaction() }
-        val expenseLikeTransactions = expenses.filter { it.isExpenseOutflow() }
-        val incomeLikeTransferTransactions = expenses.filter { it.isTransferDeposit() }
+        val expenseLikeTransactions = expenses.filter { it.isIncludedInExpenseStats() }
+        val incomeLikeTransferTransactions = expenses.filter { it.isIncludedInTransferIncomeStats() }
 
-        val monthlyExpense = expenseLikeTransactions.sumOf { it.amount }
+        val monthlyExpense = expenseLikeTransactions.sumOf { it.amount } - refunds.linkedAmount
         val monthlyIncome = incomes.sumOf { it.amount } + incomeLikeTransferTransactions.sumOf { it.amount }
         val previousPeriodExpense = previousExpenses
-            .filter { it.isExpenseOutflow() }
-            .sumOf { it.amount }
+            .filter { it.isIncludedInExpenseStats() }
+            .sumOf { it.amount } - previousRefunds.linkedAmount
 
         return MoneyTalkMonthlyFinanceSummary(
             summaryYear = targetYear,
@@ -90,8 +97,7 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
             previousPeriodExpense = previousPeriodExpense,
             comparisonPeriodLabel = DateUtils.formatCustomMonthPeriod(previousYear, previousMonth, monthStartDay),
             comparisonExpenseDelta = monthlyExpense - previousPeriodExpense,
-            topExpenseCategories = expenseLikeTransactions.toTopCategorySummaries(
-                totalExpense = monthlyExpense,
+            topExpenseCategories = (expenseLikeTransactions + refunds.adjustments()).toTopCategorySummaries(
                 categoryBudgets = categoryBudgets
             ),
             recentTransactions = (incomeTransactions + expenseTransactions)
@@ -149,19 +155,19 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
     }
 
     private fun List<ExpenseEntity>.toTopCategorySummaries(
-        totalExpense: Int,
         categoryBudgets: Map<String, Int>
     ): List<MoneyTalkCategorySummary> {
-        if (totalExpense <= 0) return emptyList()
+        val totals = groupBy { it.category }.mapValues { (_, rows) -> rows.sumOf { it.amount } }
+        val positiveTotal = totals.values.sumOf { it.coerceAtLeast(0) }
+        if (positiveTotal == 0) return emptyList()
 
-        return groupBy { it.category }
-            .map { (category, transactions) ->
-                val amount = transactions.sumOf { it.amount }
+        return totals.filterValues { it > 0 }
+            .map { (category, amount) ->
                 val categoryBudget = categoryBudgets[category]
                 MoneyTalkCategorySummary(
                     category = category,
                     amount = amount,
-                    percentage = ((amount.toDouble() / totalExpense) * PERCENT_TOTAL).toInt(),
+                    percentage = ((amount.toDouble() / positiveTotal) * PERCENT_TOTAL).toInt(),
                     budgetConfigured = categoryBudget != null,
                     budget = categoryBudget ?: 0,
                     remainingBudget = categoryBudget?.minus(amount) ?: 0
@@ -203,32 +209,6 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
             dateText = formatDateTime(dateTime),
             paymentMethod = source
         )
-    }
-
-    private fun ExpenseEntity.isExpenseOutflow(): Boolean {
-        return transactionType != TRANSACTION_TYPE_TRANSFER || !isTransferDeposit()
-    }
-
-    private fun ExpenseEntity.isTransferDeposit(): Boolean {
-        return transactionType == TRANSACTION_TYPE_TRANSFER &&
-            transferDirection == TransferDirection.DEPOSIT.dbValue
-    }
-
-    private fun ExpenseEntity.matchesAnyKeyword(keywords: Set<String>): Boolean {
-        if (keywords.isEmpty()) return false
-        return listOf(storeName, category, cardName, originalSms, memo.orEmpty())
-            .any { value -> value.containsAnyKeyword(keywords) }
-    }
-
-    private fun IncomeEntity.matchesAnyKeyword(keywords: Set<String>): Boolean {
-        if (keywords.isEmpty()) return false
-        return listOf(type, source, description, category, originalSms.orEmpty(), memo.orEmpty())
-            .any { value -> value.containsAnyKeyword(keywords) }
-    }
-
-    private fun String.containsAnyKeyword(keywords: Set<String>): Boolean {
-        val normalized = lowercase()
-        return keywords.any { keyword -> normalized.contains(keyword) }
     }
 
     private fun formatDateTime(timestamp: Long): String {

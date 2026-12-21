@@ -14,12 +14,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.sanha.moneytalk.feature.chat.analysis.AnalysisDashboard
+import com.sanha.moneytalk.core.util.ChatCreditPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,7 +35,7 @@ import com.sanha.moneytalk.core.ui.coachmark.CoachMarkTargetRegistry
 import com.sanha.moneytalk.feature.chat.ui.coachmark.chatCoachMarkSteps
 import kotlinx.coroutines.delay
 
-/** 채팅 탭 메인 화면. 채팅방 목록과 채팅방 내부 화면을 전환하여 표시 */
+/** 기기 분석을 먼저 제공하고, 사용자가 선택한 경우에만 대화 목록이나 방을 연다. */
 @Composable
 fun ChatScreen(
     viewModel: ChatViewModel = hiltViewModel()
@@ -40,8 +44,9 @@ fun ChatScreen(
     var showAiUnavailableDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf<Long?>(null) }
 
-    BackHandler(enabled = uiState.isInChatRoom) {
-        viewModel.exitChatRoom()
+    var showHistory by remember { mutableStateOf(false) }
+    BackHandler(enabled = uiState.isInChatRoom || showHistory) {
+        if (uiState.isInChatRoom) viewModel.exitChatRoom() else showHistory = false
     }
 
     // ===== 코치마크 (화면별 온보딩) =====
@@ -51,8 +56,8 @@ fun ChatScreen(
     val hasSeenChatOnboarding by viewModel.hasSeenScreenOnboardingFlow("chat")
         .collectAsStateWithLifecycle(initialValue = true)
 
-    LaunchedEffect(hasSeenChatOnboarding, uiState.isInChatRoom) {
-        if (!hasSeenChatOnboarding && !uiState.isInChatRoom) {
+    LaunchedEffect(hasSeenChatOnboarding, uiState.isInChatRoom, showHistory) {
+        if (!hasSeenChatOnboarding && !uiState.isInChatRoom && showHistory) {
             delay(1000)
             val visibleSteps = allChatSteps.filter { it.targetKey in coachMarkRegistry.targets }
             if (visibleSteps.isNotEmpty()) {
@@ -88,7 +93,7 @@ fun ChatScreen(
                     onDismissRewardAdDialog = { viewModel.onRewardAdDismissed() },
                     rewardChatCount = viewModel.getRewardChatCount()
                 )
-            } else {
+            } else if (showHistory) {
                 ChatRoomListView(
                     sessions = uiState.sessions,
                     hasApiKey = uiState.hasApiKey,
@@ -96,8 +101,11 @@ fun ChatScreen(
                     onSessionDelete = { showDeleteConfirm = it },
                     onNewSession = { viewModel.createNewSession() },
                     onApiKeyClick = { showAiUnavailableDialog = true },
-                    coachMarkRegistry = coachMarkRegistry
+                    coachMarkRegistry = coachMarkRegistry,
+                    onBack = { showHistory = false }
                 )
+            } else {
+                AnalysisDashboard(onHistory = { showHistory = true }, onAsk = viewModel::createNewSession)
             }
         }
 
@@ -109,9 +117,45 @@ fun ChatScreen(
         )
     } // Box
 
-    if (showAiUnavailableDialog) {
+    uiState.errorMessage?.let { message ->
+        AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            onDismissRequest = viewModel::dismissError,
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.common_confirm)) }
+            }
+        )
+    }
+    uiState.changePlan?.let { plan ->
+        ChatChangeDialog(plan, uiState.applyingChanges, viewModel::resolveChanges)
+    }
+    uiState.onlineRequest?.let { question ->
+        AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            onDismissRequest = viewModel::dismissOnlineRequest,
+            title = { Text(stringResource(R.string.analysis_online_confirm)) },
+            text = {
+                val info = stringResource(R.string.analysis_online_info)
+                val cost = if (uiState.isRewardAdEnabled) {
+                    stringResource(R.string.analysis_online_cost, ChatCreditPolicy.estimate(question).cost)
+                } else ""
+                Text(
+                    listOf(info, cost, question).filter { it.isNotBlank() }.joinToString("\n\n"),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmOnlineRequest) { Text(stringResource(R.string.analysis_send)) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissOnlineRequest) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
+    if (showAiUnavailableDialog || uiState.apiUnavailable) {
         AiServiceUnavailableDialog(
-            onDismiss = { showAiUnavailableDialog = false }
+            onDismiss = { showAiUnavailableDialog = false; viewModel.dismissOnlineRequest() }
         )
     }
 

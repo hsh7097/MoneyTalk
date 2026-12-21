@@ -50,15 +50,17 @@ fun ChatRoomListView(
     onSessionDelete: (Long) -> Unit,
     onNewSession: () -> Unit,
     onApiKeyClick: () -> Unit,
-    coachMarkRegistry: CoachMarkTargetRegistry? = null
+    coachMarkRegistry: CoachMarkTargetRegistry? = null,
+    onBack: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            TextButton(onClick = onBack) { Text(stringResource(R.string.analysis_session_back)) }
             Column(
                 modifier = if (coachMarkRegistry != null) {
                     Modifier.onboardingTarget("chat_sessions", coachMarkRegistry)
@@ -68,13 +70,13 @@ fun ChatRoomListView(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.chat_title),
+                    text = stringResource(R.string.analysis_history),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = stringResource(
-                        if (hasApiKey) R.string.chat_subtitle_with_api else R.string.chat_subtitle_no_api
+                        if (hasApiKey) R.string.chat_subtitle_with_api else R.string.analysis_local_chat
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -133,14 +135,6 @@ fun ChatRoomListView(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Text(
-                        text = stringResource(R.string.finance_chat_history),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
-                }
                 items(sessions, key = { it.id }) { session ->
                     SessionItem(
                         session = session,

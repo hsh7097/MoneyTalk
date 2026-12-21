@@ -30,21 +30,19 @@ status: draft
 
 ## 현재 구현 요약
 
-현재 AI 채팅은 `ChatViewModel.sendMessage()`에서 시작해 아래 흐름으로 동작한다.
+기존 Chat route의 기본 화면은 `AnalysisDashboard`다. 원장과 수집 범위를 바탕으로 순지출·근거 거래·확인할 내역을 표시한다. 과거 대화를 열거나 질문 화면에서 돌아오는 것만으로 세션을 만들지 않는다.
 
 ```text
-사용자 질문
--> ChatCreditPolicy.estimate()
+분석 -> 선택한 질문 또는 기존 대화
 -> LocalChatQueryRouter.tryRoute()
-   -> 매칭 성공: ChatQueryExecutor.execute() -> Local template answer -> saveLocalExchange()
-   -> 매칭 실패: 기존 Gemini 3-step
+   -> 기기 조회와 범위 확인 -> saveLocalExchange()
+   -> 지원 밖의 해석·변경 요청 -> 사용자 전송 확인 -> 크레딧 검사
 -> ChatRepository.sendMessageAndBuildContext()
 -> GeminiRepository.analyzeQueryNeeds()
 -> DataQueryParser.parseQueryRequest()
--> ChatQueryExecutor.execute() / ChatActionExecutor.execute() / ChatAnalyticsCalculator.calculate()
--> ChatContextBuilder.buildFinalAnswerPrompt()
--> GeminiRepository.generateFinalAnswerWithContext()
--> ChatRepository.saveAiResponseAndUpdateSummary()
+   -> 조회와 분석 -> ChatContextBuilder -> Gemini 답변 저장
+   -> 변경 제안 -> ChatActionExecutor.preview()
+      -> 사용자가 고른 행만 다시 검증 -> applyConfirmed()
 ```
 
 현재 구조의 핵심은 Gemini가 원본 DB를 직접 계산하지 않고, `DataQueryRequest` JSON으로 필요한 쿼리/액션만 요청한다는 점이다.
@@ -149,7 +147,7 @@ status: draft
 
 ## 화면 UI 작업
 
-채팅 탭 화면 자체를 수정할 때는 아래 순서로 본다.
+분석 탭과 선택형 대화를 수정할 때는 아래 순서로 본다.
 
 1. [00-structure-map.md](00-structure-map.md)
 2. [package-reference/01-entry-screen.md](package-reference/01-entry-screen.md)

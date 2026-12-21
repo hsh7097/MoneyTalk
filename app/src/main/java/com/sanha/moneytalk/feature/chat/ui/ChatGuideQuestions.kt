@@ -34,20 +34,13 @@ data class GuideQuestion(
 )
 
 val guideQuestions = listOf(
-    // 지출 조회
     GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_expense_coupang),
+    GuideQuestion(R.string.guide_category_expense_search, R.string.lookup_refund_question),
     GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_expense_starbucks),
-    GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_expense_delivery),
     GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_expense_top_store),
-    // 지출 분석
-    GuideQuestion(R.string.guide_category_analysis, R.string.guide_q_analysis_food),
-    GuideQuestion(R.string.guide_category_analysis, R.string.guide_q_analysis_category),
-    GuideQuestion(R.string.guide_category_analysis, R.string.guide_q_analysis_compare),
-    GuideQuestion(R.string.guide_category_analysis, R.string.guide_q_analysis_saving_tip),
-    // 정리/관리
-    GuideQuestion(R.string.guide_category_manage, R.string.guide_q_manage_coupang),
-    GuideQuestion(R.string.guide_category_manage, R.string.guide_q_manage_baemin),
-    GuideQuestion(R.string.guide_category_manage, R.string.guide_q_manage_uncategorized)
+    GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_analysis_category),
+    GuideQuestion(R.string.lookup_ai_questions, R.string.guide_q_analysis_compare),
+    GuideQuestion(R.string.lookup_ai_questions, R.string.guide_q_analysis_saving_tip)
 )
 
 /** 가이드 질문 오버레이. 빈 채팅방에서 예시 질문 칩을 표시하여 대화 시작을 유도 */
@@ -66,7 +59,9 @@ fun GuideQuestionsOverlay(
             question = stringResource(q.questionRes)
         )
     }
-    val groupedQuestions = resolvedQuestions.groupBy { it.category }
+    val groupedQuestions = resolvedQuestions.filter { question ->
+        hasApiKey || com.sanha.moneytalk.core.util.LocalChatQueryRouter.tryRoute(question.question) != null
+    }.groupBy { it.category }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -111,7 +106,6 @@ fun GuideQuestionsOverlay(
                             categoryQuestions.forEachIndexed { index, question ->
                                 Surface(
                                     onClick = { onQuestionClick(question.question) },
-                                    enabled = hasApiKey,
                                     color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Row(
@@ -125,8 +119,7 @@ fun GuideQuestionsOverlay(
                                             text = question.question,
                                             modifier = Modifier.weight(1f),
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (hasApiKey) MaterialTheme.colorScheme.onSurface
-                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Icon(
                                             Icons.AutoMirrored.Filled.KeyboardArrowRight,

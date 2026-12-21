@@ -57,7 +57,7 @@ class MoneyTalkAppFunctionAnalyticsCalculator @Inject constructor() {
         val limitedGroups = sortedGroups.take(coerceLimit(topN, defaultLimit = sortedGroups.size))
 
         return MoneyTalkAnalyticsResponse(
-            filteredCount = expenses.size,
+            filteredCount = expenses.count { it.amount > 0 },
             groupBy = normalizedGroupBy,
             sort = sortDirection,
             results = limitedGroups
@@ -136,9 +136,10 @@ class MoneyTalkAppFunctionAnalyticsCalculator @Inject constructor() {
     }
 
     private fun computeMetric(items: List<ExpenseEntity>, op: String): Int {
-        val values = items.map { it.amount }
+        // 환불은 합계에서 차감하며 건수·평균·최소·최대는 실제 결제만 집계한다.
+        if (op == METRIC_SUM) return items.sumOf { it.amount }
+        val values = items.map { it.amount }.filter { it > 0 }
         return when (op) {
-            METRIC_SUM -> values.sum()
             METRIC_AVG -> if (values.isEmpty()) 0 else values.sum() / values.size
             METRIC_COUNT -> values.size
             METRIC_MAX -> values.maxOrNull() ?: 0

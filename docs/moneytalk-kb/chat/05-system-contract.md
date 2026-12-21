@@ -14,22 +14,38 @@ status: draft
 
 채팅 시스템은 자연어 질문을 앱 내부 `DataQuery`/`Action`/`ANALYTICS` 계약으로 바꾼 뒤, 실제 계산과 DB 수정은 앱이 수행하고 Gemini는 분석 요청 생성과 최종 문장화를 담당한다.
 
+## 분석과 대화 진입
+
+하단 `Screen.Chat` 경로는 유지하고 첫 화면은 기기 저장 내역 기반 `AnalysisDashboard`다. `AnalysisViewModel`은 월 시작일, 오늘까지의 거래와 지난달 같은 일수, 제외 목록, 환불 원결제를 읽는다. 두 달의 동기화가 충분하고 이전 기간 내역이 있을 때만 증감액을 보여준다. 근거 행의 환불은 해당 환불 상세로, 원거래는 편집으로 이동한다. 미분류·동일 시각/카드/금액/가게 중복 후보는 삭제 없이 검토한다.
+
+- `comparisonRanges`는 현지 날짜 기준으로 오늘까지의 일수를 세고 전월 구간을 이번 기간 시작 직전까지로 제한한다. 시작일 29~31일이 말일로 보정되어도 같은 거래가 양쪽에 들어갈 수 없다. 두 구간의 날짜 수가 다르면 ‘같은 기간’ 대신 비교 날짜를 표시한다.
+- 비교할 때 상단의 전체 거래 건수 링크를 없애고 `AnalysisSummary`에서 기간별 금액과 차이를 보여준다. `AnalysisChanges`는 두 기간에 등장한 카테고리를 합쳐 차이의 절댓값순으로 정렬한다. 지난달에만 있는 카테고리도 이번 달 0원으로 표시한다. 각 기간의 최신 세 행을 미리 보고 같은 카테고리 내역 전체를 열 수 있다. 펼친 항목은 환불 반영을 전환해 순위가 내려가도 유지한다. 이전 기간은 보라색 원, 현재 기간은 청록색 사각형과 날짜로 구별한다.
+- `SettingsDataStore.analysisIncludeRefundsFlow`의 기본값은 true다. 끄면 `SpendingAnalysis.paymentsOnly()`가 양쪽에서 연결 환불을 빼고 결제액을 다시 비교한다. 환불만 있었던 항목은 0원도 표시한다. 비교 가능 여부는 필터 적용 전 기록으로 판단한다. 홈·가계부와 질문 답변의 집계, 원결제 연결에는 영향을 주지 않는다.
+- 연결 전 확정 환불은 대기와 확인 제외로 나뉜다. `RefundQueueTabs`에서 마지막 항목도 복원할 수 있다. 로컬 환불 조회 역시 확인 제외를 미처리 건수에 합산하지 않는다. [거래 보존과 확인 상태](../finance-data/README.md)를 따른다.
+
+분석의 확인할 내역에서 [내 계좌 이체](../finance-data/README.md) 후보도 연다. 확인한 쌍은 소비 분석·소비 근거·일반 수입·지출 질의에서 제외한다. 연결된 거래를 대화에서 삭제하거나 금액 변경 대상으로 자동 처리하지 않는다.
+
+`지난 대화`는 메시지나 요약이 있는 방을 표시한다. 빈 방은 삭제하지 않는다. 빈 목록 안내와 삭제 확인은 대화 단위로 표시한다. 새 질문 화면은 첫 전송 전까지 세션을 만들지 않는다. 방을 나갈 때 제목 생성용 외부 요청을 하지 않고 기존 제목과 기록을 유지한다. 재시도도 직전 두 행을 삭제하지 않는다.
+
+## 전송과 방 전환
+
+광고 보상 수신 시 질문과 방 진입 시점이 여전히 같은지 확인한다. 비용을 차감하던 중 방을 나갔거나 새 방으로 전환한 경우 요청을 이어서 전송하지 않고 기존 차감분을 반환한다. 이미 차감한 크레딧은 광고 노출 설정이 도중에 바뀌어도 반환 대상이다. 잔액이나 변경 결과를 확인하지 못하면 가계부와 잔액 확인을 안내한다.
+
 ## 실행 흐름
 
+`ChatViewModel.sendMessage`는 먼저 기기 조회 가능 여부를 확인한다. 로컬 조회와 조건 재확인은 크레딧, 광고, 원격 모델을 거치지 않는다. AI가 필요한 경우 전송할 질문, 전송 정보와 적용되는 비용을 보여주고 사용자가 확인한 후에만 실행한다.
+
 ```text
-ChatViewModel.sendMessage(message)
--> ChatCreditPolicy.estimate()
--> LocalChatQueryRouter.tryRoute()
-   -> 성공: ChatQueryExecutor.execute() -> buildLocalLookupResponse() -> ChatRepository.saveLocalExchange()
-   -> 실패: Gemini 3-step
--> ChatRepository.sendMessageAndBuildContext()
--> GeminiRepository.analyzeQueryNeeds()
--> DataQueryParser.parseQueryRequest()
--> ChatQueryExecutor.execute() / ChatActionExecutor.execute() / ChatAnalyticsCalculator.calculate()
--> ChatContextBuilder.buildFinalAnswerPrompt()
--> GeminiRepository.generateFinalAnswerWithContext()
--> ChatRepository.saveAiResponseAndUpdateSummary()
+LocalChatQueryRouter.tryRoute
+  -> 기기 조회 또는 범위 재확인 -> saveLocalExchange
+  -> AI 요청 확인 -> 기존 요금제 및 잔액 검사
+     -> sendMessageAndBuildContext -> analyzeQueryNeeds -> DataQueryParser
+     -> 조회 -> ChatQueryExecutor / ChatAnalyticsCalculator -> 최종 답변
+     -> 변경 -> ChatActionExecutor.preview -> 사용자가 반영할 항목 선택
+        -> applyConfirmed -> 최신 행과 계획 재검증 -> 선택된 행만 트랜잭션으로 반영
 ```
+
+변경 제안만 처리한 요청은 선차감 크레딧을 반환한다. 삭제 포함 모든 변경의 초기 선택은 0건이다. 대상 추가·삭제·수정, 같은 행의 중복 지정, 환불이 연결된 원결제의 삭제·금액 변경은 자동 반영하지 않는다. 키워드 조건을 쓰기 SQL로 재실행하지 않는다. 분석 화면은 자동 분류용 Gemini와 독립적이다.
 
 ## Local Fast Path
 
@@ -37,7 +53,10 @@ ChatViewModel.sendMessage(message)
 
 | 로컬 처리 | 비고 |
 |---|---|
-| 이번 달 총 지출 | 사용자 설정 월 시작일을 반영 |
+| 이번 달 순지출 | 사용자 설정 월 시작일을 반영하고 연결한 환불을 환불일에 차감한다. 결제와 연결 환불 건수를 구분한다. |
+| 지난달·지정 월 환불, 금융사별 환불 | `refundSummary`가 확정·연결·대기 금액과 건수를 구분한다. 거절·예정은 제외한다. |
+| 지정 월·금융사 지출과 목록 | 명시한 월은 달력 월, 연도 생략 시 가장 최근 해당 월을 사용한다. 금액과 목록에 기간·조건·건수를 표시한다. |
+| 이번 달 상위 가게, 요일별 지출 | `ANALYTICS`로 기기에서 계산한다. |
 | 특정 카테고리 지출/내역 | 명시적 식비 조회는 하위 카테고리 포함 |
 | 카테고리별 지출 | leaf 카테고리 분해 유지 |
 | 최근 지출 N건 | 결과 리스트를 Gemini에 다시 보내지 않음 |
@@ -46,11 +65,11 @@ ChatViewModel.sendMessage(message)
 | 올해 월별 지출, 이번 달 일별 지출 | 안전한 기간만 로컬 처리 |
 | 카드 목록, 중복 지출 조회, 이번 달 수입 합계 | 조회만 처리 |
 
-아래 질문은 Gemini 경로로 넘긴다.
+조건이 여러 개이거나 지원하지 않는 지정 조건이면 `CLARIFY_SCOPE`로 재확인한다. 아래 해석·상담 질문은 전송 확인을 거쳐 Gemini로 넘긴다.
 
 | 제외 범위 | 이유 |
 |---|---|
-| 분석, 비교, 추세, 패턴, 원인 | 해석/상담 문장이 필요 |
+| 분석, 비교, 추세, 패턴, 원인 | 화면과 지원된 정형 조회 이외의 해석·상담 요청 |
 | 절약, 추천, 조언, 평가 | 단순 조회가 아니라 판단 요청 |
 | 설정, 변경, 수정, 삭제, 추가 | DB 수정 action 안전 경로 필요 |
 | 지난달, 오늘, 어제, 지난 3개월 등 미지원 기간 표현 | 잘못된 기본 기간 계산 방지 |
@@ -113,6 +132,8 @@ ChatViewModel.sendMessage(message)
 - Gemini final answer는 `[조회된 데이터]`, `[ANALYTICS 계산 결과]`만 인용한다.
 - 서로 다른 query 결과를 Gemini가 임의 합산/비교해 새 수치를 만들지 않는다.
 - 데이터가 없거나 표본이 1~2건이면 패턴/습관/추세 판단을 보류한다.
+
+연결 환불은 기간 합계에서 차감한다. 건수와 결제별 평균·최소·최대는 양수인 거래를 대상으로 한다. 환불만 있는 기간은 합계가 음수이며 결제 건수는 0이다. 앱 함수도 같은 기준을 따른다. 카테고리별 지출 비율은 양수인 카테고리 순지출의 합을 분모로 쓴다.
 
 ## 모델과 프롬프트
 

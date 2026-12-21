@@ -14,7 +14,13 @@ status: draft
 
 ```text
 feature/chat/
+├── analysis/
+│   ├── AnalysisDashboard.kt
+│   ├── AnalysisEvidence.kt
+│   ├── AnalysisViewModel.kt
+│   └── SpendingAnalysis.kt
 ├── ui/
+│   ├── ChatChangeDialog.kt
 │   ├── ChatScreen.kt
 │   ├── ChatRoomView.kt
 │   ├── ChatGuideQuestions.kt
@@ -48,14 +54,16 @@ core/util/
 
 | 파일 | 분류 | 역할 | 함께 볼 파일 |
 |---|---|---|---|
-| `ChatScreen.kt` | entry/rendering/action | Chat 탭 entry, 채팅방 목록/방 내부 전환, 화면 dialog | `ChatViewModel.kt`, `ChatRoomView.kt` |
+| `ChatScreen.kt` | entry/rendering/action | 분석 진입, 지난 대화/방 전환, 온라인 전송 및 오류 확인 | `ChatViewModel.kt`, `ChatRoomView.kt` |
+| `AnalysisDashboard.kt`, `AnalysisEvidence.kt` | rendering | 기기에서 계산한 기간별 순지출, 비교 및 거래 근거 | `AnalysisViewModel.kt`, `SpendingAnalysis.kt` |
+| `ChatChangeDialog.kt` | rendering/action | 전후 내용 미리보기, 미선택 상태에서 명시한 항목만 적용 | `ChatActionExecutor.kt` |
 | `ChatRoomView.kt` | rendering/action | 메시지 목록과 입력창, 가이드/광고 기능 조합 | `ChatUiState.kt` |
 | `ChatRoomListView.kt` | rendering/action | 채팅 세션 목록, 세션 선택/삭제/제목 UI | `ChatRepositoryImpl.kt` |
 | `ChatGuideQuestions.kt`, `ChatMessageBubble.kt`, `ChatTypingIndicator.kt`, `ChatRetryButton.kt` | rendering | 가이드/말풍선/생성 중/재시도를 기능별 파일에서 렌더링 | `ChatRoomView.kt` |
 | `ChatRewardAdDialog.kt`, `ChatServiceUnavailableDialog.kt` | rendering/action | 광고 안내와 서비스 상태 dialog | `ChatRoomView.kt`, `ChatScreen.kt` |
 | `ChatViewModel.kt` | data/action | UI state, session/credit gate, local route, Gemini 3-step orchestration | `ChatUiState.kt`, `LocalChatQueryRouter.kt` |
 | `ChatQueryExecutor.kt` | data | 로컬/AI 조회 공통 실행, 날짜·카드·통계 필터와 기본 결과 | `ChatAnalyticsCalculator.kt`, `DataQueryParser.kt` |
-| `ChatActionExecutor.kt` | data/action | 거래/카테고리/키워드/예산 수정 | `DataQueryParser.kt` |
+| `ChatActionExecutor.kt` | data/action | 거래/카테고리/키워드/예산 변경안 제시와 재검증 후 선택 항목 적용 | `DataQueryParser.kt` |
 | `ChatAnalyticsCalculator.kt` | calculation | DB/UI 없이 거래를 필터·그룹·집계 | `ChatQueryExecutor.kt` |
 | `ChatMessageObserver.kt` | data | 세션 ID 변경 시 이전 구독 취소 및 메시지 전환 | `ChatDao.kt`, `ChatViewModel.kt` |
 | `ChatRepositoryImpl.kt` | data | 세션/메시지 저장, rolling summary, local exchange 저장 | `ChatDao.kt` |

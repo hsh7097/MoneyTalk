@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -34,9 +35,9 @@ fun ChatBubble(message: ChatMessage) {
                 bottomEnd = if (message.isUser) 4.dp else 16.dp
             ),
             color = if (message.isUser) {
-                MaterialTheme.colorScheme.primary
+                Color(0xFF125849)
             } else {
-                MaterialTheme.colorScheme.secondaryContainer
+                MaterialTheme.colorScheme.surface
             },
             modifier = Modifier.widthIn(max = 340.dp)
         ) {
@@ -49,9 +50,9 @@ fun ChatBubble(message: ChatMessage) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (message.isUser) {
-                        MaterialTheme.colorScheme.onPrimary
+                        Color.White
                     } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
+                        MaterialTheme.colorScheme.onSurface
                     }
                 )
             }
