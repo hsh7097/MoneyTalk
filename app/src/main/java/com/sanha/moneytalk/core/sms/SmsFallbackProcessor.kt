@@ -1,6 +1,7 @@
 package com.sanha.moneytalk.core.sms
 
 import com.sanha.moneytalk.core.database.OwnedCardRepository
+import com.sanha.moneytalk.core.database.SmsBlockedSenderRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.ui.ClassificationState
 import com.sanha.moneytalk.core.util.DataRefreshEvent
@@ -25,7 +26,8 @@ class SmsFallbackProcessor @Inject constructor(
     private val expenseRepository: ExpenseRepository,
     private val incomeRepository: IncomeRepository,
     private val ownedCardRepository: OwnedCardRepository,
-    private val dataRefreshEvent: DataRefreshEvent
+    private val dataRefreshEvent: DataRefreshEvent,
+    private val blockedSenders: SmsBlockedSenderRepository
 ) {
     suspend fun processPending() {
         val epoch = classificationState.captureRegistrationEpoch() ?: return
@@ -42,7 +44,9 @@ class SmsFallbackProcessor @Inject constructor(
             for (pending in queue.pending()) {
                 currentCoroutineContext().ensureActive()
                 if (!classificationState.isRegistrationEpochCurrent(epoch)) return
-                if (DeletedSmsTracker.isDeleted(pending.id) || alreadyStored(pending.id)) {
+                if (blockedSenders.isBlocked(pending.address) || DeletedSmsTracker.isDeleted(pending.id) ||
+                    alreadyStored(pending.id)
+                ) {
                     queue.complete(pending.id, pending.generation)
                     continue
                 }
@@ -50,7 +54,7 @@ class SmsFallbackProcessor @Inject constructor(
                 try {
                     val result = coordinator.process(listOf(entry.toInput()))
                     currentCoroutineContext().ensureActive()
-                    if (DeletedSmsTracker.isDeleted(entry.id)) {
+                    if (blockedSenders.isBlocked(entry.address) || DeletedSmsTracker.isDeleted(entry.id)) {
                         queue.complete(entry.id, entry.generation)
                         continue
                     }

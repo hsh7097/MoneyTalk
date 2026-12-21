@@ -4,6 +4,8 @@ import com.sanha.moneytalk.core.database.dao.SmsBlockedSenderDao
 import com.sanha.moneytalk.core.database.entity.SmsBlockedSenderEntity
 import com.sanha.moneytalk.core.sms.SmsFilter
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,20 +20,23 @@ class SmsBlockedSenderRepository @Inject constructor(
     private val dao: SmsBlockedSenderDao
 ) {
 
-    /** 파싱 필터링용 캐시 (정규화 주소) */
-    @Volatile
+    /** 차단 전 시작된 조회가 늦게 끝나도 비어 있던 목록을 캐시에 되살리지 않는다. */
+    private val cacheMutex = Mutex()
     private var cachedBlockedAddresses: Set<String>? = null
 
     /** 설정 화면 목록 관찰 */
     fun observeBlockedSenders(): Flow<List<SmsBlockedSenderEntity>> = dao.observeAll()
 
     /** 파싱 필터링용 주소 조회 (백그라운드 스레드에서 호출) */
-    suspend fun getBlockedAddressSet(): Set<String> {
-        return cachedBlockedAddresses ?: dao.getAllAddresses()
+    suspend fun getBlockedAddressSet(): Set<String> = cacheMutex.withLock {
+        cachedBlockedAddresses ?: dao.getAllAddresses()
+            .map(SmsFilter::senderKey)
             .filter { it.isNotBlank() }
             .toSet()
             .also { cachedBlockedAddresses = it }
     }
+
+    suspend fun isBlocked(address: String): Boolean = SmsFilter.senderKey(address) in getBlockedAddressSet()
 
     /** 수신거부 번호 추가 */
     suspend fun addBlockedSender(rawAddress: String): Boolean {
@@ -39,13 +44,15 @@ class SmsBlockedSenderRepository @Inject constructor(
         val normalized = SmsFilter.normalizeAddress(trimmed)
         if (normalized.isBlank()) return false
 
-        dao.insert(
-            SmsBlockedSenderEntity(
-                address = normalized,
-                rawAddress = trimmed
+        cacheMutex.withLock {
+            dao.insert(
+                SmsBlockedSenderEntity(
+                    address = normalized,
+                    rawAddress = trimmed
+                )
             )
-        )
-        invalidateCache()
+            cachedBlockedAddresses = null
+        }
         return true
     }
 
@@ -53,14 +60,10 @@ class SmsBlockedSenderRepository @Inject constructor(
     suspend fun removeBlockedSender(address: String): Boolean {
         val normalized = SmsFilter.normalizeAddress(address)
         if (normalized.isBlank()) return false
-        val deleted = dao.deleteByAddress(normalized)
-        if (deleted > 0) {
-            invalidateCache()
+        return cacheMutex.withLock {
+            val deleted = dao.deleteByAddress(normalized)
+            if (deleted > 0) cachedBlockedAddresses = null
+            deleted > 0
         }
-        return deleted > 0
-    }
-
-    private fun invalidateCache() {
-        cachedBlockedAddresses = null
     }
 }

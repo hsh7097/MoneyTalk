@@ -616,8 +616,7 @@ class SmsReaderV2 @Inject constructor(
     /** 수신거부 발신번호 여부 확인 */
     private fun shouldSkipBlockedSender(address: String, blockedAddressSet: Set<String>): Boolean {
         if (blockedAddressSet.isEmpty()) return false
-        val normalized = SmsFilter.normalizeAddress(address)
-        return normalized in blockedAddressSet
+        return SmsFilter.senderKey(address) in blockedAddressSet
     }
 
     /**

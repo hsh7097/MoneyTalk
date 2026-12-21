@@ -1,5 +1,6 @@
 package com.sanha.moneytalk.core.sms
 
+import com.sanha.moneytalk.core.database.SmsBlockedSenderRepository
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 
 import javax.inject.Inject
@@ -39,7 +40,8 @@ class SmsSyncCoordinator @Inject constructor(
     private val preFilter: SmsPreFilter,
     private val incomeFilter: SmsIncomeFilter,
     private val pipeline: SmsPipeline,
-    private val regexRuleMatcher: SmsRegexRuleMatcher
+    private val regexRuleMatcher: SmsRegexRuleMatcher,
+    private val blockedSenders: SmsBlockedSenderRepository
 ) {
     /**
      * ★ sms 패키지의 유일한 외부 진입점 ★
@@ -88,7 +90,9 @@ class SmsSyncCoordinator @Inject constructor(
         // Step 0: 사전 필터링 (광고, 인증번호, 배송 알림 등 비결제 SMS 제거)
         // SmsPipeline 진입 전에 여기서 처리 → 불필요한 분류/임베딩 방지
         onProgress?.invoke(SmsPipeline.STEP_FILTER, "문자 분류 준비 중...", 0, smsList.size)
-        val filtered = preFilter.filter(smsList)
+        // 수신함 조회 이후나 대기열에 들어간 뒤 차단된 번호도 외부 보완 전에 제외한다.
+        val blocked = blockedSenders.getBlockedAddressSet()
+        val filtered = preFilter.filter(smsList.filterNot { SmsFilter.shouldSkipBySender(it.address, it.body, blocked) })
         MoneyTalkLogger.i("Step0 PreFilter: ${smsList.size}건 → ${filtered.size}건")
 
         if (filtered.isEmpty()) {

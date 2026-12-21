@@ -1,6 +1,7 @@
 package com.sanha.moneytalk.core.sms
 
 import com.sanha.moneytalk.core.database.OwnedCardRepository
+import com.sanha.moneytalk.core.database.SmsBlockedSenderRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
@@ -54,7 +55,8 @@ class SmsInstantProcessor @Inject constructor(
     private val ownedCardRepository: OwnedCardRepository,
     private val notificationManager: SmsNotificationManager,
     private val settingsDataStore: SettingsDataStore,
-    private val spendingAlerts: Lazy<SpendingAlertController>
+    private val spendingAlerts: Lazy<SpendingAlertController>,
+    private val blockedSenders: SmsBlockedSenderRepository
 ) {
 
     companion object {
@@ -136,8 +138,8 @@ class SmsInstantProcessor @Inject constructor(
         showUserNotification: Boolean = true,
         reviewedPayment: SmsParseResult? = null
     ): Result {
-        // 1. 발신번호 필터 (010/070 개인번호 차단)
-        if (SmsFilter.shouldSkipBySender(address, body)) {
+        // 1. 개인번호와 사용자가 차단한 발신자는 즉시 저장·재처리 예약 전에 제외한다.
+        if (SmsFilter.shouldSkipBySender(address, body, blockedSenders.getBlockedAddressSet())) {
             return Result.Skipped
         }
 
