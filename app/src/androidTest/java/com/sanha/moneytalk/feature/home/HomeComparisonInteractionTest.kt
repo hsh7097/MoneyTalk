@@ -122,6 +122,25 @@ class HomeComparisonInteractionTest {
     }
 
     @Test
+    fun twoDigitMonthStaysTogetherAtDoubleFontScale() {
+        val year = currentMonth.year - 1
+        showHome(mutableStateOf(fixture().copy(year = year, month = 12)), fontScale = 2f, width = 320.dp)
+        val label = DateUtils.formatCustomYearMonth(year, 12, 1)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val result = layouts.single()
+        assertEquals(1, result.lineCount)
+        assertFalse(
+            "$label ${result.layoutInput.style.fontSize} laid out ${result.size} " +
+                "needs ${result.multiParagraph.width} x ${result.multiParagraph.height} " +
+                "within ${result.layoutInput.constraints}",
+            result.hasVisualOverflow
+        )
+        assertEquals(label.length, result.getLineEnd(0, visibleEnd = true))
+    }
+
+    @Test
     fun longExpenseAmountsRemainCompleteOnOneLineAtLargeFontScale() {
         val amounts = listOf(5_544_692, 999_999_999)
         val state = mutableStateOf(fixture())

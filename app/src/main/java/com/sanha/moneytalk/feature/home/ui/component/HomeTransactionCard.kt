@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardInfo
+import com.sanha.moneytalk.core.ui.component.transaction.card.refundTag
 import com.sanha.moneytalk.feature.home.ui.theme.HomeColors
 import com.sanha.moneytalk.core.theme.moneyTalkColors
 import com.sanha.moneytalk.core.ui.component.CategoryIcon
@@ -66,7 +67,12 @@ internal fun HomeTransactionCard(
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
     val resolvedCategoryEmoji = rememberCategoryEmoji(info.categoryTag.orEmpty())
-    val amountPrefix = if (info.isIncome) "+" else "-"
+    val status = if (info.isOwnTransfer) stringResource(R.string.transfer_label) else info.refundTag(numberFormat)
+    val amountPrefix = when {
+        info.refundLabel != null -> ""
+        info.isIncome -> "+"
+        else -> "-"
+    }
     val formattedAmount =
         "${amountPrefix}${stringResource(R.string.common_won, numberFormat.format(info.amount))}"
     val isStatsExcluded = info.isExcludedFromStats
@@ -88,7 +94,7 @@ internal fun HomeTransactionCard(
         HomeColors.textPrimary
     }
     val contentSecondary = if (isStatsExcluded) {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+        MaterialTheme.colorScheme.onSurfaceVariant
     } else {
         HomeColors.textSecondary
     }
@@ -104,6 +110,8 @@ internal fun HomeTransactionCard(
     }
     val amountColor = if (isStatsExcluded) {
         contentSecondary
+    } else if (info.refundLabel != null) {
+        MaterialTheme.colorScheme.primary
     } else if (info.isIncome) {
         MaterialTheme.moneyTalkColors.income
     } else {
@@ -200,7 +208,7 @@ internal fun HomeTransactionCard(
                             Spacer(modifier = Modifier.height(4.dp))
 
                             // 카테고리 칩 + 시간 + 카드명 + 고정
-                            val tag = info.categoryTag
+                            val tag = status ?: info.categoryTag
                             val time = info.time
                             val cardName = info.cardNameText
                             if (tag != null || time != null) {

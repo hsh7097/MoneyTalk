@@ -10,6 +10,7 @@ import com.sanha.moneytalk.core.ui.component.chart.CumulativeChartLine
 import com.sanha.moneytalk.core.ui.component.chart.SpendingTrendInfo
 import com.sanha.moneytalk.core.ui.component.chart.ToggleableLine
 import com.sanha.moneytalk.core.util.CumulativeChartDataBuilder
+import com.sanha.moneytalk.feature.chat.analysis.AnalysisPeriod
 import com.sanha.moneytalk.feature.home.ui.HomePageData
 import java.text.NumberFormat
 import java.time.YearMonth
@@ -54,8 +55,8 @@ data class HomeSpendingTrendInfo(
         ): HomeSpendingTrendInfo? {
             if (pageData.dailyCumulativeExpenses.isEmpty()) return null
 
-            val primaryColor = MaterialTheme.colorScheme.primary
-            val lastMonthColor = Color.Gray
+            val primaryColor = AnalysisPeriod.CURRENT.ink()
+            val lastMonthColor = AnalysisPeriod.PREVIOUS.ink()
             val avgThreeColor = MaterialTheme.colorScheme.tertiary
             val budgetColor = MaterialTheme.colorScheme.error
 

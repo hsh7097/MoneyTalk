@@ -22,7 +22,12 @@ feature/home/
 ├── recurring/
 │   ├── RecurringExpenseForecast.kt
 │   ├── RecurringExpenseForecastCalculator.kt
-│   └── RecurringExpenseForecastCard.kt
+│   ├── RecurringBillCycle.kt
+│   ├── RecurringExpenseForecastCard.kt
+│   ├── RecurringExpensePeriod.kt
+│   ├── RecurringComparison.kt
+│   ├── RecurringPeriodSheet.kt
+│   └── RecurringPeriodDetails.kt
 ├── ui/
 │   ├── HomeScreen.kt
 │   ├── HomeViewModel.kt
@@ -55,6 +60,8 @@ feature/home/
 ```
 
 ## 핵심 파일
+
+홈의 [고정지출 추천](package-reference/02-data-viewmodel.md#고정지출-추천과-보험료-묶음)은 `core/recurring`에서 날짜·문구를 찾고 `feature/home/recurring`에서 표시, 선택 저장, 동의와 업종 확인을 처리한다. 예정일 계산과 장부의 고정 표시 변경은 별도 경로다.
 
 | 파일 | 분류 | 역할 | 함께 볼 파일 |
 |---|---|---|---|

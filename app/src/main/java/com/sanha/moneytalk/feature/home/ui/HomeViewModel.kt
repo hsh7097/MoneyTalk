@@ -1,5 +1,7 @@
 package com.sanha.moneytalk.feature.home.ui
 
+import com.sanha.moneytalk.core.transfer.OwnTransferMatcher
+import com.sanha.moneytalk.core.transfer.OwnTransferService
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,7 +17,11 @@ import com.sanha.moneytalk.core.ui.component.MonthKey
 import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
 import com.sanha.moneytalk.core.util.CumulativeChartDataBuilder
-import com.sanha.moneytalk.core.util.CardVisibilityFilter
+import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
+import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.refund.earnedIncome
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
@@ -26,8 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -40,6 +46,9 @@ import java.time.ZoneId
 import com.sanha.moneytalk.feature.home.briefing.BriefingExpense
 import com.sanha.moneytalk.feature.home.briefing.SpendingBriefingCalculator
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecastCalculator
+import com.sanha.moneytalk.feature.home.recurring.RecurringSuggestionRepository
+import com.sanha.moneytalk.feature.home.recurring.FixedReviewController
+import com.sanha.moneytalk.feature.home.recurring.FixedReviewAction
 
 /**
  * 홈 화면 ViewModel
@@ -58,6 +67,9 @@ import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecastCalcul
 class HomeViewModel @Inject constructor(
     private val expenseRepository: ExpenseRepository,
     private val incomeRepository: IncomeRepository,
+    private val recurringRepository: RecurringSuggestionRepository,
+    val fixedReview: FixedReviewController,
+    private val transfers: OwnTransferService,
     private val categoryClassifierService: CategoryClassifierService,
     private val classificationState: ClassificationState,
     private val settingsDataStore: SettingsDataStore,
@@ -90,6 +102,15 @@ class HomeViewModel @Inject constructor(
     init {
         loadSettings()
         observeDataRefreshEvents()
+        viewModelScope.launch(Dispatchers.IO) {
+            fixedReview.observe(uiState.map { state ->
+                state.pageCache[MonthKey(state.selectedYear, state.selectedMonth)]?.recurringSuggestions.orEmpty()
+            })
+        }
+    }
+
+    fun reviewFixed(action: FixedReviewAction) {
+        viewModelScope.launch(Dispatchers.IO) { fixedReview.dispatch(action) }
     }
 
     // ========== 페이지 캐시 관리 ==========
@@ -263,59 +284,17 @@ class HomeViewModel @Inject constructor(
                     year, month, state.monthStartDay
                 )
 
-                // 제외 키워드 로드 (필터링용)
-                val exclusionKeywords = withContext(Dispatchers.IO) {
-                    smsExclusionRepository.getAllKeywordStrings()
+                val visible = withContext(Dispatchers.IO) {
+                    VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
                 }
-                val excludedCardNames = withContext(Dispatchers.IO) {
-                    ownedCardRepository.getExcludedCardNames()
-                }
-                val filterVisibleExpenses: (List<ExpenseEntity>) -> List<ExpenseEntity> = { expenses ->
-                    val keywordFiltered = if (exclusionKeywords.isEmpty()) {
-                        expenses
-                    } else {
-                        expenses.filter { expense ->
-                            val smsLower = expense.originalSms.lowercase()
-                            exclusionKeywords.none { kw -> smsLower.contains(kw) }
-                        }
-                    }
-                    CardVisibilityFilter.filterVisibleExpenses(keywordFiltered, excludedCardNames)
-                }
-
-                // 수입 로드 (1회성, 제외 키워드 필터 적용)
-                val totalIncome = withContext(Dispatchers.IO) {
-                    if (exclusionKeywords.isEmpty()) {
-                        incomeRepository.getTotalIncomeByDateRange(monthStart, monthEnd)
-                    } else {
-                        val incomes =
-                            incomeRepository.getIncomesByDateRangeOnce(monthStart, monthEnd)
-                        incomes.filter { income ->
-                            val smsLower = income.originalSms?.lowercase()
-                            smsLower == null || exclusionKeywords.none { kw -> smsLower.contains(kw) }
-                        }.sumOf { it.amount }
-                    }
-                }
-
-                // 오늘의 지출 조회
                 val todayStart = DateUtils.getTodayStartTimestamp()
                 val todayEnd = DateUtils.getTodayEndTimestamp()
-                val todayExpenses = withContext(Dispatchers.IO) {
-                    expenseRepository.getExpensesByDateRangeOnce(todayStart, todayEnd)
-                }
-                val filteredTodayExpenses = filterVisibleExpenses(todayExpenses)
-                val statsTodayExpenses = filteredTodayExpenses.filter { it.isIncludedInExpenseStats() }
-
-                // 오늘의 수입 조회
-                val todayIncomesList = withContext(Dispatchers.IO) {
-                    incomeRepository.getIncomesByDateRangeOnce(todayStart, todayEnd)
-                }
-                val filteredTodayIncomes = if (exclusionKeywords.isEmpty()) {
-                    todayIncomesList
-                } else {
-                    todayIncomesList.filter { income ->
-                        val smsLower = income.originalSms?.lowercase()
-                        smsLower == null || exclusionKeywords.none { kw -> smsLower.contains(kw) }
-                    }
+                // 비교 기간에도 해당 환불일에 연결된 금액만 차감한다.
+                val loadFilteredExpenses: suspend (Long, Long) -> List<ExpenseEntity> = { start, end ->
+                    val rows = expenseRepository.getExpensesByDateRangeOnce(start, end)
+                    val refunds = visible.incomes(incomeRepository.refundsInPeriod(start, end))
+                    visible.expenses(rows).filter { it.isIncludedInExpenseStats() } +
+                        incomeRepository.refundLedger(refunds, visible::expenses).adjustments()
                 }
 
                 // 전월 동일 기간 지출 조회
@@ -332,12 +311,11 @@ class HomeViewModel @Inject constructor(
                     periodEnd = lastMonthEnd,
                     elapsedDays = elapsedDays
                 )
-                val lastMonthExpenses = withContext(Dispatchers.IO) {
-                    expenseRepository.getExpensesByDateRangeOnce(lastMonthStart, lastMonthSamePoint)
+                val fullLastMonthExpenses = withContext(Dispatchers.IO) {
+                    loadFilteredExpenses(lastMonthStart, lastMonthEnd)
                 }
-                val filteredLastMonthExpenses = filterVisibleExpenses(lastMonthExpenses)
-                val statsLastMonthExpenses = filteredLastMonthExpenses.filter { it.isIncludedInExpenseStats() }
-                val filteredLastMonthExpense = statsLastMonthExpenses.sumOf { it.amount }
+                val filteredLastMonthExpense = fullLastMonthExpenses
+                    .filter { it.dateTime <= lastMonthSamePoint }.sumOf { it.amount }
 
                 // 비교 기간 레이블 생성
                 val dateFormat = java.text.SimpleDateFormat("M/d", java.util.Locale.KOREA)
@@ -350,27 +328,13 @@ class HomeViewModel @Inject constructor(
                     ((now - monthStart) / (24L * 60 * 60 * 1000)).toInt() + 1
                 } else -1
 
-                // 전월 일별 누적 (filteredLastMonthExpenses 재사용)
-                val (lastMonthFullStart, lastMonthFullEnd) = DateUtils.getCustomMonthPeriod(
-                    prevYear, prevMonth, state.monthStartDay
-                )
-                val lastMonthDaysInMonth = ((lastMonthFullEnd - lastMonthFullStart) / (24L * 60 * 60 * 1000)).toInt() + 1
-                val fullLastMonthExpenses = withContext(Dispatchers.IO) {
-                    expenseRepository.getExpensesByDateRangeOnce(lastMonthFullStart, lastMonthFullEnd)
-                }
-                val filteredFullLastMonthExpenses = filterVisibleExpenses(fullLastMonthExpenses)
+                val lastMonthDaysInMonth = ((lastMonthEnd - lastMonthStart) / (24L * 60 * 60 * 1000)).toInt() + 1
                 val lastMonthCumulative = CumulativeChartDataBuilder.buildDailyCumulative(
-                    filteredFullLastMonthExpenses.filter { it.isIncludedInExpenseStats() },
-                    lastMonthFullStart,
+                    fullLastMonthExpenses,
+                    lastMonthStart,
                     lastMonthDaysInMonth
                 )
 
-                // 지난 3개월 / 6개월 평균 (IO에서 1회 로드)
-                // exclusionKeywords 필터링을 포함한 데이터 로드 람다
-                val loadFilteredExpenses: suspend (Long, Long) -> List<ExpenseEntity> = { s, e ->
-                    val raw = expenseRepository.getExpensesByDateRangeOnce(s, e)
-                    filterVisibleExpenses(raw).filter { it.isIncludedInExpenseStats() }
-                }
                 val avgThreeMonthCumulative = withContext(Dispatchers.IO) {
                     CumulativeChartDataBuilder.buildAvgNMonthCumulative(
                         3, year, month, state.monthStartDay, daysInMonth, loadFilteredExpenses
@@ -395,87 +359,119 @@ class HomeViewModel @Inject constructor(
                 // 1회성 데이터를 먼저 캐시에 저장 (Flow 수집 전)
                 // 기존 캐시가 있으면 isLoading 유지 (깜빡임 방지)
                 val existingData = _uiState.value.pageCache[key]
-                updatePageCache(key, HomePageData(
-                    isLoading = existingData == null, // 캐시 없을 때만 로딩 표시
+                val basePage = (existingData ?: HomePageData()).copy(
                     periodLabel = periodLabel,
-                    monthlyIncome = totalIncome,
-                    todayExpense = statsTodayExpenses.sumOf { e -> e.amount },
-                    todayExpenseCount = filteredTodayExpenses.size,
-                    todayExpenses = filteredTodayExpenses.sortedByDescending { e -> e.dateTime },
-                    todayIncomes = filteredTodayIncomes.sortedByDescending { e -> e.dateTime },
                     lastMonthExpense = filteredLastMonthExpense,
                     comparisonPeriodLabel = comparisonLabel,
-                    lastMonthDailyCumulative = lastMonthCumulative,
+                    lastMonthDailyCumulative = lastMonthCumulative.takeIf {
+                        fullLastMonthExpenses.any { it.dateTime <= lastMonthSamePoint }
+                    }.orEmpty(),
                     avgThreeMonthDailyCumulative = avgThreeMonthCumulative,
                     avgSixMonthDailyCumulative = avgSixMonthCumulative,
                     monthlyBudget = monthlyBudgetValue,
                     categoryBudgets = categoryBudgetsMap,
                     daysInMonth = daysInMonth,
                     todayDayIndex = todayDayIndex
-                ))
+                )
+                updatePageCache(key, basePage)
 
-                // 지출 내역은 Flow로 실시간 감지 (Room DB 변경 시 자동 업데이트)
+                // 지출과 수입을 함께 관찰해 환불 연결과 오늘의 거래를 즉시 갱신한다.
                 val zoneId = ZoneId.systemDefault()
                 val periodStartDate = Instant.ofEpochMilli(monthStart).atZone(zoneId).toLocalDate()
                 val periodEndDate = Instant.ofEpochMilli(monthEnd).atZone(zoneId).toLocalDate()
                 val isCurrentPeriod = now in monthStart..monthEnd
                 // 현재 월은 과거 반복 결제와 월 경계를 넘는 7일 비교도 같은 Room Flow로 갱신한다.
+                val previousStartDate = Instant.ofEpochMilli(lastMonthStart).atZone(zoneId).toLocalDate()
                 val observationStart = if (isCurrentPeriod) {
-                    minOf(monthStart, Instant.ofEpochMilli(now).atZone(zoneId).toLocalDate()
-                        .withDayOfMonth(1).minusMonths(3).atStartOfDay(zoneId).toInstant().toEpochMilli())
+                    // 지난 회계월 첫 결제도 앞선 고정 내역과 같은 조건으로 대조한다.
+                    previousStartDate.withDayOfMonth(1).minusMonths(3)
+                        .atStartOfDay(zoneId).toInstant().toEpochMilli()
                 } else monthStart
 
-                expenseRepository.getExpensesByDateRange(observationStart, monthEnd)
-                    .catch { _ ->
-                        updatePageCache(key, (_uiState.value.pageCache[key] ?: HomePageData())
-                            .copy(isLoading = false))
-                    }
-                    .collect { allExpenses ->
-                        val visibleHistory = filterVisibleExpenses(allExpenses)
-                        val expenses = visibleHistory.filter { it.dateTime in monthStart..monthEnd }
-                        val statsExpenses = expenses.filter { it.isIncludedInExpenseStats() }
-                        val totalExpense = statsExpenses.sumOf { it.amount }
-                        val categories = statsExpenses
-                            .groupBy { expense ->
-                                val cat = Category.fromDisplayName(expense.category)
-                                // 카테고리별 화면은 실제 저장된 leaf 카테고리 기준으로 분리한다.
-                                if (cat == Category.ETC && expense.category != Category.ETC.displayName) {
-                                    expense.category
-                                } else {
-                                    cat.displayName
-                                }
+                val margin = OwnTransferMatcher.DATE_MARGIN_MS
+                val period = monthStart..monthEnd
+                val window = monthStart - margin..monthEnd + margin
+                combine(
+                    expenseRepository.getExpensesByDateRange(minOf(observationStart, window.first), window.last),
+                    incomeRepository.getIncomesByDateRange(window.first, window.last),
+                    transfers.observeDismissed()
+                ) { allExpenses, allIncomes, dismissed ->
+                    val rows = visible.expenses(allExpenses)
+                    val deposits = visible.incomes(allIncomes)
+                    val review = transfers.review(rows.filter { it.dateTime in window }, deposits, period, dismissed)
+                    val visibleHistory = rows.filter { it.dateTime in observationStart..monthEnd }
+                    val expenses = visibleHistory.filter { it.dateTime in period }
+                    val incomes = deposits.filter { it.dateTime in period }
+                    val ledger = incomeRepository.refundLedger(incomes, visible::expenses)
+                    val grossExpenses = expenses.filter { it.isIncludedInExpenseStats() }
+                    val statsExpenses = grossExpenses + ledger.adjustments()
+                    val totalExpense = statsExpenses.sumOf { it.amount }
+                    val todayExpenses = expenses.filter { it.dateTime in todayStart..todayEnd }
+                    val todayIncomes = incomes.filter { it.dateTime in todayStart..todayEnd }
+                    val categories = statsExpenses
+                        .groupBy { expense ->
+                            val cat = Category.fromDisplayName(expense.category)
+                            // 카테고리별 화면은 실제 저장된 leaf 카테고리 기준으로 분리한다.
+                            if (cat == Category.ETC && expense.category != Category.ETC.displayName) {
+                                expense.category
+                            } else {
+                                cat.displayName
                             }
-                            .map { (category, items) ->
-                                CategorySum(category = category, total = items.sumOf { it.amount })
-                            }
-                            .sortedByDescending { it.total }
+                        }
+                        .map { (category, items) ->
+                            CategorySum(category = category, total = items.sumOf { it.amount })
+                        }
+                        .sortedByDescending { it.total }
 
-                        // 이번 달 일별 누적 지출 계산
-                        val dailyCumulative = CumulativeChartDataBuilder.buildDailyCumulative(statsExpenses, monthStart, daysInMonth)
+                    // 이번 달 일별 누적 지출 계산
+                    val dailyCumulative = CumulativeChartDataBuilder.buildDailyCumulative(statsExpenses, monthStart, daysInMonth)
 
-                        // 현재 캐시의 1회성 데이터를 유지하면서 지출 데이터 업데이트
-                        val current = _uiState.value.pageCache[key] ?: HomePageData()
-                        updatePageCache(key, current.copy(
-                            isLoading = false,
-                            monthlyExpense = totalExpense,
-                            categoryExpenses = categories,
-                            recentExpenses = expenses.sortedByDescending { e -> e.dateTime },
-                            dailyCumulativeExpenses = dailyCumulative,
-                            spendingBriefing = SpendingBriefingCalculator.calculate(
-                                expenses = visibleHistory.filter { it.isIncludedInExpenseStats() }.map {
-                                    BriefingExpense(it.amount.toLong(), it.category, it.dateTime, isFixed = it.isFixed)
-                                },
-                                periodStart = periodStartDate,
-                                periodEndInclusive = periodEndDate,
-                                now = Instant.now(),
-                                zoneId = zoneId,
-                                monthlyBudget = monthlyBudgetValue?.toLong()
-                            ),
-                            recurringForecast = if (isCurrentPeriod) {
-                                RecurringExpenseForecastCalculator.calculate(visibleHistory, Instant.now(), zoneId)
-                            } else null
-                        ))
-                    }
+                    val observedAt = Instant.now()
+                    val forecast = if (isCurrentPeriod) {
+                        RecurringExpenseForecastCalculator.calculate(
+                            visibleHistory, observedAt, zoneId, periodStartDate..periodEndDate,
+                            previousStart = previousStartDate
+                        )
+                    } else null
+                    val suggestions = if (forecast != null) {
+                        val matched = forecast.period.paid.filter { it.matchedFrom != null }.map { it.sourceExpenseId }
+                        recurringRepository.candidates(visibleHistory, observedAt, zoneId)
+                            .filterNot { it.latest.id in matched }
+                    } else emptyList()
+
+                    // 현재 캐시의 1회성 데이터를 유지하면서 지출 데이터 업데이트
+                    basePage.copy(
+                        isLoading = false,
+                        monthlyExpense = totalExpense,
+                        grossExpense = grossExpenses.sumOf { it.amount },
+                        refundLedger = ledger,
+                        transferCandidates = review.pendingCount,
+                        linkedTransfers = review.linked.size,
+                        hasTransferReview = !review.isEmpty,
+                        returnedByPurchase = incomeRepository.returnedByPurchase(todayExpenses, visible::incomes),
+                        monthlyIncome = incomes.earnedIncome() +
+                            expenses.filter { it.isIncludedInTransferIncomeStats() }.sumOf { it.amount },
+                        todayExpense = statsExpenses.filter { it.dateTime in todayStart..todayEnd }.sumOf { it.amount },
+                        todayExpenseCount = todayExpenses.size + todayIncomes.size,
+                        todayExpenses = todayExpenses.sortedByDescending { it.dateTime },
+                        todayIncomes = todayIncomes.sortedByDescending { it.dateTime },
+                        categoryExpenses = categories,
+                        recentExpenses = expenses.sortedByDescending { e -> e.dateTime },
+                        dailyCumulativeExpenses = dailyCumulative,
+                        spendingBriefing = SpendingBriefingCalculator.calculate(
+                            expenses = visibleHistory.filter { it.isIncludedInExpenseStats() }.map {
+                                BriefingExpense(it.amount.toLong(), it.category, it.dateTime, isFixed = it.isFixed)
+                            },
+                            periodStart = periodStartDate,
+                            periodEndInclusive = periodEndDate,
+                            now = Instant.now(),
+                            zoneId = zoneId,
+                            monthlyBudget = monthlyBudgetValue?.toLong()
+                        ),
+                        recurringSuggestions = suggestions,
+                        recurringForecast = forecast
+                    )
+                }.flowOn(Dispatchers.Default).collect { updatePageCache(key, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
