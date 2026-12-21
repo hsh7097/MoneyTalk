@@ -27,6 +27,7 @@ data class TransactionEditUiState(
     val originalSms: String = "",
     val isFixed: Boolean = false,
     val isExcludedFromStats: Boolean = false,
+    val isOwnTransfer: Boolean = false,
     val transferDirection: TransferDirection? = null,
     /** 카테고리 변경을 동일 거래처에 일괄 적용 */
     val applyCategoryToAll: Boolean = false,

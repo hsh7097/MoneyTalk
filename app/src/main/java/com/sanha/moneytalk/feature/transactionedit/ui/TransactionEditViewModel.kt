@@ -134,6 +134,7 @@ class TransactionEditViewModel @Inject constructor(
                         isNew = false,
                         transactionType = type,
                         isLoading = false,
+                        isOwnTransfer = expense.transferPeerSmsId != null,
                         amount = expense.amount.toString(),
                         storeName = expense.storeName,
                         category = expense.category,
@@ -180,6 +181,7 @@ class TransactionEditViewModel @Inject constructor(
                         isNew = false,
                         transactionType = TransactionType.INCOME,
                         isLoading = false,
+                        isOwnTransfer = income.transferPeerSmsId != null,
                         amount = income.amount.toString(),
                         storeName = income.description,
                         category = income.category,
@@ -669,9 +671,11 @@ class TransactionEditViewModel @Inject constructor(
                         incomeRepository.insert(entity)
                     } else {
                         val orig = originalIncomeEntity ?: return@withTransaction false
+                        val type = state.incomeType.trim().ifBlank { orig.type }
                         val updated = orig.copy(
                             amount = amount,
-                            type = state.incomeType.trim().ifBlank { orig.type },
+                            type = type,
+                            refundExpenseSmsId = orig.refundExpenseSmsId.takeIf { type == "환불" },
                             source = state.source.trim(),
                             description = state.storeName.trim(),
                             isRecurring = state.isFixed,
