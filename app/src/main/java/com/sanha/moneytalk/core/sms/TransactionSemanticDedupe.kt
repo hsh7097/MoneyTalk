@@ -70,6 +70,14 @@ object TransactionSemanticDedupe {
 
         if (!hasSameCardSuffixWhenPresent(candidate, existing)) return false
 
+        // 앱이 카드사 문구를 그대로 전달하면 앱 라벨이나 첫 줄을 상호로 오인할 수 있다.
+        // 원문, 승인시각, 카드 식별 숫자와 문자 쪽 상호까지 확인되는 경우에 한한다.
+        val sms = if (isAppGenerated(candidate)) existing else candidate
+        if (candidate.originalSms == existing.originalSms &&
+            sms.storeName.isNotBlank() && sms.originalSms.contains(sms.storeName) &&
+            extractCardSuffix(sms.originalSms) != null && approvalTime.containsMatchIn(sms.originalSms)
+        ) return true
+
         return hasSameMeaningfulCardName(candidate, existing) &&
             hasSameMeaningfulStoreName(candidate, existing)
     }
@@ -150,6 +158,7 @@ object TransactionSemanticDedupe {
             .replace(Regex("""[\s\p{Punct}]"""), "")
     }
 
+    private val approvalTime = Regex("""\b\d{1,2}:\d{2}\b""")
     private val appLabelStoreKeywords = listOf(
         "카드",
         "은행",

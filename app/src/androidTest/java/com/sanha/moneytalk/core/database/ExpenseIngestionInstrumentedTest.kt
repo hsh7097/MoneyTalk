@@ -1325,7 +1325,7 @@ class ExpenseIngestionInstrumentedTest {
             IncomeRepository(incomeDao), StoreRuleRepository(database.storeRuleDao()),
             CategoryRepository(database.categoryMappingDao()),
             SmsExclusionRepository(database.smsExclusionKeywordDao()), OwnedCardRepository(database.ownedCardDao()),
-            SmsNotificationManager(context), settings
+            SmsNotificationManager(context), settings, dagger.Lazy { error("Unexpected live alert") }
         )
     }
 
