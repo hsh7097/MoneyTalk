@@ -10,7 +10,9 @@ import androidx.room.Update
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
+import com.sanha.moneytalk.core.sms.DepositDedupe
 import com.sanha.moneytalk.core.sms.RefundIncomeSemanticDedupe
+import com.sanha.moneytalk.core.sms.TransactionSemanticDedupe
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -44,6 +46,18 @@ interface IncomeDao {
         val current = if (income.id > 0) getIncomeById(income.id) ?: return null else null
         val existingId = key?.let { getIncomeBySmsId(it)?.id }
         if (existingId != null && existingId != current?.id) return null
+        // 실시간 수신과 배치가 동시에 같은 입금을 읽어도 DB 쓰기 순서에서 한 번만 저장한다.
+        if (current == null && key != null && DepositDedupe.isDeposit(income)) {
+            if (DepositDedupe.linkedOppositeSources(key).any { getIncomeBySmsId(it) != null }) return null
+            val window = TransactionSemanticDedupe.CROSS_SOURCE_WINDOW_MS
+            val nearby = getIncomesByDateRangeOnce(income.dateTime - window, income.dateTime + window)
+            val duplicate = DepositDedupe.find(income, nearby)
+            if (duplicate != null) {
+                DeletedSmsTracker.linkSameTransaction(key, duplicate.smsId)
+                return null
+            }
+            if (DeletedSmsTracker.isDeleted(key)) return null
+        }
         if (current == null) return insert(
             income.copy(refundExpenseSmsId = null, transferPeerSmsId = null, refundReviewDismissed = false)
         )

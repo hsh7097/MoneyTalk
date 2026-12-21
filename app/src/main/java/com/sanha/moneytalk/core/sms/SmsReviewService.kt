@@ -91,6 +91,11 @@ class SmsReviewService @Inject constructor(
                         originalSms = sms.body, senderAddress = SmsFilter.normalizeAddress(sms.address)
                     )
                     val sameAmount = known.getOrPut(amount) { mutableListOf() }
+                    val sameDeposit = DepositDedupe.find(parsed, sameAmount)
+                    if (sameDeposit != null) {
+                        sameAmount.remove(sameDeposit)
+                        continue
+                    }
                     val duplicate = sameAmount.firstOrNull { RefundIncomeSemanticDedupe.isPotentialDuplicate(parsed, it) }
                     if (duplicate != null) {
                         // 화면을 열기만 해서는 영구 출처 연결을 남기지 않는다. 이번 대조에서만 짝을 소진한다.

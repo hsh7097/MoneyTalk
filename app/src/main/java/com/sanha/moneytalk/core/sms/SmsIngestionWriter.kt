@@ -162,6 +162,8 @@ class SmsIngestionWriter @Inject constructor(
             )
             val existsInDb = existsInDbExact || dbMatch != null || KbCheckCardPayments.linkedIds(sms.id).any {
                 it in existingSnapshot.exactSmsIds || it in existingSnapshot.expensesBySmsId
+            } || DepositDedupe.linkedOppositeSources(sms.id).any {
+                it in existingSnapshot.incomesBySmsId
             }
 
             val pendingMatch = findClosestCandidate(

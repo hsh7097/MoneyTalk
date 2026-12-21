@@ -45,15 +45,16 @@ object TransactionSemanticDedupe {
     }
 
     internal fun withinRedeliveryWindow(sender: String, body: String, first: String, second: String): Boolean {
+        val firstTime = receivedAt(sender, body, first) ?: return false
+        val secondTime = receivedAt(sender, body, second) ?: return false
+        return abs(firstTime - secondTime) <= CROSS_SOURCE_WINDOW_MS
+    }
+
+    internal fun receivedAt(sender: String, body: String, key: String): Long? {
         val prefix = "${sender}_"
         val suffix = "_${body.hashCode()}"
-        fun receivedAt(key: String): Long? {
-            if (!key.startsWith(prefix) || !key.endsWith(suffix)) return null
-            return key.removePrefix(prefix).removeSuffix(suffix).toLongOrNull()
-        }
-        val firstTime = receivedAt(first) ?: return false
-        val secondTime = receivedAt(second) ?: return false
-        return abs(firstTime - secondTime) <= CROSS_SOURCE_WINDOW_MS
+        if (!key.startsWith(prefix) || !key.endsWith(suffix)) return null
+        return key.removePrefix(prefix).removeSuffix(suffix).toLongOrNull()
     }
 
     fun isPotentialCrossSourceDuplicate(
