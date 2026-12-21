@@ -450,8 +450,10 @@ class TransactionNotificationActionInstrumentedTest {
         if (Build.VERSION.SDK_INT >= 31) assertTrue(action.isAuthenticationRequired)
         val pending = requireNotNull(action.actionIntent)
         assertEquals(context.packageName, pending.creatorPackage)
-        if (Build.VERSION.SDK_INT >= 26) assertTrue(pending.isBroadcast)
-        if (Build.VERSION.SDK_INT >= 31) assertTrue(pending.isImmutable)
+        if (Build.VERSION.SDK_INT >= 31) {
+            assertTrue(pending.isBroadcast)
+            assertTrue(pending.isImmutable)
+        }
         ownedPendingIntents += pending
         return pending
     }

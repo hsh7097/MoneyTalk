@@ -57,12 +57,13 @@ class SmsNotificationManager @Inject constructor(
     fun showExpenseNotification(
         expenseId: Long,
         amount: Int,
-        storeName: String
+        storeName: String,
+        quiet: Boolean = false
     ) {
         showNotification("expense:$expenseId", storeName, amount,
             TransactionNotificationIntents.expense(context, expenseId),
             TransactionNotificationIntents.deleteExpense(context, expenseId),
-            TransactionNotificationIntents.excludeExpense(context, expenseId))
+            TransactionNotificationIntents.excludeExpense(context, expenseId), quiet)
     }
 
     /** 수입 거래 알림 표시 */
@@ -87,7 +88,7 @@ class SmsNotificationManager @Inject constructor(
         context.getSystemService(NotificationManager::class.java).cancel(tag, 0)
     }
 
-    /** 앱 진입 시 MoneyTalk 거래 알림을 정리 */
+    /** 홈 진입·복귀 시 상단 거래 알림만 정리한다. 잠금 대기 알림은 별도 채널이다. */
     fun clearTransactionNotifications() {
         val manager = context.getSystemService(NotificationManager::class.java)
 
@@ -107,7 +108,8 @@ class SmsNotificationManager @Inject constructor(
         amount: Int,
         pendingIntent: PendingIntent,
         deleteIntent: PendingIntent,
-        excludeIntent: PendingIntent? = null
+        excludeIntent: PendingIntent? = null,
+        quiet: Boolean = false
     ) {
         val body = context.getString(R.string.notification_transaction_amount,
             NumberFormat.getNumberInstance(Locale.KOREA).format(amount))
@@ -118,6 +120,10 @@ class SmsNotificationManager @Inject constructor(
             .setContentText(body)
             .setContentIntent(pendingIntent)
             .apply {
+                if (quiet) {
+                    setSilent(true)
+                    setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                }
                 if (excludeIntent != null) {
                     addAction(
                         NotificationCompat.Action.Builder(

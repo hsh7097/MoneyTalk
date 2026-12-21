@@ -7,8 +7,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,16 +21,18 @@ import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertOptions
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditArgs
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditViewModel
 import com.sanha.moneytalk.feature.transactionedit.ui.model.TransactionType
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
@@ -38,7 +40,6 @@ import java.util.UUID
 /** 실제 앱 DB/Activity/PendingIntent 연동. 개인 기기에서는 실행하지 않는다. */
 @RunWith(AndroidJUnit4::class)
 class TransactionNotificationInstrumentedTest {
-    @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private lateinit var database: AppDatabase
@@ -102,6 +103,55 @@ class TransactionNotificationInstrumentedTest {
         )).size)
     }
 
+    @Test fun enteringAndReturningHomeClearExpenseAndIncomeNotifications() = runBlocking {
+        val id = expense("Notification QA unread")
+        notifications.showExpenseNotification(id, 12340, "Notification QA unread", quiet = true)
+        awaitTransactionNotifications(mapOf("expense:$id" to "Notification QA unread"))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            awaitTransactionNotifications(emptyMap())
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            val deposit = income("Notification QA deposit")
+            notifications.showIncomeNotification(deposit, 56780, "Notification QA deposit", "입금")
+            awaitTransactionNotifications(mapOf("income:$deposit" to "Notification QA deposit 입금"))
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            awaitTransactionNotifications(emptyMap())
+            assertNotNull(database.expenseDao().getExpenseById(id))
+            assertNotNull(database.incomeDao().getIncomeById(deposit))
+        }
+    }
+
+    @Test fun tappingTheTopNotificationConsumesOnlyItsPendingOverlay() = runBlocking<Unit> {
+        val store = EntryPointAccessors.fromApplication(context, NotificationTestDependencies::class.java)
+            .settings().spendingAlerts
+        val original = store.read()
+        val pending = store.waitingIds()
+        val tapped = expense("Notification QA tapped")
+        val other = expense("Notification QA other pending")
+        try {
+            store.save(SpendingAlertOptions(enabled = true))
+            store.queue(tapped)
+            store.queue(other)
+            val activity = open(TransactionNotificationIntents.expense(context, tapped))
+            assertEquals(tapped, activity.intent.getLongExtra(TransactionEditArgs.EXPENSE_ID, -1))
+            withTimeout(4_000) {
+                while (tapped in store.waitingIds()) delay(30)
+            }
+            assertEquals(pending + other, store.waitingIds())
+            assertNotNull(database.expenseDao().getExpenseById(tapped))
+        } finally {
+            store.remove(setOf(tapped, other))
+            store.save(original)
+        }
+    }
+
+    @Test fun queuedSpendingNotificationIsHiddenOnLockScreenAndStillOpensItsRow() = runBlocking {
+        val id = expense("Notification QA locked")
+        notifications.showExpenseNotification(id, 12340, "Notification QA locked", quiet = true)
+        val notice = awaitTransactionNotifications(mapOf("expense:$id" to "Notification QA locked")).single().notification
+        assertEquals(Notification.VISIBILITY_SECRET, notice.visibility)
+        assertEquals(id, open(notice.contentIntent).intent.getLongExtra(TransactionEditArgs.EXPENSE_ID, -1))
+    }
+
     @Test fun olderExpenseNotificationStillOpensItsOwnPersistedRow() = runBlocking {
         val first = expense("Notification QA first")
         val second = expense("Notification QA second")
@@ -152,7 +202,7 @@ class TransactionNotificationInstrumentedTest {
         val activity = open(TransactionNotificationIntents.expense(context, id))
         loadedModel(activity)
         instrumentation.runOnMainSync { activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitUntil(10_000) {
+        waitUntil {
             var resumedHome = false
             instrumentation.runOnMainSync {
                 resumedHome = ActivityLifecycleMonitorRegistry.getInstance()
@@ -171,7 +221,7 @@ class TransactionNotificationInstrumentedTest {
             model.updateMemo("notification edit")
             model.save()
         }
-        compose.waitUntil(10_000) { model.uiState.value.isSaved }
+        waitUntil { model.uiState.value.isSaved }
         val saved = requireNotNull(database.expenseDao().getExpenseById(target))
         assertEquals(24680, saved.amount)
         assertEquals("notification edit", saved.memo)
@@ -202,9 +252,18 @@ class TransactionNotificationInstrumentedTest {
         }
     }
 
+    // 실제 알림과 Activity의 상태만 기다린다. Compose 테스트 시계로 레이아웃을 중간에 다시 실행하지 않는다.
+    private fun waitUntil(ready: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 10_000
+        while (!ready()) {
+            if (SystemClock.elapsedRealtime() >= end) throw AssertionError("Timed out waiting for notification or activity")
+            SystemClock.sleep(30)
+        }
+    }
+
     private fun awaitTransactionNotifications(expectedTitles: Map<String, String>): List<StatusBarNotification> {
         var active = emptyList<StatusBarNotification>()
-        compose.waitUntil(10_000) {
+        waitUntil {
             active = context.getSystemService(NotificationManager::class.java).activeNotifications
                 .filter { it.notification.channelId == SmsNotificationManager.CHANNEL_ID }
             active.size == expectedTitles.size && expectedTitles.all { (tag, title) ->
@@ -233,7 +292,7 @@ class TransactionNotificationInstrumentedTest {
     private fun loadedModel(activity: TransactionEditActivity): TransactionEditViewModel {
         lateinit var model: TransactionEditViewModel
         instrumentation.runOnMainSync { model = loadedModelOnMain(activity) }
-        compose.waitUntil(10_000) { !model.uiState.value.isLoading }
+        waitUntil { !model.uiState.value.isLoading }
         return model
     }
 

@@ -15,6 +15,8 @@ status: draft
 Transaction Edit는 하단 탭 route가 아니라 Activity로 열린다.
 Home, History, CategoryDetail, TransactionList 같은 화면에서 거래 id/type 또는 신규 생성 intent를 전달한다.
 
+상단 지출 알림에서 편집 화면에 진입하면 `TransactionNotificationIntents.openedExpenseId`가 거래 URI와 extra의 지출 ID 일치를 확인한다. 최초 생성 때만 해당 지출을 전면 소비 알림에서 확인 처리한다. 수입, 일반 편집, 삭제·제외 액션은 이 경로를 타지 않는다.
+
 ```text
 caller screen
 -> TransactionEditActivity.open(...)

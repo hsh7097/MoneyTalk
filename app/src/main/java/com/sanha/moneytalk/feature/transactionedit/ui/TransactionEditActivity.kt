@@ -9,8 +9,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
+import com.sanha.moneytalk.core.notification.TransactionNotificationIntents
 import com.sanha.moneytalk.core.theme.MoneyTalkTheme
 import com.sanha.moneytalk.core.theme.ThemeMode
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -46,8 +48,14 @@ class TransactionEditActivity : ComponentActivity() {
     @Inject
     lateinit var settingsDataStore: SettingsDataStore
 
+    @Inject
+    lateinit var spendingAlerts: SpendingAlertController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            TransactionNotificationIntents.openedExpenseId(intent)?.let(spendingAlerts::openedFromNotification)
+        }
         enableEdgeToEdge()
 
         setContent {
