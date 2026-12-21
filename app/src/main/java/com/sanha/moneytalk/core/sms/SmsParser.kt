@@ -177,11 +177,15 @@ object SmsParser {
             ?: "미분류"
     }
 
+    private val marketKeyword = Regex("""(?<!스)마트""")
+
     private fun matchKeyword(text: String): String? {
         if (text.isBlank()) return null
         for ((category, keywords) in categoryKeywordsLower) {
             for (keyword in keywords) {
                 if (text.contains(keyword)) {
+                    // '스마트'에 포함된 글자만으로 약국·주유소 등의 업종을 식비로 덮지 않는다.
+                    if (keyword == "마트" && !marketKeyword.containsMatchIn(text)) continue
                     return category
                 }
             }
