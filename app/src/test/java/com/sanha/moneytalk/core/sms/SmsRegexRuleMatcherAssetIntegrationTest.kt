@@ -9,7 +9,6 @@ import com.sanha.moneytalk.core.database.dao.SmsRegexRuleDao
 import com.sanha.moneytalk.core.database.entity.SmsChannelProbeLogEntity
 import com.sanha.moneytalk.core.database.entity.SmsPatternEntity
 import com.sanha.moneytalk.core.database.entity.SmsRegexRuleEntity
-import com.sanha.moneytalk.core.firebase.PremiumManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -164,6 +163,12 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
     fun `operational SMS formats pass input filters and preserve transaction fields`() {
         // Synthetic values preserve the observed layouts without copying customer transactions.
         val samples = listOf(
+            Sample("KB 날짜만 있는 승인", "15881688", "KB국민카드1080 승인\n홍*동\n10,080원 04/24\n테스트-2호점-1관", 10_080, "테스트-2호점-1관", "KB국민카드", "2026-04-24 00:00"),
+            Sample("국민체크 승인시각", "15881688", "KB국민체크1234\n승인\n7,200원\n테스트카페\n고객명\n홍*동님\n승인시각\n04/24 16:01", 7_200, "테스트카페", "KB국민체크", "2026-04-24 16:01"),
+            Sample("국민체크 독립 상호", "15881688", "[Web발신]\r\nKB국민체크**80\r\n승인\r\n7,080 원\r\n승인테크상점\r\n고객명\r\n홍*동님\r\n승인시각\r\n04/24 16:13", 7_080, "승인테크상점", "KB국민체크", "2026-04-24 16:13"),
+            Sample("KB 체크카드출금", "16449999", "[Web발신]\n[KB]04/24 14:30\n123456**789\n푸른서점\n체크카드출금\n19,800\n잔액1,080,454", 19_800, "푸른서점", "KB", "2026-04-24 14:30"),
+            Sample("KB 음수 잔액", "16449999", "[KB]04/24 14:36\n123456**789\n테스트서점\n체크카드출금\n9,080 원\n잔액 -80,000원", 9_080, "테스트서점", "KB", "2026-04-24 14:36"),
+            Sample("카카오 금액 공백", "15993333", "[카카오뱅크] 카드결제\n홍*동(1234)\n04/24 13:45\n12,080 원\n테스트상점\n잔액 -100,080 원", 12_080, "테스트상점", "카카오뱅크", "2026-04-24 13:45"),
             Sample("카카오 음수 잔액", "15993333", "[Web발신]\n[카카오뱅크] 카드결제\n홍*동(1234)\n04/24 13:45\n12,300원\n테스트상점\n잔액 -100,000원", 12_300, "테스트상점", "카카오뱅크", "2026-04-24 13:45"),
             Sample("카카오 출금", "15993333", "[Web발신]\n[카카오뱅크]\n홍*동(1234)\n04/24 13:45\n출금 12,300원\n테스트상점\n잔액 -100,000원", 12_300, "테스트상점", "카카오뱅크", "2026-04-24 13:45"),
             Sample("KB 줄바꿈 승인", "15881688", "[Web발신]\nKB국민카드1234승인\n홍*동님\n12,300원 일시불\n04/24 13:45\n테스트상점\n누적100,000원", 12_300, "테스트상점", "KB국민카드", "2026-04-24 13:45"),
@@ -193,6 +198,30 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
     }
 
     @Test
+    fun bankRulesHandleCountryPrefixesWithoutRewritingStoredIdsOrTreatingOtherSendersAsBanks() {
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val bank = "[KB]04/24 14:30\n123456**789\n푸른서점\n체크카드출금\n19,800\n잔액1,080,454"
+        val examples = mapOf(
+            "16449999" to bank, "15889999" to bank, "15999999" to bank,
+            "15881688" to "KB국민체크1234\n승인\n7,200원\n테스트카페\n고객명\n홍*동님\n승인시각\n04/24 16:01",
+            "15993333" to "[카카오뱅크] 카드결제\n홍*동(1234)\n04/24 13:45\n12,080 원\n테스트상점\n잔액 -100,080 원"
+        )
+        examples.forEach { (number, body) ->
+            val addresses = listOf(number, "+82-$number", "82$number")
+            val inputs = addresses.map { SmsInput.fromInbox(it, body, sampleTimestamp(), 0L) }
+            val matches = runSuspend { matcher.matchPaymentCandidates(inputs) }.matched
+            assertEquals(inputs, matches.map { it.input })
+            assertEquals(1, matches.map { it.analysis.amount to it.analysis.storeName }.distinct().size)
+            assertEquals("0${number}_${sampleTimestamp()}_${body.hashCode()}", inputs[1].id)
+        }
+        for (address in listOf("010-1111-1111", "+82-70-1111-1111", "01016449999", "0016449999", "16000000")) {
+            assertEquals(null, SmsFilter.bankSender(address))
+            val input = SmsInput.fromInbox(address, bank, sampleTimestamp(), 0L)
+            assertEquals(listOf(input), runSuspend { matcher.matchPaymentCandidates(listOf(input)) }.unmatched)
+        }
+    }
+
+    @Test
     fun `operational rules cannot turn refund or scheduled notices into expenses`() {
         val incomeFilter = SmsIncomeFilter()
         val approved = "[Web발신]\nKB국민카드1234승인\n홍*동님\n12,300원 일시불\n04/24 13:45\n테스트상점\n누적100,000원"
@@ -208,15 +237,32 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
         assertEquals(SmsType.SKIP, incomeFilter.classify(scheduled).first)
     }
 
+    @Test
+    fun restartingOfflineKeepsLastRemotePolicyAndLocalStatistics() {
+        val seed = loadAssetRules().first { it.senderAddress == "15881688" && it.type == "expense" }
+        val dao = FakeSmsRegexRuleDao(emptyList())
+        val repository = SmsRegexRuleRepository(dao)
+        runSuspend {
+            repository.seedAssetRules(listOf(seed))
+            repository.incrementMatchCount(seed.senderAddress, seed.type, seed.ruleKey, timestamp = 991L)
+            val newer = seed.copy(source = "rtdb", version = 2, status = "INACTIVE", priority = 42)
+            repository.mergeRemoteRules(listOf(newer))
+            repository.seedAssetRules(listOf(seed))
+            repository.mergeRemoteRules(listOf(seed))
+            val row = requireNotNull(repository.getRule(seed.senderAddress, seed.type, seed.ruleKey))
+            assertEquals("INACTIVE", row.status)
+            assertEquals(42, row.priority)
+            assertEquals(1, row.matchCount)
+            assertEquals(991L, row.lastMatchedAt)
+        }
+    }
+
     private fun createMatcher(ruleDao: SmsRegexRuleDao): SmsRegexRuleMatcher {
         return SmsRegexRuleMatcher(
             ruleRepository = SmsRegexRuleRepository(ruleDao),
             smsPatternDao = EmptySmsPatternDao(),
             templateEngine = SmsTemplateEngine(SmsEmbeddingService()),
-            originSampleCollector = SmsOriginSampleCollector(
-                database = null,
-                premiumManager = uninitializedInstance(PremiumManager::class.java)
-            ),
+            ruleCounters = SmsRuleCounters(null),
             channelProbeCollector = SmsChannelProbeCollector(EmptySmsChannelProbeLogDao())
         )
     }
@@ -677,15 +723,6 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
         return outcome?.getOrThrow() ?: error("suspend block did not produce a result")
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun <T : Any> uninitializedInstance(type: Class<T>): T {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe")
-        field.isAccessible = true
-        val allocateInstance = unsafeClass.getMethod("allocateInstance", Class::class.java)
-        return requireNotNull(type.cast(allocateInstance.invoke(field.get(null), type)))
-    }
-
     private data class Sample(
         val issuer: String,
         val sender: String,
@@ -707,6 +744,10 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
 
         override suspend fun insertAll(rules: List<SmsRegexRuleEntity>) {
             rules.forEach { insert(it) }
+        }
+
+        override suspend fun insertMissing(rules: List<SmsRegexRuleEntity>) {
+            rules.forEach { rule -> this.rules.putIfAbsent(rule.key(), rule) }
         }
 
         override suspend fun getActiveRulesBySender(senderAddress: String): List<SmsRegexRuleEntity> {

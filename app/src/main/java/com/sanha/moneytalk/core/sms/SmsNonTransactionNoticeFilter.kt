@@ -26,6 +26,8 @@ object SmsNonTransactionNoticeFilter {
     )
 
     private val noticePatterns = listOf(
+        // 지원금 사용 등으로 실제 카드 청구나 계좌 출금이 없는 경우.
+        Regex("""(?:신용카드\s*대금\s*미청구|체크카드\s*계좌\s*미출금)"""),
         Regex(
             pattern = """(?<![\d,])0\s*원\s*(?:승인|결제|사용)"""
         ),

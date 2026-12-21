@@ -3,6 +3,8 @@ package com.sanha.moneytalk.core.sms
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 
 import android.content.ContentResolver
+import android.database.Cursor
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.provider.Telephony
 import com.google.gson.JsonElement
@@ -34,6 +36,20 @@ class SmsReaderV2 @Inject constructor(
 ) {
 
     companion object {
+
+        /** 발송 시각 열을 지원하지 않는 문자함에서도 기존 수신 시각으로 읽을 수 있게 한다. */
+        internal fun queryInbox(query: (Array<String>) -> Cursor?): Cursor? {
+            val columns = arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE)
+            val withSentTime = try {
+                query(columns + Telephony.Sms.DATE_SENT)
+            } catch (error: RuntimeException) {
+                if (error !is IllegalArgumentException && error !is SQLiteException &&
+                    error !is UnsupportedOperationException
+                ) throw error
+                null
+            }
+            return withSentTime ?: query(columns)
+        }
 
         // MMS URI
         private val MMS_INBOX_URI: Uri by lazy { Uri.parse("content://mms/inbox") }
@@ -123,18 +139,15 @@ class SmsReaderV2 @Inject constructor(
         var totalCursorCount = 0
 
         val cursor = try {
-            contentResolver.query(
-                Uri.parse("content://sms/inbox"),
-                arrayOf(
-                    Telephony.Sms._ID,
-                    Telephony.Sms.ADDRESS,
-                    Telephony.Sms.BODY,
-                    Telephony.Sms.DATE
-                ),
-                "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} <= ?",
-                arrayOf(startDate.toString(), endDate.toString()),
-                "${Telephony.Sms.DATE} DESC"
-            )
+            queryInbox { projection ->
+                contentResolver.query(
+                    Telephony.Sms.Inbox.CONTENT_URI,
+                    projection,
+                    "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} <= ?",
+                    arrayOf(startDate.toString(), endDate.toString()),
+                    "${Telephony.Sms.DATE} DESC"
+                )
+            }
         } catch (e: Exception) {
             MoneyTalkLogger.e("[SmsReaderV2][SMS] provider 조회 실패: ${e.message}")
             return ChannelReadResult(emptyList(), readSucceeded = false)
@@ -150,6 +163,7 @@ class SmsReaderV2 @Inject constructor(
             val addressIndex = it.getColumnIndex(Telephony.Sms.ADDRESS)
             val bodyIndex = it.getColumnIndex(Telephony.Sms.BODY)
             val dateIndex = it.getColumnIndex(Telephony.Sms.DATE)
+            val sentIndex = it.getColumnIndex(Telephony.Sms.DATE_SENT)
             if (idIndex < 0 || addressIndex < 0 || bodyIndex < 0 || dateIndex < 0) {
                 MoneyTalkLogger.e("[SmsReaderV2][SMS] 필수 컬럼 누락")
                 return ChannelReadResult(emptyList(), readSucceeded = false)
@@ -194,14 +208,8 @@ class SmsReaderV2 @Inject constructor(
                     timestamp = date
                 )
 
-                result.add(
-                    SmsInput(
-                        id = generateSmsId(address, body, date),
-                        body = body,
-                        address = address,
-                        date = date
-                    )
-                )
+                val sentAt = if (sentIndex >= 0 && !it.isNull(sentIndex)) it.getLong(sentIndex) else 0L
+                result.add(SmsInput.fromInbox(address, body, date, sentAt))
             }
         }
 

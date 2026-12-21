@@ -108,6 +108,9 @@ object CardNameNormalizer {
         return trimmed
     }
 
+    internal fun knownIssuer(cardName: String, body: String): String? =
+        normalizeWithFallback(cardName, body).takeIf { it in CANONICAL_SET }
+
     /**
      * cardName 정규화 + SMS body fallback
      *

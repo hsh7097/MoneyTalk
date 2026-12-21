@@ -1,6 +1,7 @@
 package com.sanha.moneytalk.core.sms
 
 import com.sanha.moneytalk.core.model.SmsAnalysisResult
+import java.util.concurrent.TimeUnit
 
 /**
  * ===== SMS 통합 파이프라인 데이터 모델 =====
@@ -18,16 +19,35 @@ import com.sanha.moneytalk.core.model.SmsAnalysisResult
  * 호출자가 SMS를 읽어서 이 형태로 변환하여 SmsPipeline.process()에 전달.
  * body가 원본이며 파이프라인 끝까지 보존됨.
  */
-data class SmsInput(
-    /** SMS 고유 ID (ContentResolver _id, 중복 체크용) */
+data class SmsInput @JvmOverloads constructor(
+    /** 발신번호, 기준시각 및 본문으로 만든 고유 키 */
     val id: String,
     /** ★ 원본 SMS 본문 (파싱/LLM 전달에 사용) */
     val body: String,
     /** 발신번호 (그룹핑 시 1차 분류 키) */
     val address: String,
-    /** 수신 시간 (ms, 날짜/시간 추출에 사용) */
-    val date: Long
-)
+    /** 실시간 수신과 일치하는 SMS 기준시각 (ms) */
+    val date: Long,
+    /** 수신함에 기록된 시각. 기존 수신시각 기준 키도 조회해 업데이트 후 재삽입을 막는다. */
+    val providerReceivedAt: Long? = null
+) {
+    val previousId: String?
+        get() = providerReceivedAt?.let { key(address, body, it) }
+
+    companion object {
+        fun key(address: String, body: String, time: Long): String =
+            "${SmsFilter.normalizeAddress(address)}_${time}_${body.hashCode()}"
+
+        fun fromInbox(address: String, body: String, receivedAt: Long, sentAt: Long): SmsInput {
+            // 같은 SMS의 DATE_SENT와 수신함 저장 시각은 기기 부하·통신 지연으로 수분 이상 벌어질 수 있다.
+            // 서로 다른 메시지의 본문 유사도/중복 허용 시간과 분리하고, 잘못된 단위·미래 시각을 거른다.
+            val time = sentAt.takeIf {
+                it > 0 && receivedAt - it in -TimeUnit.MINUTES.toMillis(1)..TimeUnit.DAYS.toMillis(7)
+            } ?: receivedAt
+            return SmsInput(key(address, body, time), body, address, time, receivedAt.takeIf { it != time })
+        }
+    }
+}
 
 /**
  * 임베딩 완료된 SMS

@@ -35,6 +35,20 @@ object SmsFilter {
         return normalized
     }
 
+    internal val kbBankSenders = setOf("16449999", "15889999", "15999999")
+    private val bankSenders = kbBankSenders + setOf("15881688", "15993333")
+
+    /** 대표번호는 국가코드 뒤에 국내 접두사 0을 붙이지 않는다. 기존 내역과 삭제 이력의 ID는 유지한다. */
+    internal fun bankSender(address: String): String? {
+        val normalized = normalizeAddress(address)
+        val digits = when {
+            normalized.length == 9 && normalized.startsWith("0") -> normalized.drop(1)
+            normalized.length == 10 && normalized.startsWith("82") -> normalized.drop(2)
+            else -> normalized
+        }
+        return digits.takeIf { it in bankSenders }
+    }
+
     /**
      * 발신번호 기반 SMS 건너뛰기 판단
      *

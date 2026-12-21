@@ -5,35 +5,41 @@ import android.content.ContextWrapper
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.gson.Gson
 import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.dao.IncomeDao
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
 import com.sanha.moneytalk.core.model.SmsAnalysisResult
 import com.sanha.moneytalk.core.model.CategoryProvider
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
-import com.sanha.moneytalk.core.firebase.PremiumManager
 import com.sanha.moneytalk.core.notification.SmsNotificationManager
 import com.sanha.moneytalk.core.sms.SmsChannelProbeCollector
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
+import com.sanha.moneytalk.core.sms.KbCheckCardPayments
 import com.sanha.moneytalk.core.sms.SmsEmbeddingService
 import com.sanha.moneytalk.core.sms.SmsIncomeFilter
 import com.sanha.moneytalk.core.sms.SmsInstantProcessor
 import com.sanha.moneytalk.core.sms.SmsIngestionWriter
 import com.sanha.moneytalk.core.sms.SmsInput
-import com.sanha.moneytalk.core.sms.SmsOriginSampleCollector
 import com.sanha.moneytalk.core.sms.SmsParseResult
 import com.sanha.moneytalk.core.sms.SmsPreFilter
 import com.sanha.moneytalk.core.sms.SmsRegexRuleMatcher
+import com.sanha.moneytalk.core.sms.SmsRuleCounters
 import com.sanha.moneytalk.core.sms.SmsTemplateEngine
 import com.sanha.moneytalk.core.sms.SmsTransactionDateResolver
 import com.sanha.moneytalk.core.ui.ClassificationState
+import com.sanha.moneytalk.core.util.CategoryReferenceProvider
+import com.sanha.moneytalk.core.util.StoreNameGrouper
 import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
+import com.sanha.moneytalk.feature.home.data.CategoryClassifierServiceImpl
+import com.sanha.moneytalk.feature.home.data.CategoryRepository
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
+import com.sanha.moneytalk.feature.home.data.GeminiCategoryRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
+import com.sanha.moneytalk.feature.home.data.StoreEmbeddingRepositoryImpl
 import com.sanha.moneytalk.feature.home.data.StoreRuleRepository
 import com.sanha.moneytalk.feature.transactionactions.data.TransactionQuickActionService
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
@@ -59,6 +65,7 @@ class ExpenseIngestionInstrumentedTest {
     private lateinit var database: AppDatabase
     private lateinit var repository: ExpenseRepository
     private lateinit var writer: SmsIngestionWriter
+    private val classifier = LocalCategoryClassifier()
     private lateinit var classificationState: ClassificationState
     private val baseTime = 1_783_332_000_000L
     private val preferenceName = "ingestion_test_${UUID.randomUUID()}"
@@ -83,7 +90,7 @@ class ExpenseIngestionInstrumentedTest {
         writer = SmsIngestionWriter(
             repository,
             IncomeRepository(database.incomeDao()),
-            LocalCategoryClassifier(),
+            classifier,
             StoreRuleRepository(database.storeRuleDao()),
             classificationState,
             database
@@ -97,6 +104,285 @@ class ExpenseIngestionInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         DeletedSmsTracker.init(context)
         context.deleteSharedPreferences(preferenceName)
+    }
+
+    @Test
+    fun embeddingMigrationReadsOnlyDistinctPurchaseNamesWithoutChangingTheLedger() = runBlocking(Dispatchers.IO) {
+        val dao = database.expenseDao()
+        val purchase = expense("shop").copy(storeName = "상점A", category = "식비")
+        val savedId = dao.insert(purchase)
+        dao.insert(purchase.copy(smsId = "duplicate-shop"))
+        dao.insert(expense("pending").copy(storeName = "상점B", category = "미분류"))
+        dao.insert(expense("transfer").copy(storeName = "현금이체", transactionType = "TRANSFER"))
+        database.incomeDao().insert(refundNotice().copy(smsId = "other"))
+        dao.insert(expense("paired").copy(storeName = "연결이체", transferPeerSmsId = "other"))
+        dao.insert(expense("space").copy(storeName = "\t　 "))
+
+        assertEquals(listOf("상점A", "상점B"), dao.getMerchantNamesForEmbedding())
+        assertEquals(purchase.copy(id = savedId), dao.getExpenseById(savedId))
+    }
+
+    @Test
+    fun incrementalBankPaymentAndRefundSaveWithoutRemoteCategoryCheck() = runBlocking(Dispatchers.IO) {
+        classifier.localCategory = "미분류"
+        val payment = parsedExpense(kbExpense(bank = true))
+        val body = "KB국민체크1234\n승인취소\n5,000원\n테스트상점\n고객명\n홍*동님\n승인시각\n12/14 18:49"
+        val refund = SmsInput(SmsInput.key("15881688", body, baseTime), body, "15881688", baseTime)
+        val result = writer.write(
+            listOf(payment.copy(analysis = payment.analysis.copy(category = "미분류"))),
+            listOf(refund),
+            requireNotNull(classificationState.captureRegistrationEpoch())
+        )
+        assertEquals(1, result.expenses.newCount)
+        assertEquals(1, result.incomes.newCount)
+        assertEquals(1, result.incomes.newRefundCount)
+        assertEquals("미분류", database.expenseDao().getExpenseBySmsId(payment.input.id)?.category)
+        assertEquals(5_000, database.incomeDao().getIncomeBySmsId(refund.id)?.amount)
+        assertEquals(0, classifier.availabilityChecks)
+        assertEquals(false, classifier.remoteAllowed)
+    }
+
+    @Test
+    fun delayedClassificationNeverReplacesAUserMapping() = runBlocking(Dispatchers.IO) {
+        val categories = CategoryRepository(database.categoryMappingDao())
+        categories.saveMapping("테스트상점", "식비", "user")
+        categories.saveMappings(listOf("테스트상점" to "의료/건강", "두번째상점" to "구독"), "gemini")
+        val kept = requireNotNull(database.categoryMappingDao().getCategoryByStoreName("테스트상점"))
+        assertEquals("user", kept.source)
+        assertEquals("식비", kept.category)
+        categories.saveMappings(listOf("테스트 상점" to "의료/건강"), "local")
+        assertEquals(2, database.categoryMappingDao().getMappingCount())
+        assertEquals("구독", categories.getCategoryByStoreName("두번째상점"))
+    }
+
+    @Test
+    fun exactUserMappingSurvivesSingleAutomaticWritesAndOverlappingNames() = runBlocking(Dispatchers.IO) {
+        val categories = CategoryRepository(database.categoryMappingDao())
+        categories.saveMapping("쿠팡", "온라인쇼핑", "user")
+        categories.saveMapping("쿠팡", "식비", "vector")
+        categories.saveMapping("쿠\t팡", "기타", "local")
+        assertEquals(1, categories.getMappingCount())
+        assertEquals("온라인쇼핑", categories.getCategoryByStoreName(" 쿠 팡 "))
+        assertEquals(null, categories.getCategoryByStoreName("쿠팡이츠"))
+        assertEquals(null, categories.getCategoryByStoreName("쿠"))
+        assertEquals(null, categories.getCategoryByStoreName("%"))
+    }
+
+    @Test
+    fun instantSmsAndNotificationsApplyLearnedCategoriesBeforeParserHints() = runBlocking(Dispatchers.IO) {
+        val categories = CategoryRepository(database.categoryMappingDao())
+        categories.saveMapping("테스트 상점", "구독", "user")
+        categories.saveMapping("테스트 마트", "의료/건강", "gemini")
+        val processor = instantProcessor()
+        val payment = parsedExpense(kbExpense(bank = false))
+        val input = payment.input
+        val sms = processor.processAndSave(
+            input.address, input.body, input.date, showUserNotification = false, reviewedPayment = payment
+        )
+        assertEquals("구독", (sms as SmsInstantProcessor.Result.Expense).entity.category)
+        SmsInstantProcessor.clearPendingReconciliationIds(listOf(input.id))
+        val notification = processor.processAppNotificationAndSave(
+            "com.example.wallet", "SSGPAY",
+            "[결제 알림]\n일시: 09/01 12:34\n금액: 12,300원\n가맹점: 테스트마트\nSSGPAY",
+            baseTime, showUserNotification = false
+        )
+        assertEquals("의료/건강", (notification as SmsInstantProcessor.Result.Expense).entity.category)
+    }
+
+    @Test
+    fun syncAndBackgroundReuseLocalResultsAndLeaveUserRulesInControl() = runBlocking(Dispatchers.IO) {
+        val mappings = database.categoryMappingDao()
+        val categories = CategoryRepository(mappings)
+        val rules = StoreRuleRepository(database.storeRuleDao())
+        val embeddings = SmsEmbeddingService()
+        val income = IncomeRepository(database.incomeDao())
+        val remote = object : GeminiCategoryRepository {
+            override suspend fun hasApiKey() = error("Unexpected availability check")
+            override suspend fun canAttemptClassification() = error("Unexpected availability check")
+            override suspend fun classifyStoreNames(storeNames: List<String>) = error("Unexpected remote request")
+            override suspend fun classifySingleStore(storeName: String) = error("Unexpected remote request")
+            override suspend fun classifyIncomeSources(incomeDescriptions: Map<String, String>) = error("Unexpected remote request")
+        }
+        val service = CategoryClassifierServiceImpl(
+            categories, remote, repository, income, StoreEmbeddingRepositoryImpl(database.storeEmbeddingDao(), embeddings),
+            StoreNameGrouper(embeddings), CategoryReferenceProvider(mappings), rules
+        )
+        val realWriter = SmsIngestionWriter(repository, income, service, rules, classificationState, database)
+        categories.saveMapping("테스트 상점", "구독", "gemini")
+        categories.saveMapping("쿠팡", "온라인쇼핑", "user")
+        val payment = parsedExpense(kbExpense(bank = false))
+        service.initCategoryCache()
+        realWriter.write(
+            listOf(payment), emptyList(), requireNotNull(classificationState.captureRegistrationEpoch())
+        )
+        assertEquals("구독", database.expenseDao().getExpenseBySmsId(payment.input.id)?.category)
+        assertEquals("배달", service.getCategory("쿠팡이츠"))
+        service.clearCategoryCache()
+        rules.upsert(StoreRuleEntity(keyword = "테스트상점", category = "교육/학습"))
+        val pending = database.expenseDao().insert(expense("pending").copy(category = "미분류"))
+        val learned = database.expenseDao().insert(expense("learned").copy(storeName = "쿠 팡", category = "미분류"))
+        assertEquals(2, service.classifyUnclassifiedExpenses(maxStoreCount = 1))
+        assertEquals("교육/학습", database.expenseDao().getExpenseById(pending)?.category)
+        assertEquals("온라인쇼핑", database.expenseDao().getExpenseById(learned)?.category)
+        val results = service.classifyStoreNamesInMemory(listOf("쿠팡", "테스트상점"), allowRemote = true)
+        assertEquals(mapOf("쿠팡" to "온라인쇼핑", "테스트상점" to "교육/학습"), results)
+        assertEquals("gemini", mappings.getCategoryByStoreName("테스트상점")?.source)
+        assertEquals("구독", mappings.getCategoryByStoreName("테스트상점")?.category)
+    }
+
+    @Test
+    fun lateBatchPreservesLearnedCategoriesAsWellAsReceipts() = runBlocking(Dispatchers.IO) {
+        val dao = database.storeEmbeddingDao()
+        val embeddings = StoreEmbeddingRepositoryImpl(dao, SmsEmbeddingService())
+        embeddings.saveStoreEmbedding("테스트상점", "식비", "user", 1f)
+        val prior = requireNotNull(dao.getByStoreName("테스트상점"))
+        CategoryRepository(database.categoryMappingDao()).saveMapping("다른 가게", "교통", "user")
+        embeddings.saveStoreEmbeddings(
+            mapOf("테스트상점" to "구독", "다른가게" to "식비", "새 매장" to "의료/건강"),
+            source = "gemini"
+        )
+        val learned = requireNotNull(dao.getByStoreName("테스트상점"))
+        assertEquals("user", learned.source)
+        assertEquals("식비", learned.category)
+        assertEquals(prior, learned)
+        assertEquals(null, dao.getByStoreName("다른가게"))
+        assertEquals("의료/건강", dao.getByStoreName("새 매장")?.category)
+    }
+
+    @Test
+    fun automaticCategoryResultsOnlyChangeUnsortedReceipts() = runBlocking(Dispatchers.IO) {
+        val dao = database.expenseDao()
+        val first = dao.insert(expense("fixed").copy(category = "미분류"))
+        val open = dao.insert(expense("pending").copy(category = "미분류"))
+        dao.updateCategoryById(first, "식비")
+        assertEquals(1, repository.classifyUnclassifiedStore("테스트 상점", "구독"))
+        assertEquals(0, repository.classifyUnclassifiedStore("테스트상점", "의료/건강"))
+        assertEquals("식비", dao.getExpenseById(first)?.category)
+        assertEquals("구독", dao.getExpenseById(open)?.category)
+    }
+
+    @Test
+    fun localStoreRuleRunsBeforeSavingWithoutWaitingForRemoteClassification() = runBlocking(Dispatchers.IO) {
+        classifier.localCategory = "미분류"
+        val payment = parsedExpense(kbExpense(bank = false))
+        classifier.classified = mapOf(payment.analysis.storeName to "구독")
+        writer.write(
+            listOf(payment.copy(analysis = payment.analysis.copy(category = "미분류"))),
+            emptyList(),
+            requireNotNull(classificationState.captureRegistrationEpoch())
+        )
+        assertEquals(false, classifier.remoteAllowed)
+        assertEquals("구독", database.expenseDao().getExpenseBySmsId(payment.input.id)?.category)
+    }
+
+    @Test
+    fun manualMonthlyImportCanStillClassifyBeforeSave() = runBlocking(Dispatchers.IO) {
+        classifier.localCategory = "미분류"
+        val payment = parsedExpense(kbExpense(bank = true))
+        writer.write(
+            listOf(payment.copy(analysis = payment.analysis.copy(category = "미분류"))),
+            emptyList(),
+            requireNotNull(classificationState.captureRegistrationEpoch()),
+            allowRemoteCategory = true
+        )
+        assertEquals(true, classifier.remoteAllowed)
+    }
+
+    @Test
+    fun kbAccountAndApprovalCountOnceAcrossWritersReviewAndRestart() = runBlocking(Dispatchers.IO) {
+        val bank = kbExpense(bank = true)
+        val card = kbExpense(bank = false)
+        val preview = listOf(parsedExpense(bank), parsedExpense(card))
+        assertEquals(1, KbCheckCardPayments.reviewCandidates(preview, emptyList()).size)
+        assertEquals(0, KbCheckCardPayments.reviewCandidates(listOf(preview[1]), listOf(bank)).size)
+        assertTrue(DeletedSmsTracker.linkedSources(bank.smsId).isEmpty())
+        concurrently(
+            { repository.insertIngested(card) },
+            { repository.insertAllIngested(listOf(bank)) }
+        )
+        val saved = database.expenseDao().getAllExpensesOnce().single()
+        val other = if (saved.smsId == bank.smsId) card else bank
+        val edited = saved.copy(memo = "memo", storeName = "직접 수정")
+        database.expenseDao().update(edited)
+        DeletedSmsTracker.init(trackerContext)
+        assertEquals(ExpenseIngestionResult.Skipped, repository.insertIngested(other))
+        assertEquals(edited, database.expenseDao().getAllExpensesOnce().single())
+        val alias = parsedExpense(other).input
+        val snapshot = writer.buildExistingSmsSnapshot(listOf(alias), baseTime to baseTime)
+        assertTrue(writer.readAndFilterSms(listOf(alias), emptyMap(), snapshot, preview = true).isEmpty())
+        DeletedSmsTracker.markDeleted(saved.smsId)
+        assertTrue(DeletedSmsTracker.isDeleted(other.smsId))
+    }
+
+    @Test
+    fun repeatedSameMinuteCheckCardPurchasesPairOneToOneInEitherOrder() = runBlocking(Dispatchers.IO) {
+        val first = kbExpense(bank = true)
+        val next = kbExpense(bank = true, index = 1)
+        val approval = kbExpense(bank = false)
+        val again = kbExpense(bank = false, index = 1)
+        val rows = listOf(first, approval, again, next)
+        assertEquals(2, KbCheckCardPayments.reviewCandidates(rows.map { parsedExpense(it) }, emptyList()).size)
+        repository.insertAllIngested(rows)
+        assertEquals(setOf(first.smsId, again.smsId), database.expenseDao().getAllSmsIds().toSet())
+        DeletedSmsTracker.init(trackerContext)
+        rows.reversed().forEach { repository.insertIngested(it) }
+        assertEquals(2, repository.getExpenseCount())
+        assertTrue(repository.getDuplicateExpenses().isEmpty())
+        assertEquals(0, repository.deleteDuplicates())
+        DeletedSmsTracker.markDeleted(approval.smsId)
+        assertTrue(DeletedSmsTracker.isDeleted(first.smsId))
+        assertFalse(DeletedSmsTracker.isDeleted(again.smsId))
+        assertFalse(DeletedSmsTracker.isDeleted(next.smsId))
+    }
+
+    @Test
+    fun kbSameAmountAloneDoesNotMergeDifferentStoresTimesOrCreditCards() = runBlocking(Dispatchers.IO) {
+        val bank = kbExpense(bank = true)
+        val card = kbExpense(bank = false)
+        val distinct = listOf(
+            bank,
+            card.copy(smsId = "other-store", storeName = "다른상점", originalSms = card.originalSms.replace("테스트상점", "다른상점")),
+            card.copy(smsId = "other-date", dateTime = baseTime + 60_000L),
+            card.copy(smsId = "credit", originalSms = card.originalSms.replace("국민체크", "국민카드")),
+            card.copy(smsId = "other-bank", senderAddress = "15447200"),
+            card.copy(smsId = "other-amount", amount = 7_000),
+            card.copy(smsId = "no-clock", originalSms = card.originalSms.substringBefore("승인시각"))
+        )
+        repository.insertAllIngested(distinct)
+        assertEquals(distinct.size, repository.getExpenseCount())
+    }
+
+    @Test
+    fun cleanupRetainsRealRepeatsAndLinkedPurchasesWhileRemovingRedelivery() = runBlocking(Dispatchers.IO) {
+        val card = kbExpense(bank = false)
+        val repeat = kbExpense(bank = false, index = 1)
+        val bank = kbExpense(bank = true).copy(dateTime = baseTime + 120_000L)
+        val redelivery = bank.copy(smsId = SmsInput.key(bank.senderAddress, bank.originalSms, baseTime + 22_000L))
+        val linked = expense("app:linked", app = true, time = baseTime + 240_000L)
+        val sms = expense("sms:linked", time = linked.dateTime + 1_000L)
+        val dao = database.expenseDao()
+        listOf(card, repeat, bank, redelivery, linked, sms).forEach { dao.insert(it) }
+        database.incomeDao().insert(refundNotice().copy(
+            dateTime = linked.dateTime + 60_000L, refundExpenseSmsId = linked.smsId
+        ))
+        assertEquals(1, repository.getDuplicateExpenses().size)
+        assertEquals(1, repository.deleteDuplicates())
+        val keys = dao.getAllSmsIds().toSet()
+        assertTrue(keys.containsAll(listOf(card.smsId, repeat.smsId, linked.smsId, sms.smsId)))
+        assertEquals(1, listOf(bank.smsId, redelivery.smsId).count { it in keys })
+        assertTrue(dao.hasLinkedRefund(linked.smsId))
+        assertEquals(0, repository.deleteDuplicates())
+    }
+
+    private fun kbExpense(bank: Boolean, index: Int = 0): ExpenseEntity {
+        val number = if (bank) "16449999" else "15881688"
+        val body = if (bank) {
+            "[KB]12/14 18:42\n123456**789\n테스트상점\n체크카드출금\n12,000\n잔액${40000 - index * 12000}"
+        } else {
+            "KB국민체크1234\n승인\n12,000원\n테스트상점\n고객명\n홍*동님\n승인시각\n12/14 18:42"
+        }
+        val id = SmsInput.key(number, body, baseTime + index * 22_000L)
+        return expense(id).copy(cardName = "KB국민", senderAddress = number, originalSms = body)
     }
 
     @Test
@@ -452,6 +738,53 @@ class ExpenseIngestionInstrumentedTest {
     }
 
     @Test
+    fun twoSameMinuteRefundsPairOneToOneDuringBatchAndReload() = runBlocking(Dispatchers.IO) {
+        val first = kbRefund(bank = true)
+        val second = kbRefund(bank = true, index = 1)
+        val card = kbRefund(bank = false)
+        val again = kbRefund(bank = false, index = 1)
+        val rows = listOf(first, card, again, second)
+        val result = writer.write(emptyList(), rows, requireNotNull(classificationState.captureRegistrationEpoch()))
+        assertEquals(2, result.incomes.newCount)
+        assertEquals(2, result.incomes.newRefundCount)
+        val saved = database.incomeDao().getAllIncomesOnce()
+        assertEquals(setOf(card.id, again.id), saved.map { it.smsId }.toSet())
+        assertEquals(24_000, saved.sumOf { it.amount })
+        DeletedSmsTracker.init(trackerContext)
+        val snapshot = writer.buildExistingSmsSnapshot(rows, baseTime to baseTime + 60_000L)
+        assertTrue(writer.readAndFilterSms(rows.reversed(), emptyMap(), snapshot, preview = true).isEmpty())
+        assertEquals(0, IncomeRepository(database.incomeDao()).deleteDuplicates())
+        DeletedSmsTracker.markDeleted(card.id)
+        assertTrue(DeletedSmsTracker.isDeleted(first.id))
+        assertFalse(DeletedSmsTracker.isDeleted(again.id))
+        assertFalse(DeletedSmsTracker.isDeleted(second.id))
+    }
+
+    @Test
+    fun twoSameMinuteRefundsSurviveInstantDeliveryOfBothBankMessagesFirst() = runBlocking(Dispatchers.IO) {
+        val processor = instantProcessor()
+        val rows = listOf(kbRefund(true), kbRefund(true, 1), kbRefund(false), kbRefund(false, 1))
+        for (input in rows + rows.reversed()) {
+            processor.processAndSave(input.address, input.body, input.date, showUserNotification = false)
+        }
+        val saved = database.incomeDao().getAllIncomesOnce()
+        assertEquals(rows.takeLast(2).map { it.id }.toSet(), saved.map { it.smsId }.toSet())
+        assertEquals(24_000, saved.sumOf { it.amount })
+        assertTrue(saved.all { it.type == "환불" && it.source == "테스트상점" })
+    }
+
+    private fun kbRefund(bank: Boolean, index: Int = 0): SmsInput {
+        val number = if (bank) "16449999" else "15881688"
+        val body = if (bank) {
+            "[KB]07/06 18:42\n123456**789\n출금취소\n12,000\n잔액${40000 + index * 12000}"
+        } else {
+            "KB국민체크1234\n승인취소\n12,000원\n테스트상점\n고객명\n홍*동님\n승인시각\n07/06 18:42"
+        }
+        val time = baseTime + index * 22_000L
+        return SmsInput(SmsInput.key(number, body, time), body, number, time)
+    }
+
+    @Test
     fun writerKeepsPaymentAndItsCancellationInSeparateTables() = runBlocking(Dispatchers.IO) {
         val payment = expense("payment")
         val cancellation = SmsInput(
@@ -531,6 +864,26 @@ class ExpenseIngestionInstrumentedTest {
     }
 
     @Test
+    fun syncSummaryCountsOnlyNewRefundsAndDepositsAfterDeduplication() = runBlocking(Dispatchers.IO) {
+        val epoch = requireNotNull(classificationState.captureRegistrationEpoch())
+        val deposit = SmsInput(
+            "ordinary", "[KB]07/06 18:50\n123456**789\n책 판매\n입금\n34,000\n잔액1,184,080",
+            "16449999", baseTime + 480_000L
+        )
+        val removed = deposit.copy(id = "removed", body = "입금 41,000원\n잔액 75,000원")
+        DeletedSmsTracker.markDeleted(removed.id)
+        val rows = listOf(kbRefund(bank = true), kbRefund(bank = false), deposit, removed)
+        val saved = writer.write(emptyList(), rows, epoch).incomes
+        assertEquals(1, saved.newRefundCount)
+        assertEquals(1, saved.newCount - saved.newRefundCount)
+        assertEquals(2, database.incomeDao().getAllIncomesOnce().size)
+
+        val repeated = writer.write(emptyList(), rows, epoch).incomes
+        assertEquals(0, repeated.newCount)
+        assertEquals(0, repeated.newRefundCount)
+    }
+
+    @Test
     fun writerStoresOrdinaryDepositWithoutAnExpense() = runBlocking(Dispatchers.IO) {
         val input = SmsInput(
             "deposit", "입금 100,000원\n테스터 → 입출금통장(1234)\n잔액 250,000원",
@@ -545,8 +898,98 @@ class ExpenseIngestionInstrumentedTest {
         assertEquals("테스터", stored.source)
         assertEquals("입금", stored.type)
         assertEquals(1, result.incomes.newCount)
+        assertEquals(0, result.incomes.newRefundCount)
         assertEquals(setOf("deposit"), result.handledSmsIds)
         assertEquals(0, repository.getExpenseCount())
+    }
+
+    @Test
+    fun smsCanonicalPurchaseKeepsTheExistingRefundLinkAndUndo() = runBlocking(Dispatchers.IO) {
+        val app = expense("app", app = true)
+        repository.insertIngested(app)
+        val dao = database.incomeDao()
+        val id = dao.insert(refundNotice().copy(refundExpenseSmsId = app.smsId))
+        repository.insertIngested(expense("sms"))
+        assertEquals("sms", dao.getIncomeById(id)?.refundExpenseSmsId)
+        val canonical = repository.getAllExpensesOnce().single()
+        database.expenseDao().insertIngested(canonical.copy(smsId = "canonical"), reconcileExisting = true)
+        assertEquals("canonical", dao.getIncomeById(id)?.refundExpenseSmsId)
+        dao.setRefundLink(id, null)
+        database.expenseDao().insertIngested(canonical.copy(smsId = "another"), reconcileExisting = true)
+        assertEquals(null, dao.getIncomeById(id)?.refundExpenseSmsId)
+    }
+
+    @Test
+    fun rescanCannotReclassifyEitherSideOfAConfirmedRefundOrUndoPurchaseEdits() = runBlocking(Dispatchers.IO) {
+        val payment = expense("payment").copy(amount = 17_000, memo = "금액 확인", category = "식비")
+        val paymentId = database.expenseDao().insert(payment)
+        val refund = refundNotice().copy(refundExpenseSmsId = payment.smsId)
+        val refundId = database.incomeDao().insert(refund)
+        val epoch = requireNotNull(classificationState.captureRegistrationEpoch())
+        val wrongType = parsedExpense(expense(requireNotNull(refund.smsId)).copy(originalSms = requireNotNull(refund.originalSms)))
+        writer.write(listOf(wrongType), emptyList(), epoch)
+        writer.write(emptyList(), listOf(refundDeposit().copy(id = payment.smsId)), epoch)
+        writer.write(listOf(parsedExpense(expense(payment.smsId))), emptyList(), epoch)
+
+        assertEquals(payment.copy(id = paymentId), repository.getAllExpensesOnce().single())
+        assertEquals(refund.copy(id = refundId), database.incomeDao().getIncomeById(refundId))
+        assertEquals(1, IncomeRepository(database.incomeDao()).getAllIncomesOnce().size)
+    }
+
+    @Test
+    fun delayedInboxRetainsSentIdsAndRecognizesOlderReceivedIdsAndDeletes() = runBlocking(Dispatchers.IO) {
+        val first = expense("old")
+        val sender = first.senderAddress
+        val body = first.originalSms
+        val broadcast = SmsInput.fromInbox(sender, body, baseTime + 89_494, baseTime)
+        val older = SmsInput.fromInbox(sender, body, baseTime + 190_000, baseTime + 120_000)
+        database.expenseDao().insert(first.copy(smsId = broadcast.id))
+        val legacy = requireNotNull(older.previousId)
+        database.expenseDao().insert(first.copy(smsId = legacy))
+        val inputs = listOf(broadcast, older)
+        val range = baseTime to (baseTime + 200_000)
+        val snapshot = writer.buildExistingSmsSnapshot(inputs, range)
+        assertTrue(writer.readAndFilterSms(inputs, emptyMap(), snapshot, preview = true).isEmpty())
+        val fresh = SmsInput.fromInbox(sender, body, baseTime + 179_700, baseTime + 58_000)
+        assertEquals(listOf(fresh), writer.readAndFilterSms(inputs + fresh, emptyMap(), snapshot))
+        val id = requireNotNull(database.expenseDao().getExpenseBySmsId(legacy)).id
+        deleteTransaction(TransactionTarget.Expense(id))
+        val next = writer.buildExistingSmsSnapshot(inputs, range)
+        assertTrue(writer.readAndFilterSms(inputs, emptyMap(), next, preview = true).isEmpty())
+    }
+
+    @Test
+    fun staleSyncCannotRestoreUnlinkedRefundOrOverwriteNewerEdits() = runBlocking(Dispatchers.IO) {
+        val dao = database.incomeDao()
+        val linked = refundNotice().copy(refundExpenseSmsId = "payment")
+        val id = dao.insert(linked)
+        val stale = linked.copy(id = id)
+        val edited = stale.copy(
+            memo = "직접 수정", category = "생활", amount = 1_280,
+            isRecurring = false, dateTime = baseTime - 60_000, refundExpenseSmsId = null
+        )
+        dao.update(edited)
+        assertEquals(id, dao.insertIngested(stale))
+        assertEquals(edited, dao.getIncomeById(id))
+        dao.setRefundLink(id, "new-key")
+        dao.insertIngested(stale)
+        assertEquals("new-key", dao.getIncomeById(id)?.refundExpenseSmsId)
+        dao.deleteById(id)
+        assertEquals(null, dao.insertIngested(stale))
+        assertEquals(0, dao.getIncomeCount())
+    }
+
+    @Test
+    fun replacingTwoRefundSourcesRetainsTheLinkAndDoesNotDoubleCount() = runBlocking(Dispatchers.IO) {
+        val dao = database.incomeDao()
+        dao.insert(refundNotice().copy(refundExpenseSmsId = "payment"))
+        val restoredId = dao.insert(restoredRefundDeposit())
+        writer.write(emptyList(), listOf(refundDeposit()), requireNotNull(classificationState.captureRegistrationEpoch()))
+        val row = dao.getAllIncomesOnce().single()
+        assertEquals(restoredId, row.id)
+        assertEquals("payment", row.refundExpenseSmsId)
+        assertEquals("환불", row.type)
+        assertEquals(0, dao.getTotalIncomeByDateRange(0, Long.MAX_VALUE) ?: 0)
     }
 
     @Test
@@ -565,6 +1008,7 @@ class ExpenseIngestionInstrumentedTest {
         assertEquals(refundDeposit().body, stored.originalSms)
         assertEquals("refund-deposit", stored.smsId)
         assertEquals(0, result.incomes.newCount)
+        assertEquals(0, result.incomes.newRefundCount)
         assertEquals(1, result.incomes.reconciledCount)
     }
 
@@ -595,6 +1039,7 @@ class ExpenseIngestionInstrumentedTest {
         val stored = database.incomeDao().getAllIncomesOnce().single()
         assertEquals("refund-deposit", stored.smsId)
         assertEquals(1, result.incomes.newCount)
+        assertEquals(1, result.incomes.newRefundCount)
     }
 
     @Test
@@ -872,12 +1317,13 @@ class ExpenseIngestionInstrumentedTest {
         val matcher = SmsRegexRuleMatcher(
             SmsRegexRuleRepository(database.smsRegexRuleDao()), database.smsPatternDao(),
             SmsTemplateEngine(SmsEmbeddingService()),
-            SmsOriginSampleCollector(null, PremiumManager(null, settings, Gson())),
+            SmsRuleCounters(null),
             SmsChannelProbeCollector(database.smsChannelProbeLogDao())
         )
         return SmsInstantProcessor(
             SmsPreFilter(), SmsIncomeFilter(), matcher, repository,
             IncomeRepository(incomeDao), StoreRuleRepository(database.storeRuleDao()),
+            CategoryRepository(database.categoryMappingDao()),
             SmsExclusionRepository(database.smsExclusionKeywordDao()), OwnedCardRepository(database.ownedCardDao()),
             SmsNotificationManager(context), settings
         )
@@ -947,18 +1393,30 @@ class ExpenseIngestionInstrumentedTest {
         override suspend fun initCategoryCache() = Unit
         override fun clearCategoryCache() = Unit
         override suspend fun flushPendingMappings() = Unit
-        override suspend fun getCategory(storeName: String, originalSms: String) = "식비"
+        var localCategory = "식비"
+        var availabilityChecks = 0
+        var remoteAllowed: Boolean? = null
+        var classified = emptyMap<String, String>()
+        override suspend fun getCategory(storeName: String, originalSms: String, parsedCategory: String?) =
+            parsedCategory?.takeUnless { it.isBlank() || it == "미분류" || it == "기타" } ?: localCategory
         override suspend fun classifyStoreNamesInMemory(
             storeNames: List<String>,
+            allowRemote: Boolean,
             onStepProgress: (suspend (String, Int, Int) -> Unit)?
-        ) = emptyMap<String, String>()
+        ): Map<String, String> {
+            remoteAllowed = allowRemote
+            return classified.filterKeys { it in storeNames }
+        }
         override suspend fun classifyUnclassifiedExpenses(
             onStepProgress: (suspend (String, Int, Int) -> Unit)?, maxStoreCount: Int?
         ) = 0
         override suspend fun updateExpenseCategory(expenseId: Long, storeName: String, newCategory: String) = Unit
         override suspend fun updateCategoryForAllSameStore(storeName: String, newCategory: String) = Unit
         override suspend fun hasGeminiApiKey() = false
-        override suspend fun canAttemptGeminiClassification() = false
+        override suspend fun canAttemptGeminiClassification(): Boolean {
+            availabilityChecks++
+            return false
+        }
         override suspend fun reclassifyLowConfidenceItems(confidenceThreshold: Float) = 0
         override suspend fun getUnclassifiedCount() = 0
         override suspend fun getVectorCacheCount() = 0

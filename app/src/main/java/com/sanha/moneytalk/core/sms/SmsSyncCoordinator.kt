@@ -39,9 +39,7 @@ class SmsSyncCoordinator @Inject constructor(
     private val preFilter: SmsPreFilter,
     private val incomeFilter: SmsIncomeFilter,
     private val pipeline: SmsPipeline,
-    private val regexRuleMatcher: SmsRegexRuleMatcher,
-    private val regexRuleSyncService: SmsRegexRuleSyncService,
-    private val originSampleCollector: SmsOriginSampleCollector
+    private val regexRuleMatcher: SmsRegexRuleMatcher
 ) {
     /**
      * ★ sms 패키지의 유일한 외부 진입점 ★
@@ -86,13 +84,6 @@ class SmsSyncCoordinator @Inject constructor(
             )
         }
         MoneyTalkLogger.i("SmsSyncCoordinator 시작: 입력 ${smsList.size}건")
-        originSampleCollector.resetSession()
-
-        runCatching {
-            regexRuleSyncService.syncRules()
-        }.onFailure { e ->
-            MoneyTalkLogger.w("Regex 룰 동기화 실패 (폴백 진행): ${e.message}")
-        }
 
         // Step 0: 사전 필터링 (광고, 인증번호, 배송 알림 등 비결제 SMS 제거)
         // SmsPipeline 진입 전에 여기서 처리 → 불필요한 분류/임베딩 방지
@@ -132,19 +123,6 @@ class SmsSyncCoordinator @Inject constructor(
                 .joinToString(", ") { "${it.key}=${it.value}" }
             if (senderSummary.isNotBlank()) {
                 MoneyTalkLogger.i("Step1.5 폴백 발신번호 TOP5: $senderSummary")
-            }
-        }
-        if (fastPathUnmatched.isNotEmpty()) {
-            val preview = fastPathUnmatched.take(5)
-            preview.forEachIndexed { index, sms ->
-                MoneyTalkLogger.i(
-                    "[Step1.5 fallback] #${index + 1} id=${sms.id}, addr=${sms.address}, body=${sms.body.replace("\n", "↵").take(120)}"
-                )
-            }
-            if (fastPathUnmatched.size > preview.size) {
-                MoneyTalkLogger.i(
-                    "[Step1.5 fallback] ... ${fastPathUnmatched.size - preview.size}건 추가"
-                )
             }
         }
 

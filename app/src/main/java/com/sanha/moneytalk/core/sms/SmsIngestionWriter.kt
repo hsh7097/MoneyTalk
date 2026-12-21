@@ -57,6 +57,7 @@ class SmsIngestionWriter @Inject constructor(
         expenses: List<SmsParseResult>,
         incomes: List<SmsInput>,
         registrationEpoch: Long,
+        allowRemoteCategory: Boolean = false,
         onProgress: (SaveProgress) -> Unit = {}
     ): WriteResult {
         ensureWritable(registrationEpoch)
@@ -67,7 +68,7 @@ class SmsIngestionWriter @Inject constructor(
         val range = (dates.minOrNull() ?: 0L) to (dates.maxOrNull() ?: 0L)
         // LLM 처리 도중 즉시 저장된 내역도 포함하도록 저장 직전에 다시 읽는다.
         val snapshot = buildExistingSmsSnapshot(inputs, range)
-        val expenseResult = saveExpenses(expenses, snapshot, registrationEpoch, onProgress)
+        val expenseResult = saveExpenses(expenses, snapshot, registrationEpoch, allowRemoteCategory, onProgress)
         val incomeResult = saveIncomes(incomes, snapshot, registrationEpoch, onProgress)
         ensureWritable(registrationEpoch)
         return WriteResult(expenseResult, incomeResult)
@@ -83,7 +84,9 @@ class SmsIngestionWriter @Inject constructor(
     data class SaveResult(
         val newCount: Int = 0,
         val reconciledCount: Int = 0,
-        val handledSmsIds: Set<String> = emptySet()
+        val handledSmsIds: Set<String> = emptySet(),
+        /** 수입 테이블에 신규 저장한 행(newCount) 중 환불 건수. */
+        val newRefundCount: Int = 0
     )
 
     private data class ParsedSmsId(
@@ -121,14 +124,25 @@ class SmsIngestionWriter @Inject constructor(
         allSmsList: List<SmsInput>,
         pendingContentIndex: Map<String, List<SmsMatchCandidate>>,
         existingSnapshot: ExistingSmsSnapshot,
-        reprocessExisting: Boolean = false
+        reprocessExisting: Boolean = false,
+        preview: Boolean = false
     ): List<SmsInput> {
         val acceptedContentIndex = mutableMapOf<String, MutableList<SmsMatchCandidate>>()
         val newSmsList = mutableListOf<SmsInput>()
 
-        for (sms in allSmsList) {
-            // 사용자가 명시적으로 삭제한 SMS는 재처리하지 않음
-            if (DeletedSmsTracker.isDeleted(sms.id)) continue
+        for (input in allSmsList) {
+            val previousId = input.previousId
+            if (DeletedSmsTracker.isDeleted(input.id) ||
+                (previousId != null && DeletedSmsTracker.isDeleted(previousId))
+            ) continue
+            val sms = if (previousId != null && previousId in existingSnapshot.exactSmsIds &&
+                input.id !in existingSnapshot.exactSmsIds
+            ) {
+                if (!preview) DeletedSmsTracker.linkSameTransaction(input.id, previousId)
+                input.copy(id = previousId, date = input.providerReceivedAt ?: input.date, providerReceivedAt = null)
+            } else {
+                input
+            }
 
             val contentKey = buildContentKey(sms.address, sms.body)
             val currentBatchMatch = findClosestCandidate(
@@ -146,7 +160,9 @@ class SmsIngestionWriter @Inject constructor(
                 timestamp = sms.date,
                 candidateIndex = existingSnapshot.contentIndex
             )
-            val existsInDb = existsInDbExact || dbMatch != null
+            val existsInDb = existsInDbExact || dbMatch != null || KbCheckCardPayments.linkedIds(sms.id).any {
+                it in existingSnapshot.exactSmsIds || it in existingSnapshot.expensesBySmsId
+            }
 
             val pendingMatch = findClosestCandidate(
                 smsId = sms.id,
@@ -157,8 +173,10 @@ class SmsIngestionWriter @Inject constructor(
             )
 
             // DAO까지 도달하지 않는 중복도 출처를 연결해야 삭제 후 다른 수신시각 ID로 복원되지 않는다.
-            listOfNotNull(currentBatchMatch, dbMatch, pendingMatch).forEach { match ->
-                DeletedSmsTracker.linkSameTransaction(sms.id, match.smsId)
+            if (!preview) {
+                listOfNotNull(currentBatchMatch, dbMatch, pendingMatch).forEach { match ->
+                    DeletedSmsTracker.linkSameTransaction(sms.id, match.smsId)
+                }
             }
             if (DeletedSmsTracker.isDeleted(sms.id)) continue
 
@@ -197,7 +215,7 @@ class SmsIngestionWriter @Inject constructor(
         if (allSmsList.isEmpty()) return ExistingSmsSnapshot()
 
         val smsIdChunks = allSmsList
-            .map { it.id }
+            .flatMap { listOfNotNull(it.id, it.previousId) }
             .distinct()
             .chunked(SMS_ID_LOOKUP_CHUNK_SIZE)
 
@@ -409,6 +427,7 @@ class SmsIngestionWriter @Inject constructor(
         expenses: List<com.sanha.moneytalk.core.sms.SmsParseResult>,
         existingSnapshot: ExistingSmsSnapshot,
         registrationEpoch: Long,
+        allowRemoteCategory: Boolean,
         onProgress: (SaveProgress) -> Unit
     ): SaveResult {
         if (expenses.isEmpty()) return SaveResult()
@@ -418,17 +437,11 @@ class SmsIngestionWriter @Inject constructor(
         // Phase 1: 엔티티 빌드 + 로컬 분류
         val entities = ArrayList<ExpenseEntity>(expenses.size)
         for (parsed in expenses) {
-            val localCategory = if (parsed.analysis.category.isNotBlank() &&
-                parsed.analysis.category != "미분류" &&
-                parsed.analysis.category != "기타"
-            ) {
-                parsed.analysis.category
-            } else {
-                categoryClassifierService.getCategory(
-                    storeName = parsed.analysis.storeName,
-                    originalSms = parsed.input.body
-                )
-            }
+            val localCategory = categoryClassifierService.getCategory(
+                storeName = parsed.analysis.storeName,
+                originalSms = parsed.input.body,
+                parsedCategory = parsed.analysis.category
+            )
 
             entities.add(
                 ExpenseEntity(
@@ -474,28 +487,20 @@ class SmsIngestionWriter @Inject constructor(
             }
         }
 
-        // Phase 2: "미분류" 가게명을 사전 분류 (로컬 규칙은 AI 서비스와 무관하게 수행)
+        // 증분 및 재시도에서는 서버 가용성도 조회하지 않는다. 거래와 환불을 함께 먼저 저장한다.
         val unclassifiedStores = entities
             .filter { it.category == "미분류" }
             .map { it.storeName }
             .distinct()
 
         if (unclassifiedStores.isNotEmpty()) {
-            val isAiServiceAvailable = categoryClassifierService.canAttemptGeminiClassification()
-            if (isAiServiceAvailable) {
-                onProgress(SaveProgress("AI가 카테고리 분류 중..."))
-            }
             try {
                 val classificationResults = categoryClassifierService.classifyStoreNamesInMemory(
                     storeNames = unclassifiedStores,
-                    onStepProgress = if (isAiServiceAvailable) {
-                        { step, current, total ->
-                            onProgress(SaveProgress("AI가 카테고리 분류 중...\n$step", current, total))
-                        }
-                    } else {
-                        null
-                    }
-                )
+                    allowRemote = allowRemoteCategory
+                ) { step, current, total ->
+                    onProgress(SaveProgress(step, current, total))
+                }
 
                 if (classificationResults.isNotEmpty()) {
                     for (i in entities.indices) {
@@ -529,7 +534,7 @@ class SmsIngestionWriter @Inject constructor(
         val existingIncomesBySmsId = incomeRepository.getIncomesBySmsIds(smsIds)
             .mapNotNull { income -> income.smsId?.let { it to income } }
             .toMap()
-        val crossTypeIncomeIdsBySmsId = mutableMapOf<String, Long>()
+        val previousIncomes = mutableMapOf<String, IncomeEntity>()
         val handledSmsIds = mutableSetOf<String>()
         var newCount = 0
         var reconciledCount = 0
@@ -566,7 +571,7 @@ class SmsIngestionWriter @Inject constructor(
             }
 
             if (existingIncome != null) {
-                crossTypeIncomeIdsBySmsId[entity.smsId] = existingIncome.id
+                previousIncomes[entity.smsId] = existingIncome
             }
 
             if (existingExpense != null) {
@@ -589,18 +594,19 @@ class SmsIngestionWriter @Inject constructor(
         for (chunk in filteredEntities.chunked(DB_BATCH_INSERT_SIZE)) {
             database.withTransaction {
                 ensureWritable(registrationEpoch)
-                chunk.mapNotNull { crossTypeIncomeIdsBySmsId[it.smsId] }
-                    .distinct().forEach { incomeRepository.deleteById(it) }
-                val outcomes = expenseRepository.insertAllIngested(chunk)
+                // 쓰기 직전 변경 여부를 확인한다. 이미 연결된 환불을 지출로 교체하지 않는다.
+                val writable = chunk.filter { row ->
+                    val previous = previousIncomes[row.smsId] ?: return@filter true
+                    previous.refundExpenseSmsId == null && !previous.refundReviewDismissed &&
+                        incomeRepository.getIncomeById(previous.id) == previous
+                }
+                val outcomes = expenseRepository.insertAllIngested(writable)
                 outcomes.forEachIndexed { index, outcome ->
-                    when (outcome) {
-                        is ExpenseIngestionResult.Inserted -> {
-                            if (chunk[index].smsId in crossTypeIncomeIdsBySmsId) reconciledCount++
-                            else newCount++
-                        }
-                        is ExpenseIngestionResult.Updated -> reconciledCount++
-                        ExpenseIngestionResult.Skipped -> Unit
-                    }
+                    if (outcome == ExpenseIngestionResult.Skipped) return@forEachIndexed
+                    val previous = previousIncomes[writable[index].smsId]
+                    previous?.let { incomeRepository.deleteById(it.id) }
+                    if (outcome is ExpenseIngestionResult.Inserted && previous == null) newCount++
+                    else reconciledCount++
                 }
                 ensureWritable(registrationEpoch)
             }
@@ -629,6 +635,7 @@ class SmsIngestionWriter @Inject constructor(
         val batch = mutableListOf<IncomeEntity>()
         val batchSmsIds = mutableSetOf<String>()
         var newCount = 0
+        var newRefundCount = 0
         var reconciledCount = 0
 
         for (income in incomes) {
@@ -665,9 +672,9 @@ class SmsIngestionWriter @Inject constructor(
             .toMap()
         val existingExpensesBySmsId = expenseRepository.getExpensesBySmsIds(batchSmsIds.toList())
             .associateBy { it.smsId }
-        val crossTypeExpenseIdsBySmsId = mutableMapOf<String, Long>()
+        val previousExpenses = mutableMapOf<String, ExpenseEntity>()
         val duplicateIncomeIdsBySmsId = mutableMapOf<String, Long>()
-        val isNewFlags = BooleanArray(batch.size)
+        val refundDepositIds = mutableSetOf<Long>()
         val skipInsertFlags = BooleanArray(batch.size)
         val refundDuplicateCandidates = existingSnapshot.incomes
             .map { RefundDuplicateCandidate(income = it) }
@@ -720,10 +727,6 @@ class SmsIngestionWriter @Inject constructor(
                 DeletedSmsTracker.linkSameTransaction(smsId, semanticDuplicateIncome.income.smsId)
                 semanticDuplicateIncome.batchIndex?.let { duplicateIndex ->
                     skipInsertFlags[duplicateIndex] = true
-                    if (isNewFlags[duplicateIndex]) {
-                        isNewFlags[duplicateIndex] = false
-                        newCount--
-                    }
                 }
                 refundDuplicateCandidates.remove(semanticDuplicateIncome)
                 // DB에 저장된 환불 행을 정본으로 보정할 때 기존 알림의 상세 대상 ID도 유지한다.
@@ -736,13 +739,17 @@ class SmsIngestionWriter @Inject constructor(
                 ) {
                     duplicateIncomeIdsBySmsId[smsId] = semanticDuplicateIncome.income.id
                 }
-                if (existingIncome != null) {
-                    reconciledCount++
-                } else {
-                    isNewFlags[i] = true
-                    newCount++
-                }
+                if (existingIncome != null) reconciledCount++
             } else if (semanticDuplicateIncome != null) {
+                val retained = semanticDuplicateIncome.income
+                if (retained.type == "입금" && entity.type == "환불") {
+                    val index = semanticDuplicateIncome.batchIndex
+                    if (index != null) {
+                        batch[index] = RefundIncomeSemanticDedupe.retainRefundType(batch[index], entity)
+                    } else {
+                        refundDepositIds += retained.id
+                    }
+                }
                 if (existingIncome != null) {
                     reconciledCount++
                     // 같은 배치에서 이미 정본으로 보정한 ID를 뒤늦은 안내 원문으로 되돌리지 않는다.
@@ -762,17 +769,16 @@ class SmsIngestionWriter @Inject constructor(
                 }
             } else if (existingIncome != null || existingExpense != null) {
                 reconciledCount++
-            } else {
-                isNewFlags[i] = true
-                newCount++
             }
 
             if (existingExpense != null) {
-                crossTypeExpenseIdsBySmsId[smsId] = existingExpense.id
+                previousExpenses[smsId] = existingExpense
             }
 
+            val evidence = existingIncome?.takeIf { it.type == "환불" } ?: semanticDuplicateIncome?.income
+            batch[i] = RefundIncomeSemanticDedupe.retainRefundType(entity, evidence)
             if (existingIncome != null) {
-                batch[i] = entity.copy(
+                batch[i] = batch[i].copy(
                     id = existingIncome.id,
                     memo = existingIncome.memo,
                     recurringDay = existingIncome.recurringDay,
@@ -794,21 +800,31 @@ class SmsIngestionWriter @Inject constructor(
             !skipInsertFlags[index] &&
                 entity.smsId?.let { DeletedSmsTracker.isDeleted(it) } != true
         }
-        if (filteredBatch.isNotEmpty()) {
+        if (filteredBatch.isNotEmpty() || refundDepositIds.isNotEmpty()) {
             database.withTransaction {
                 ensureWritable(registrationEpoch)
+                refundDepositIds.forEach { database.incomeDao().markRefundDeposit(it) }
                 val writableBatch = filteredBatch.filterNot {
                     it.smsId?.let(DeletedSmsTracker::isDeleted) == true
                 }
-                writableBatch.mapNotNull { crossTypeExpenseIdsBySmsId[it.smsId] }
-                    .distinct().forEach { expenseRepository.deleteById(it) }
-                writableBatch.mapNotNull { duplicateIncomeIdsBySmsId[it.smsId] }
-                    .distinct()
-                    .filterNot { duplicateId -> writableBatch.any { it.id == duplicateId } }
-                    .forEach { incomeRepository.deleteById(it) }
+                val targetIds = writableBatch.mapTo(mutableSetOf()) { it.id }
                 for (chunk in writableBatch.chunked(DB_BATCH_INSERT_SIZE)) {
                     ensureWritable(registrationEpoch)
-                    incomeRepository.insertAll(chunk)
+                    for (row in chunk) {
+                        val previous = previousExpenses[row.smsId]
+                        if (previous != null && (database.expenseDao().hasLinkedRefund(previous.smsId) ||
+                                database.expenseDao().getExpenseById(previous.id) != previous)
+                        ) continue
+                        val duplicate = duplicateIncomeIdsBySmsId[row.smsId]?.takeUnless { it in targetIds }
+                        incomeRepository.reconcileIngested(row, duplicate) ?: continue
+                        if (previous != null) {
+                            expenseRepository.deleteById(previous.id)
+                        } else if (row.id == 0L) {
+                            // 중복 출처 정리와 삭제 검사를 통과해 실제로 추가된 최종 유형만 센다.
+                            newCount++
+                            if (row.type == "환불") newRefundCount++
+                        }
+                    }
                 }
                 ensureWritable(registrationEpoch)
             }
@@ -816,6 +832,7 @@ class SmsIngestionWriter @Inject constructor(
 
         return SaveResult(
             newCount = newCount,
+            newRefundCount = newRefundCount,
             reconciledCount = reconciledCount,
             handledSmsIds = batch.mapNotNull { entity ->
                 entity.smsId?.takeUnless { DeletedSmsTracker.isDeleted(it) }

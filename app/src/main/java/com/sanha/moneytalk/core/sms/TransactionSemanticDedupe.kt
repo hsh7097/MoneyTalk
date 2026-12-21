@@ -35,9 +35,7 @@ object TransactionSemanticDedupe {
             candidate.transferDirection != existing.transferDirection
         ) return false
 
-        val candidateReceivedAt = smsReceivedAt(candidate) ?: return false
-        val existingReceivedAt = smsReceivedAt(existing) ?: return false
-        return abs(candidateReceivedAt - existingReceivedAt) <= CROSS_SOURCE_WINDOW_MS
+        return withinRedeliveryWindow(candidate.senderAddress, candidate.originalSms, candidate.smsId, existing.smsId)
     }
 
     /** 분 단위 승인시각과 상호만 같은 정상 반복 결제를 합치지 않는다. */
@@ -46,11 +44,16 @@ object TransactionSemanticDedupe {
             smsRedeliveryBalancePattern.containsMatchIn(candidateBody)
     }
 
-    private fun smsReceivedAt(entity: ExpenseEntity): Long? {
-        val prefix = "${entity.senderAddress}_"
-        val suffix = "_${entity.originalSms.hashCode()}"
-        if (!entity.smsId.startsWith(prefix) || !entity.smsId.endsWith(suffix)) return null
-        return entity.smsId.removePrefix(prefix).removeSuffix(suffix).toLongOrNull()
+    internal fun withinRedeliveryWindow(sender: String, body: String, first: String, second: String): Boolean {
+        val prefix = "${sender}_"
+        val suffix = "_${body.hashCode()}"
+        fun receivedAt(key: String): Long? {
+            if (!key.startsWith(prefix) || !key.endsWith(suffix)) return null
+            return key.removePrefix(prefix).removeSuffix(suffix).toLongOrNull()
+        }
+        val firstTime = receivedAt(first) ?: return false
+        val secondTime = receivedAt(second) ?: return false
+        return abs(firstTime - secondTime) <= CROSS_SOURCE_WINDOW_MS
     }
 
     fun isPotentialCrossSourceDuplicate(

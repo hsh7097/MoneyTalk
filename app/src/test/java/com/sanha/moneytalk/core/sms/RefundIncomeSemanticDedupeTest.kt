@@ -113,6 +113,90 @@ class RefundIncomeSemanticDedupeTest {
         assertFalse(RefundIncomeSemanticDedupe.shouldPreferCandidate(appNotice, bankRefund))
     }
 
+    @Test
+    fun independentRefundsAreNotDroppedForSharedWordsAmountsOrTwoCharacterPrefixes() {
+        val first = income(type = "환불", originalSms = "KB국민카드 12/12 14:30 달빛서점 14,500원 승인취소 완료")
+        val other = first.copy(id = 2, smsId = "other", dateTime = baseTime + 2 * 86_400_000)
+        listOf("바다문구", "달빛카페", "달빛서점").forEach { store ->
+            val second = other.copy(originalSms = "KB국민카드 12/14 16:20 $store 14,500원 승인취소 완료")
+            assertFalse(store, RefundIncomeSemanticDedupe.isPotentialDuplicate(second, first))
+        }
+        assertTrue(RefundIncomeSemanticDedupe.isPotentialDuplicate(first, other.copy(
+            originalSms = "KB국민카드 12/12 14:30 달빛서점 14,500원 승인취소", dateTime = baseTime
+        )))
+        val app = other.copy(
+            senderAddress = "app:test", dateTime = baseTime, smsId = null,
+            originalSms = "KB국민카드 12/12 14:30 바다문구 14,500원 승인취소 완료"
+        )
+        assertFalse(RefundIncomeSemanticDedupe.isPotentialDuplicate(first, app))
+        assertFalse(RefundIncomeSemanticDedupe.isPotentialDuplicate(first, app.copy(
+            originalSms = "카카오뱅크 달빛서점 14,500원 결제취소 완료"
+        )))
+        assertTrue(RefundIncomeSemanticDedupe.isPotentialDuplicate(first, app.copy(
+            originalSms = "KB국민카드 12/12 14:30 달빛서점 14,500원 승인취소"
+        )))
+        assertFalse(RefundIncomeSemanticDedupe.isPotentialDuplicate(first, other.copy(
+            originalSms = "KB국민카드 12/12 14:30 달빛서점 14,500원 승인취소 완료", dateTime = baseTime + 60_000
+        )))
+    }
+
+    @Test
+    fun kbCheckAndBankReversalWithExplicitSameTimeKeepCardEvidenceInEitherOrder() {
+        val bank = income(
+            senderAddress = "16449999", type = "환불",
+            originalSms = "[KB]12/14 15:13\n123456**789\n체크카드출금\n출금취소\n14,500\n잔액1,089,354"
+        )
+        val card = income(
+            id = 2, smsId = "card", senderAddress = "15881688", type = "환불", source = "초록마켓",
+            originalSms = "KB국민체크1234\n승인취소\n14,500원\n초록마켓\n고객명\n홍*동님\n승인시각\n12/14 15:13"
+        )
+        assertTrue(RefundIncomeSemanticDedupe.isPotentialDuplicate(bank, card))
+        assertTrue(RefundIncomeSemanticDedupe.isPotentialDuplicate(card, bank))
+        assertTrue(RefundIncomeSemanticDedupe.shouldPreferCandidate(card, bank))
+        assertFalse(RefundIncomeSemanticDedupe.shouldPreferCandidate(bank, card))
+        for (different in listOf(
+            bank.copy(dateTime = baseTime + 60_000),
+            bank.copy(source = "노을마켓"),
+            bank.copy(senderAddress = "15993333"),
+            bank.copy(originalSms = "[KB] 출금취소\n14,500\n잔액1,089,354")
+        )) assertFalse(RefundIncomeSemanticDedupe.isPotentialDuplicate(different, card))
+        assertFalse(RefundIncomeSemanticDedupe.isPotentialDuplicate(
+            bank, card.copy(originalSms = "KB국민카드 12/14 15:13 초록마켓 14,500원 승인취소")
+        ))
+    }
+
+    @Test
+    fun repeatedKbRefundTextsWithNoBalanceAreNotProofOfRedelivery() {
+        val body = "KB국민체크1234\n승인취소\n14,500원\n초록마켓\n고객명\n홍*동님\n승인시각\n12/14 15:13"
+        val first = income(
+            id = 1, smsId = SmsInput.key("15881688", body, baseTime), senderAddress = "15881688",
+            type = "환불", source = "초록마켓", originalSms = body
+        )
+        val second = first.copy(id = 2, smsId = SmsInput.key(first.senderAddress, body, baseTime + 22_000))
+        assertFalse(RefundIncomeSemanticDedupe.isPotentialDuplicate(first, second))
+    }
+
+    @Test
+    fun kbAccountMatchingRequiresTheSamePrintedTimeAndHandlesInlineReversals() {
+        val card = income(
+            id = 2, smsId = "card", senderAddress = "15881688", type = "환불", source = "초록마켓",
+            originalSms = "KB국민체크1234\n승인취소\n14,500원\n초록마켓\n고객명\n홍*동님\n승인시각\n12/14 15:13"
+        )
+        for (line in listOf("출금취소 14,500", "출금 취소：14,500원", "출금취소\n+14,500")) {
+            val bank = income(
+                senderAddress = "16449999", type = "환불",
+                originalSms = "[KB]12/14 15:13\n123456**789\n$line\n잔액1,089,354"
+            )
+            assertTrue(line, RefundIncomeSemanticDedupe.isPotentialDuplicate(bank, card))
+            assertTrue(line, RefundIncomeSemanticDedupe.shouldPreferCandidate(card, bank))
+        }
+        val different = income(
+            senderAddress = "16449999", type = "환불",
+            originalSms = "[KB]12/14 15:14\n123456**789\n출금취소\n14,500\n잔액1,089,354"
+        )
+        assertFalse(RefundIncomeSemanticDedupe.isPotentialDuplicate(different, card))
+    }
+
     private fun income(
         id: Long = 1L,
         smsId: String? = "income1",

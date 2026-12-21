@@ -73,6 +73,10 @@ object DeletedSmsTracker {
     @Synchronized
     fun isDeleted(smsId: String): Boolean = smsId in deletedIds
 
+    @Synchronized
+    internal fun linkedSources(smsId: String): Set<String> =
+        if (smsId in relatedIds) connectedIds(smsId) - smsId else emptySet()
+
     /** 전체 초기화 (설정 > 데이터 전체 삭제 시) */
     @Synchronized
     fun clear() {

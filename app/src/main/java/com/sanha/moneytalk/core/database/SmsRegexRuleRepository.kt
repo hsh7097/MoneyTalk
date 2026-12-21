@@ -22,10 +22,9 @@ class SmsRegexRuleRepository @Inject constructor(
         dao.insert(rule)
     }
 
-    suspend fun upsertRules(rules: List<SmsRegexRuleEntity>) {
-        if (rules.isEmpty()) return
-        dao.insertAll(rules)
-    }
+    suspend fun seedAssetRules(rules: List<SmsRegexRuleEntity>) = dao.insertMissing(rules)
+
+    suspend fun mergeRemoteRules(rules: List<SmsRegexRuleEntity>) = dao.mergeRemote(rules)
 
     suspend fun getActiveRulesBySender(senderAddress: String): List<SmsRegexRuleEntity> {
         if (senderAddress.isBlank()) return emptyList()

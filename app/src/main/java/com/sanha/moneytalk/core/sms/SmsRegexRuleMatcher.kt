@@ -22,8 +22,9 @@ class SmsRegexRuleMatcher @Inject constructor(
     private val ruleRepository: SmsRegexRuleRepository,
     private val smsPatternDao: SmsPatternDao,
     private val templateEngine: SmsTemplateEngine,
-    private val originSampleCollector: SmsOriginSampleCollector,
-    private val channelProbeCollector: SmsChannelProbeCollector
+    private val ruleCounters: SmsRuleCounters,
+    private val channelProbeCollector: SmsChannelProbeCollector,
+    private val ruleSyncService: SmsRegexRuleSyncService? = null
 ) {
     data class RuleMatchResult(
         val matched: List<SmsParseResult>,
@@ -97,9 +98,17 @@ class SmsRegexRuleMatcher @Inject constructor(
         val ruleType: String = ""
     )
 
-    suspend fun matchPaymentCandidates(inputs: List<SmsInput>): RuleMatchResult {
+    suspend fun matchPaymentCandidates(inputs: List<SmsInput>): RuleMatchResult =
+        matchCandidates(inputs, preview = false)
+
+    /** 누락 확인은 로컬 규칙만 사용하며 통계나 진단 표본에 반영하지 않는다. */
+    suspend fun previewPaymentCandidates(inputs: List<SmsInput>): RuleMatchResult =
+        matchCandidates(inputs, preview = true)
+
+    private suspend fun matchCandidates(inputs: List<SmsInput>, preview: Boolean): RuleMatchResult {
         if (inputs.isEmpty()) return RuleMatchResult(emptyList(), emptyList())
 
+        ruleSyncService?.prepareRules(refreshRemote = !preview)
         val rulesBySender = mutableMapOf<String, List<SmsRegexRuleEntity>>()
         val localRegexPatternsBySender = mutableMapOf<String, List<SmsPatternEntity>>()
         val matched = mutableListOf<SmsParseResult>()
@@ -108,15 +117,19 @@ class SmsRegexRuleMatcher @Inject constructor(
         val fallbackSenderCounts = mutableMapOf<String, Int>()
 
         for (input in inputs) {
-            val sender = SmsFilter.normalizeAddress(input.address)
-            val senderRules = rulesBySender[sender] ?: loadSenderRules(sender).also {
-                rulesBySender[sender] = it
-            }
+            val sender = SmsFilter.bankSender(input.address) ?: SmsFilter.normalizeAddress(input.address)
+            val dedicatedRules = rulesBySender.getOrPut(sender) { loadSenderRules(sender, preview) }
             val senderLocalPatterns =
                 localRegexPatternsBySender[sender] ?: loadLocalRegexPatterns(sender).also {
                     localRegexPatternsBySender[sender] = it
                 }
 
+            // 다른 국민은행 대표번호에 독자 규칙이 없고 계좌 양식까지 확인됐을 때만 공유한다.
+            val ruleSender = if (sender in SmsFilter.kbBankSenders && sender != "16449999" &&
+                dedicatedRules.isEmpty() && senderLocalPatterns.isEmpty() &&
+                input.body.trimStart().removePrefix("[Web발신]").trimStart().startsWith("[KB]")
+            ) "16449999" else sender
+            val senderRules = rulesBySender.getOrPut(ruleSender) { loadSenderRules(ruleSender, preview) }
             val primaryAttempt = if (senderRules.isEmpty()) {
                 MatchAttemptResult(
                     failReason = "no_active_rule",
@@ -124,10 +137,10 @@ class SmsRegexRuleMatcher @Inject constructor(
                     ruleType = inferTypeFromBody(input.body)
                 )
             } else {
-                matchOne(input = input, sender = sender, rules = senderRules)
+                matchOne(input = input, sender = ruleSender, rules = senderRules, preview = preview)
             }
             val localAttempt = if (primaryAttempt.parsed == null) {
-                matchWithLocalRegexPatterns(input = input, patterns = senderLocalPatterns)
+                matchWithLocalRegexPatterns(input = input, patterns = senderLocalPatterns, preview = preview)
             } else {
                 MatchAttemptResult()
             }
@@ -141,7 +154,7 @@ class SmsRegexRuleMatcher @Inject constructor(
             if (senderRules.isEmpty() && senderLocalPatterns.isEmpty()) {
                 incrementCount(failureReasonCounts, "fast_path_rule_lookup:no_active_rule")
                 incrementCount(fallbackSenderCounts, sender)
-                collectFastPathFailure(
+                if (!preview) collectFastPathFailure(
                     input = input,
                     normalizedSender = sender,
                     type = primaryAttempt.ruleType.ifBlank { "expense" },
@@ -163,7 +176,7 @@ class SmsRegexRuleMatcher @Inject constructor(
             val failReason = finalAttempt.failReason.ifBlank { "no_regex_match" }
             incrementCount(failureReasonCounts, "$failStage:$failReason")
             incrementCount(fallbackSenderCounts, sender)
-            collectFastPathFailure(
+            if (!preview) collectFastPathFailure(
                 input = input,
                 normalizedSender = sender,
                 type = finalAttempt.ruleType.ifBlank { inferTypeFromBody(input.body) },
@@ -182,12 +195,12 @@ class SmsRegexRuleMatcher @Inject constructor(
         )
     }
 
-    private suspend fun loadSenderRules(sender: String): List<SmsRegexRuleEntity> {
+    private suspend fun loadSenderRules(sender: String, preview: Boolean): List<SmsRegexRuleEntity> {
         if (sender.isBlank()) return emptyList()
 
         var rules = ruleRepository.getActiveRulesBySender(sender)
             .filter { isEligibleType(it.type) }
-        if (rules.isEmpty()) return emptyList()
+        if (rules.isEmpty() || preview) return rules
 
         val optimized = optimizeRulesForSender(sender, rules)
         if (optimized) {
@@ -268,7 +281,8 @@ class SmsRegexRuleMatcher @Inject constructor(
     private suspend fun matchOne(
         input: SmsInput,
         sender: String,
-        rules: List<SmsRegexRuleEntity>
+        rules: List<SmsRegexRuleEntity>,
+        preview: Boolean
     ): MatchAttemptResult {
         val normalizedBody = normalizeBody(input.body)
         var lastFailure = MatchAttemptResult(failReason = "no_regex_match")
@@ -276,7 +290,7 @@ class SmsRegexRuleMatcher @Inject constructor(
         for (rule in rules) {
             val regex = compileRegex(rule.bodyRegex)
             if (regex == null) {
-                markRuleFailure(sender, rule)
+                if (!preview) markRuleFailure(sender, rule)
                 lastFailure = MatchAttemptResult(
                     failReason = "invalid_regex",
                     failStage = "fast_path_regex_compile",
@@ -289,7 +303,7 @@ class SmsRegexRuleMatcher @Inject constructor(
 
             val amount = extractAmount(match, rule.amountGroup)
             if (amount == null || amount <= 0) {
-                markRuleFailure(sender, rule)
+                if (!preview) markRuleFailure(sender, rule)
                 lastFailure = MatchAttemptResult(
                     failReason = "amount_extract_failed",
                     matchedRuleKey = rule.ruleKey,
@@ -298,13 +312,21 @@ class SmsRegexRuleMatcher @Inject constructor(
                 continue
             }
 
-            val storeName = extractGroupValue(match, rule.storeGroup)
-                ?.trim()
-                ?.let(::sanitizeStoreCandidate)
-                ?.let { normalizeStoreCandidate(it, normalizedBody) }
-                ?: extractStoreFallback(normalizedBody)
+            val rawStore = extractGroupValue(match, rule.storeGroup)?.trim().orEmpty()
+            val storeName = if (sender == "15881688" && normalizedBody.contains("\n고객명\n") &&
+                normalizedBody.contains("\n승인시각\n") && normalizedBody.contains("KB국민체크")
+            ) {
+                // 독립된 가맹점 행이다. 상호의 일부가 승인/할부 등이어도 카드 헤더로 대체하지 않는다.
+                rawStore.takeIf {
+                    it.isNotBlank() && it !in STORE_INVALID_KEYWORDS && !it.contains('{') &&
+                        !STORE_NUMBER_ONLY_PATTERN.matches(it) && !STORE_DATE_OR_TIME_PATTERN.matches(it)
+                }
+            } else {
+                normalizeStoreCandidate(sanitizeStoreCandidate(rawStore), normalizedBody)
+                    ?: extractStoreFallback(normalizedBody)
+            }
             if (storeName.isNullOrBlank()) {
-                markRuleFailure(sender, rule)
+                if (!preview) markRuleFailure(sender, rule)
                 lastFailure = MatchAttemptResult(
                     failReason = "store_extract_failed",
                     matchedRuleKey = rule.ruleKey,
@@ -320,7 +342,7 @@ class SmsRegexRuleMatcher @Inject constructor(
                 ?: "기타"
 
             val dateTime = extractDateTime(match, normalizedBody, input.date, rule.dateGroup)
-            ruleRepository.incrementMatchCount(sender, rule.type, rule.ruleKey)
+            if (!preview) ruleRepository.incrementMatchCount(sender, rule.type, rule.ruleKey)
 
             return MatchAttemptResult(
                 parsed = SmsParseResult(
@@ -369,7 +391,8 @@ class SmsRegexRuleMatcher @Inject constructor(
 
     private suspend fun matchWithLocalRegexPatterns(
         input: SmsInput,
-        patterns: List<SmsPatternEntity>
+        patterns: List<SmsPatternEntity>,
+        preview: Boolean
     ): MatchAttemptResult {
         if (patterns.isEmpty()) {
             return MatchAttemptResult(
@@ -474,7 +497,7 @@ class SmsRegexRuleMatcher @Inject constructor(
                 ?: extractBankTagFromBody(normalizedBody)
                 ?: pattern.parsedCardName.ifBlank { "기타" }
 
-            smsPatternDao.incrementMatchCount(pattern.id)
+            if (!preview) smsPatternDao.incrementMatchCount(pattern.id)
 
             return MatchAttemptResult(
                 parsed = SmsParseResult(
@@ -503,22 +526,10 @@ class SmsRegexRuleMatcher @Inject constructor(
         failStage: String,
         matchedRuleKey: String
     ) {
-        runCatching {
-            originSampleCollector.collectFailure(
-                SmsOriginSampleCollector.FailureSample(
-                    normalizedSenderAddress = normalizedSender,
-                    type = type,
-                    originBody = input.body,
-                    parseSource = "fast_path",
-                    failStage = failStage,
-                    failReason = failReason,
-                    matchedRuleKey = matchedRuleKey
-                )
-            )
-        }.onFailure { e ->
-            MoneyTalkLogger.w("Fast Path 실패 표본 수집 예외(무시): ${e.message}")
-        }
-
+        ruleCounters.increment(
+            SmsRuleCounters.Bank.fromSender(normalizedSender),
+            if (failReason == "no_active_rule") SmsRuleCounters.Event.NO_RULE else SmsRuleCounters.Event.LOCAL_MISS
+        )
         channelProbeCollector.collect(
             channel = "fast_path",
             stage = failStage,

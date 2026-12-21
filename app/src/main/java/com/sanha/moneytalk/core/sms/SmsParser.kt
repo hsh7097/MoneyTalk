@@ -1,5 +1,7 @@
 package com.sanha.moneytalk.core.sms
 
+import com.sanha.moneytalk.core.util.StoreNameNormalizer
+
 /**
  * SMS 카테고리 추론 유틸리티
  *
@@ -17,13 +19,20 @@ object SmsParser {
      * 카테고리 매핑 (가게명 키워드 기반)
      * 뱅크샐러드 스타일의 세분화된 카테고리 분류
      */
-    private val categoryKeywords = mapOf(
+    private val categoryKeywords = listOf(
         // 배달 (식비 하위 카테고리)
         "배달" to listOf(
             "배달의민족", "배달의 민족", "우아한형제들", "우아한 형제들",
             "요기요", "쿠팡이츠", "쿠팡 이츠", "배민", "위메프오", "땡겨요",
-            "먹깨비", "배달특급", "배달"
+            "먹깨비", "배달특급", "배달", "CoupangEats", "Coupang Eats"
         ),
+        // 일반 키워드(쿠팡, PT, 카페, 병원)를 포함하는 서비스명은 먼저 판정한다.
+        "구독" to listOf(
+            "쿠팡플레이", "쿠팡 플레이", "쿠팡와우", "쿠팡 와우",
+            "CoupangPlay", "Coupang Play", "CoupangWow", "Coupang Wow", "ChatGPT"
+        ),
+        "자녀/육아" to listOf("키즈카페", "키즈 카페"),
+        "반려동물" to listOf("동물병원", "동물 병원"),
         // 식비 (음식 + 편의점 + 마트)
         "식비" to listOf(
             // 고기
@@ -73,7 +82,7 @@ object SmsParser {
         ),
         // 온라인쇼핑
         "온라인쇼핑" to listOf(
-            "쿠팡", "11번가", "G마켓", "옥션", "위메프", "티몬",
+            "쿠팡", "Coupang", "11번가", "G마켓", "옥션", "위메프", "티몬",
             "네이버쇼핑", "SSG", "롯데ON", "현대Hmall"
         ),
         // 패션/쇼핑
@@ -89,14 +98,14 @@ object SmsParser {
         // 구독
         "구독" to listOf(
             "넷플릭스", "유튜브", "스포티파이", "멜론", "지니", "플로", "바이브",
-            "왓챠", "웨이브", "티빙", "시즌", "쿠팡플레이", "디즈니플러스",
+            "왓챠", "웨이브", "티빙", "시즌", "디즈니플러스",
             "애플뮤직", "애플TV", "아마존", "프라임",
             "구독", "정기결제", "자동결제", "멤버십"
         ),
         // 의료/건강
         "의료/건강" to listOf(
             "병원", "의원", "클리닉", "치과", "안과", "피부과", "내과", "외과",
-            "약국", "약"
+            "약국", "약방"
         ),
         // 운동
         "운동" to listOf(
@@ -148,33 +157,35 @@ object SmsParser {
      * 카테고리 키워드 사전 lowercase 캐시
      * inferCategory()에서 매번 keyword.lowercase() 호출 방지 (250+회 문자열 생성 제거)
      */
-    private val categoryKeywordsLower: Map<String, List<String>> =
-        categoryKeywords.mapValues { (_, keywords) ->
-            keywords.map { it.lowercase() }
+    private val categoryKeywordsLower =
+        categoryKeywords.map { (category, keywords) ->
+            category to keywords.map { it.lowercase() }
         }
 
     /**
      * 카테고리 추론 (키워드 기반)
      *
-     * 가게명과 SMS 본문에서 키워드를 찾아 카테고리를 결정합니다.
-     * categoryKeywords 맵에 정의된 키워드와 매칭합니다.
+     * 가게명에서 먼저 찾고, 일치하는 키워드가 없을 때만 SMS 본문을 확인합니다.
      *
      * @param storeName 가게명
      * @param message SMS 본문 (추가 키워드 탐색용)
      * @return 매칭된 카테고리 (없으면 "미분류")
      */
     fun inferCategory(storeName: String, message: String): String {
-        val combinedText = "$storeName $message".lowercase()
+        return matchKeyword(StoreNameNormalizer.normalizeForComparison(storeName))
+            ?: matchKeyword(message.lowercase())
+            ?: "미분류"
+    }
 
-        // 사전 lowercase 캐시 사용 (매번 keyword.lowercase() 호출 방지)
+    private fun matchKeyword(text: String): String? {
+        if (text.isBlank()) return null
         for ((category, keywords) in categoryKeywordsLower) {
             for (keyword in keywords) {
-                if (combinedText.contains(keyword)) {
+                if (text.contains(keyword)) {
                     return category
                 }
             }
         }
-
-        return "미분류"
+        return null
     }
 }
