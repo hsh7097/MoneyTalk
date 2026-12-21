@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payment_guide_intro_title">Get payment alerts</string>
+    <string name="payment_guide_intro_description">Choose your alerts in\nSettings › Data Management</string>
+    <string name="payment_guide_intro_notification">✓  Instant payment and deposit notifications</string>
+    <string name="payment_guide_intro_fullscreen">✓  Full-screen alerts with monthly counts and totals</string>
+    <string name="payment_guide_intro_unlock">✓  Review payments after unlock or after a call</string>
+    <string name="payment_guide_title">Choose your alerts</string>
+    <string name="payment_guide_path">Turn on notifications, full-screen alerts, or both in Settings › Data Management.</string>
+    <string name="payment_guide_notification_example">Local Café  ₩4,500</string>
+    <string name="payment_guide_notification_detail">Get notified when a payment or deposit is detected.</string>
+    <string name="payment_guide_notification_enable">Turn on notifications</string>
+    <string name="payment_guide_system_settings">Open notification settings</string>
+    <string name="payment_guide_settings_blocked">Notifications are blocked on this phone. Tap to allow them in system settings.</string>
+    <string name="payment_guide_settings_unavailable">Could not open notification settings on this device.</string>
+    <string name="payment_guide_notification_on">✓  Notifications on</string>
+    <string name="payment_guide_fullscreen_example">Delivery #7 this month!</string>
+    <string name="payment_guide_fullscreen_detail">Show monthly counts, totals, or both by merchant or category.\nIn an alert, tap “View … payments” to see this month’s list. In a grouped alert, tap a payment’s monthly summary.</string>
+    <string name="payment_guide_fullscreen_open">Preview and set up alerts</string>
+    <string name="payment_guide_fullscreen_on">✓  Full-screen alerts on · Edit</string>
+    <string name="payment_guide_done">Close</string>
+</resources>

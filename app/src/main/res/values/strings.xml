@@ -555,8 +555,8 @@
     <string name="settings_exclusion_source_chat">(채팅)</string>
 
     <!-- 거래 알림 -->
-    <string name="settings_notification_title">거래 알림</string>
-    <string name="settings_notification_subtitle">결제/입금 시 알림을 받습니다</string>
+    <string name="settings_notification_title">상단 거래 알림</string>
+    <string name="settings_notification_subtitle">결제·입금을 인식하면 상단 알림으로 바로 알려줘요.</string>
     <string name="settings_notification_access_title">앱 알림 접근 설정</string>
     <string name="settings_notification_access_subtitle_enabled">실시간 RCS/웹발신 반영이 활성화되어 있습니다</string>
     <string name="settings_notification_access_subtitle_disabled">메시지 앱 알림을 읽으려면 시스템 권한이 필요합니다</string>

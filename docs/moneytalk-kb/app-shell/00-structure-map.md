@@ -12,6 +12,8 @@ status: draft
 
 ## 진입 흐름
 
+메인 화면이 다시 활성화되면 `MainActivity.onResume()`에서 상단 거래 알림을 정리한다. 미확인 전면 소비 알림은 별도로 복구하고 사용자가 닫은 건은 다시 열지 않는다. [전면 소비 알림](../notification-display/01-feature-flow.md)
+
 ```text
 MainActivity.onCreate()
 -> MoneyTalkTheme

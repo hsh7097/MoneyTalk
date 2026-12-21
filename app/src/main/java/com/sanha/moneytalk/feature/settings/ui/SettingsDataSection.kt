@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Sms
@@ -39,11 +40,21 @@ import com.sanha.moneytalk.core.ui.component.settings.SettingsSectionCompose
 internal fun SettingsDataSection(
     uiState: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
+    onOpenSpendingAlerts: () -> Unit,
+    onOpenTransactionSettings: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onOpenSmsSettings: () -> Unit,
     onOpenGoogleDrive: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val changeNotification: (Boolean) -> Unit = { enabled ->
+        if (enabled && !uiState.notificationAllowed) {
+            onOpenTransactionSettings()
+        } else {
+            onIntent(SettingsIntent.ToggleNotification(enabled))
+        }
+    }
+    val notificationActive = uiState.notificationEnabled && uiState.notificationAllowed
     Box(modifier = modifier) {
         SettingsSectionCompose(title = stringResource(R.string.settings_section_data)) {
             // 거래 알림 토글
@@ -51,11 +62,7 @@ internal fun SettingsDataSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 60.dp)
-                    .clickable {
-                        onIntent(
-                            SettingsIntent.ToggleNotification(!uiState.notificationEnabled)
-                        )
-                    }
+                    .clickable { changeNotification(!notificationActive) }
                     .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -77,19 +84,29 @@ internal fun SettingsDataSection(
                             style = MaterialTheme.typography.bodyLarge
                         )
                         Text(
-                            text = stringResource(R.string.settings_notification_subtitle),
+                            text = stringResource(
+                                if (uiState.notificationAllowed) R.string.settings_notification_subtitle
+                                else R.string.payment_guide_settings_blocked
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
                     }
                 }
                 Switch(
-                    checked = uiState.notificationEnabled,
-                    onCheckedChange = { checked ->
-                        onIntent(SettingsIntent.ToggleNotification(checked))
-                    }
+                    checked = notificationActive,
+                    onCheckedChange = changeNotification
                 )
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingsItemCompose(
+                info = object : SettingsItemInfo {
+                    override val icon = Icons.Default.Visibility
+                    override val title = stringResource(R.string.spending_alert_title)
+                    override val subtitle = stringResource(R.string.spending_alert_menu_hint)
+                },
+                onClick = onOpenSpendingAlerts
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingsItemCompose(
                 info = object : SettingsItemInfo {

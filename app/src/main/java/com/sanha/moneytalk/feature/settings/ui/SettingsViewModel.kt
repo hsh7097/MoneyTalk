@@ -232,7 +232,8 @@ class SettingsViewModel @Inject constructor(
             context = context,
             listenerServiceClass = NotificationTransactionService::class.java
         )
-        _uiState.update { it.copy(notificationAccessEnabled = enabled) }
+        val allowed = NotificationAccessHelper.canPostTransactions(context)
+        _uiState.update { it.copy(notificationAccessEnabled = enabled, notificationAllowed = allowed) }
     }
 
     private fun loadThemeMode() {

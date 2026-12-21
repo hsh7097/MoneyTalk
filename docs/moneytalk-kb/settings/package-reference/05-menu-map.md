@@ -25,7 +25,8 @@ Settings는 하단 탭 네 번째 화면이다. 단순 preference 화면이 아�
 | 카테고리 관리 | OpenAI로 자동 분류 | `SettingsItemCompose`, `PlayAiConsentDialog` | `ShowPlayAiConsent` → 명시적으로 확인 시 `SetPlayAiConsent` | Play 배포용에서만 분류와 가게명 비교에 대한 동의·철회 |
 | 카테고리 관리 | 카테고리 설정 | `SettingsItemCompose` | `CategorySettingsActivity.open(context)` | `CustomCategoryRepository`, category picker |
 | 카테고리 관리 | 거래처 규칙 | `SettingsItemCompose` | `StoreRuleSettingsActivity.open(context)` | `StoreRuleRepository`, 신규/수정 거래 카테고리/고정/통계 제외 |
-| 데이터 관리 | 거래 알림 | switch row | `SettingsIntent.ToggleNotification` | `SettingsDataStore.notificationEnabled`, `SmsInstantProcessor`의 노티 표시 조건 |
+| 데이터 관리 | 상단 거래 알림 | switch row | `SettingsIntent.ToggleNotification` | 앱과 거래 채널에서 모두 허용된 경우에만 켜짐으로 표시한다. 차단 시 해당 시스템 설정으로 이동하고 복귀 시 다시 확인한다. |
+| 데이터 관리 | 전면 소비 알림 | 설정 화면 | `SpendingAlertSettingsActivity` | 처음에는 꺼짐. 이번 달 누적 표시를 횟수만·금액만·둘 다(기본) 중 선택한다. 카테고리 또는 가게명별 대상, 고정지출 제외, 최소 금액, 배경과 미리 보기. 전화가 오면 기존 결제 화면을 전화 화면 아래에 유지한다. 새 결제는 통화 종료까지 기다리고 잠금 중에는 결제 정보를 숨긴다. 상단 거래 알림과 별도 저장. 활성화 시 앱 알림 접근 상태와 설정 바로가기 제공 |
 | 데이터 관리 | 알림 접근 권한 | `SettingsItemCompose` | `NotificationAccessHelper.openNotificationListenerSettings(context)` | `NotificationTransactionService` 외부 알림/RCS 보조 경로 |
 | 데이터 관리 | SMS 설정 | `SettingsItemCompose` | `SmsSettingsActivity.open(context)` | `SmsExclusionRepository`, `SmsBlockedSenderRepository`, 파싱 입력/화면 필터 |
 | 데이터 관리 | 전체 문자 재동기화 | debug only | `SettingsIntent.DebugFullSyncAllMessages` | `MainViewModel` debug sync request |

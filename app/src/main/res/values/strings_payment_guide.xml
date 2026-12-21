@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payment_guide_intro_title">결제할 때마다 알려드려요</string>
+    <string name="payment_guide_intro_description">설정 › 데이터 관리에서\n원하는 알림만 켜세요</string>
+    <string name="payment_guide_intro_notification">✓  상단 알림으로 결제·입금 바로 확인</string>
+    <string name="payment_guide_intro_fullscreen">✓  전면 알림으로 이번 달 결제 횟수·금액 확인</string>
+    <string name="payment_guide_intro_unlock">✓  잠금 해제나 통화 종료 후 결제 모아 보기</string>
+    <string name="payment_guide_title">결제 알림을 골라보세요</string>
+    <string name="payment_guide_path">설정 › 데이터 관리에서 상단 알림과 전면 알림을 따로 켜거나 둘 다 켤 수 있어요.</string>
+    <string name="payment_guide_notification_example">동네 커피  4,500원</string>
+    <string name="payment_guide_notification_detail">결제·입금을 인식하면 바로 알려줘요.</string>
+    <string name="payment_guide_notification_enable">상단 알림 켜기</string>
+    <string name="payment_guide_system_settings">휴대폰 알림 설정 열기</string>
+    <string name="payment_guide_settings_blocked">휴대폰에서 알림이 꺼져 있어요. 눌러서 알림을 허용해 주세요.</string>
+    <string name="payment_guide_settings_unavailable">이 기기에서 알림 설정을 열 수 없어요.</string>
+    <string name="payment_guide_notification_on">✓  상단 알림 켜짐</string>
+    <string name="payment_guide_fullscreen_example">이번 달 배달 7번째!</string>
+    <string name="payment_guide_fullscreen_detail">가게나 카테고리별로 이번 달 결제 횟수, 누적 금액 또는 둘 다 볼 수 있어요.\n이번 달 내역은 ‘내역 보기’를 눌러 확인하세요. 묶음 알림에서는 각 결제의 누적 정보를 누르면 돼요.</string>
+    <string name="payment_guide_fullscreen_open">전면 알림 미리 보기·설정</string>
+    <string name="payment_guide_fullscreen_on">✓  전면 알림 켜짐 · 설정</string>
+    <string name="payment_guide_done">닫기</string>
+</resources>

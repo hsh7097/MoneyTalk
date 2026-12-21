@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.sanha.moneytalk.MainViewModel
+import com.sanha.moneytalk.feature.spendingalert.PaymentAlertGuide
 import com.sanha.moneytalk.ScreenSyncUiState
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionDialog
@@ -158,13 +159,18 @@ fun HomeScreen(
         !currentPageData?.refundLedger?.records.isNullOrEmpty() ||
         (currentPageData?.monthlyIncome ?: 0) > 0
 
-    LaunchedEffect(hasSeenHomeOnboarding, isCurrentPageLoading, hasData) {
-        if (!hasSeenHomeOnboarding && !isCurrentPageLoading && hasData) {
+    val showingClassifyDialog = uiState.showClassifyDialog || uiState.isClassifying
+    LaunchedEffect(hasSeenHomeOnboarding, isCurrentPageLoading, hasData, showingClassifyDialog) {
+        if (isCurrentPageLoading || showingClassifyDialog) return@LaunchedEffect
+        if (!hasSeenHomeOnboarding && hasData) {
+            PaymentAlertGuide.defer(context)
             delay(1000) // 레이아웃 안정화 + 화면 인지 여유
             val visibleSteps = allHomeSteps.filter { it.targetKey in coachMarkRegistry.targets }
             if (visibleSteps.isNotEmpty()) {
                 coachMarkState.show(visibleSteps)
             }
+        } else {
+            PaymentAlertGuide.offer(context, mainViewModel)
         }
     }
 

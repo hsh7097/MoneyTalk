@@ -225,8 +225,8 @@
 
     <string name="settings_section_category">Category Management</string>
     <string name="settings_section_data">Data Management</string>
-    <string name="settings_notification_title">Transaction Alerts</string>
-    <string name="settings_notification_subtitle">Receive alerts for payments and deposits</string>
+    <string name="settings_notification_title">Transaction notifications</string>
+    <string name="settings_notification_subtitle">See a notification as soon as a payment or deposit is detected.</string>
     <string name="settings_notification_access_title">Notification Access</string>
     <string name="settings_notification_access_subtitle_enabled">Real-time RCS and web message capture is enabled</string>
     <string name="settings_notification_access_subtitle_disabled">System access is required to read message app notifications</string>

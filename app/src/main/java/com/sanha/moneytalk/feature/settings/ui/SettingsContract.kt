@@ -110,6 +110,7 @@ data class SettingsUiState(
     val categoryBudgets: Map<String, Int> = emptyMap(),
     // 거래 알림 설정
     val notificationEnabled: Boolean = false,
+    val notificationAllowed: Boolean = false,
     // 알림 접근 권한 상태
     val notificationAccessEnabled: Boolean = false,
     // AI 크레딧
