@@ -8,6 +8,8 @@ import androidx.room.withTransaction
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.CustomCategoryRepository
+import com.sanha.moneytalk.core.database.OwnedCardRepository
+import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.model.Category
@@ -25,6 +27,9 @@ import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.home.data.StoreRuleRepository
 import com.sanha.moneytalk.feature.home.data.StoreRuleSyncService
+import com.sanha.moneytalk.feature.splitbill.data.SplitBillSourceCheck
+import com.sanha.moneytalk.feature.splitbill.model.SplitBillExpense
+import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -63,8 +68,14 @@ class TransactionEditViewModel @Inject constructor(
     private val customCategoryRepository: CustomCategoryRepository,
     private val categoryProvider: CategoryProvider,
     private val settingsDataStore: SettingsDataStore,
+    smsExclusionRepository: SmsExclusionRepository,
+    ownedCardRepository: OwnedCardRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    private val splitBillSource = SplitBillSourceCheck(
+        expenseRepository, incomeRepository, smsExclusionRepository, ownedCardRepository
+    )
 
     private val expenseId: Long = savedStateHandle[TransactionEditArgs.EXPENSE_ID] ?: -1L
     private val incomeId: Long = savedStateHandle[TransactionEditArgs.INCOME_ID] ?: -1L
@@ -75,11 +86,26 @@ class TransactionEditViewModel @Inject constructor(
     val uiState: StateFlow<TransactionEditUiState> = _uiState.asStateFlow()
 
     private var initialSnapshot: TransactionEditSnapshot? = null
+    // 저장 충돌을 병합할 때 originalExpenseEntity가 갱신되어도 상세에 표시한 기준 행은 유지한다.
+    private var displayedSplitExpense: ExpenseEntity? = null
 
     fun hasPendingChanges(state: TransactionEditUiState): Boolean {
         val original = initialSnapshot ?: return false
         return !state.isSaved && !state.isDeleted && state.toEditSnapshot() != original
     }
+
+    fun isSplitBillCandidate(state: TransactionEditUiState): Boolean =
+        state.hasSplitBillSource && state.transactionType == TransactionType.EXPENSE &&
+            !state.isLoading && state.loadErrorResId == null && !state.isSaved && !state.isDeleted
+
+    fun canStartSplitBill(state: TransactionEditUiState): Boolean =
+        isSplitBillCandidate(state) && initialSnapshot != null && !hasPendingChanges(state)
+
+    /** 진입·공유 모두 상세가 보여 준 원거래와 현재 저장된 결제가 일치하는지 확인한다. */
+    suspend fun readSplitBillExpense(): SplitBillExpense? =
+        splitBillSource.read(setOf(expenseId)) {
+            displayedSplitExpense?.takeIf { canStartSplitBill(_uiState.value) }?.let { sequenceOf(it) }
+        }?.get(expenseId)
 
     /** 원본 entity (수정 시 smsId 등 보존용) */
     private var originalExpenseEntity: ExpenseEntity? = null
@@ -128,10 +154,14 @@ class TransactionEditViewModel @Inject constructor(
                 val hasCategoryRule = matchingRule?.category != null
                 val hasFixedRule = supportsFixedExpense(type) && matchingRule?.isFixed != null
                 val hasStatsExcludeRule = matchingRule?.isExcludedFromStats != null
+                val hasSplitBillSource = expense.toSplitBillExpense(0) != null &&
+                    splitBillSource.read(setOf(id)) { sequenceOf(expense) }?.containsKey(id) == true
+                displayedSplitExpense = expense.takeIf { hasSplitBillSource }
 
                 _uiState.update {
                     it.copy(
                         isNew = false,
+                        hasSplitBillSource = hasSplitBillSource,
                         transactionType = type,
                         isLoading = false,
                         isOwnTransfer = expense.transferPeerSmsId != null,
@@ -154,9 +184,8 @@ class TransactionEditViewModel @Inject constructor(
                         applyStatsExcludeToAll = hasStatsExcludeRule,
                         ruleKeyword = matchingRule?.keyword ?: expense.storeName.trim(),
                         categoryEntries = defaultCategoryEntries(type)
-                    )
+                    ).also { loaded -> initialSnapshot = loaded.toEditSnapshot() }
                 }
-                initialSnapshot = _uiState.value.toEditSnapshot()
                 refreshCategoryEntries(type)
             } else {
                 _uiState.update { it.copy(

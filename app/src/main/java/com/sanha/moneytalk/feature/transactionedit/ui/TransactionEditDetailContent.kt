@@ -37,6 +37,10 @@ internal fun TransactionEditDetailContent(
     uiState: TransactionEditUiState,
     hasSeenKeywordGuide: Boolean,
     coachMarkRegistry: CoachMarkTargetRegistry,
+    showSplitAction: Boolean,
+    splitEnabled: Boolean,
+    splitNotice: Int?,
+    onSplitBill: () -> Unit,
     onClose: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
@@ -95,6 +99,9 @@ internal fun TransactionEditDetailContent(
                 onTypeChange = onTypeChange
             )
 
+            if (showSplitAction || splitNotice != null) {
+                TransactionDetailSplitAction(showSplitAction, splitEnabled, splitNotice, onSplitBill)
+            }
             if (uiState.isOwnTransfer) {
                 Text(
                     text = stringResource(R.string.transfer_edit_warning),

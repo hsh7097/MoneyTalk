@@ -34,7 +34,7 @@ status: draft
 |---|---|---|
 | Category Detail | `CategoryDetailActivity`, `CategoryDetailScreen`, `CategoryDetailHeroCard`, `CategorySpendingTrendInfo`, `CategoryTransactionRow` → `TransactionReviewSheet` | [category-detail](../category-detail/README.md) |
 | Transaction Edit | `TransactionEditActivity`, `TransactionEditScreen`, `TransactionEditDetailContent`, 기능별 `Transaction*Card`, `TransactionEditViewModel` | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
-| 더치페이 | `SplitBillListHost`와 `SelectablePaymentCard`에서 다중 선택. `SplitBillScreen`에서 인원·별명과 거래별 참여자를 변경하고, 미리보기에서 정산 금액을 편집한 뒤 `SplitBillShareButton`으로 텍스트 공유 | [history](../history/package-reference/03-rendering-action.md) |
+| 더치페이 | `SplitBillListHost`와 `SelectablePaymentCard`에서 다중 선택, `TransactionDetailSplitBillHost`는 상세에서 단건 정산 진입. `SplitBillScreen`에서 인원·별명과 거래별 참여자를 변경하고, 미리보기에서 정산 금액을 편집한 뒤 `SplitBillShareButton`으로 텍스트 공유 | [history](../history/package-reference/03-rendering-action.md) |
 | Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력 조건과 원결제 필터, 전면 알림의 묶음 또는 월 누적 내역 표시. 월 누적 내역에서는 카테고리·가게명을 제목에 표시 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | `SmsSettingsActivity`, `SmsSettingsScreen`, `SmsSettingsMainContent`, `BlockedPhraseManageScreen`, `BlockedSenderManageScreen`, `ExcludedCardManageScreen` | [sms-settings](../sms-settings/README.md) |
 | AI Credit | `AiCreditActivity`, `AiCreditScreen`, AI credit repository state | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |
@@ -168,7 +168,8 @@ status: draft
 | `feature/smssettings/ui/ExcludedCardManageScreen.kt` | `ExcludedCardManageScreen`, `ExcludedCardItem` | 제외 카드 관리 |
 | `feature/storerulesettings/ui/StoreRuleSettingsScreen.kt` | `StoreRuleSettingsScreen`, `StoreRuleListItem` | 거래처 규칙 목록/화면 조합 |
 | `feature/storerulesettings/ui/StoreRuleEditorDialog.kt` | `AddEditRuleDialog` | 규칙 추가/편집 입력 |
-| `feature/transactionedit/ui/TransactionEditScreen.kt` | `TransactionEditScreen`, `TimePickerDialog` | 상태 수집, 로딩/없는 거래 안내, picker/저장 결과 |
+| `feature/transactionedit/ui/TransactionEditScreen.kt` | `TransactionEditScreen`, `TransactionEditForm`, `TimePickerDialog` | 상태 수집, 로딩/없는 거래 안내, picker/저장 결과 |
+| `feature/transactionedit/ui/TransactionDetailSplitBill.kt` | `TransactionDetailSplitBillHost`, `TransactionDetailSplitAction` | 기존 지출 상세의 1/N 정산 버튼, 원본 스냅샷 재확인, 공유 전 검증과 원상세 복귀 |
 | `feature/transactionedit/ui/TransactionEditDetailContent.kt` | `TransactionEditDetailContent` | 기능 카드 배치 |
 | `feature/transactionedit/ui/TransactionEditChrome.kt` | `TransactionEditTopBar`, `TransactionEditBottomActions`, `TransactionEditSystemBars` | 상하단 액션과 시스템 바 |
 | `feature/transactionedit/ui/TransactionHeroCard.kt` | `TransactionHeroCard`, `EditableHeroText`, `EditableHeroAmount`, `TransactionTypeSegmentedControl`, `TransactionType.accentColor` | 거래명 행 아래 전체 폭의 금액 입력, 사용자 글자 배율과 실제 표시 폭으로 크기 조정. 유형 Composable 확장 함수가 테마의 의미 색상 반환 |

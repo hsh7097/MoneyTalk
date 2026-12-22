@@ -83,6 +83,24 @@ fun TransactionEditScreen(
         }
     }
 
+    TransactionDetailSplitBillHost(viewModel, uiState) { open, checking, notice ->
+        TransactionEditForm(
+            uiState = uiState, viewModel = viewModel, onBack = onBack, onSplitBill = open,
+            checkingSplitBill = checking, splitBillNotice = notice
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TransactionEditForm(
+    uiState: TransactionEditUiState,
+    viewModel: TransactionEditViewModel,
+    onBack: () -> Unit,
+    onSplitBill: () -> Unit,
+    checkingSplitBill: Boolean,
+    splitBillNotice: Int?
+) {
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -161,6 +179,12 @@ fun TransactionEditScreen(
                 uiState = uiState,
                 hasSeenKeywordGuide = hasSeenKeywordGuide,
                 coachMarkRegistry = coachMarkRegistry,
+                showSplitAction = viewModel.isSplitBillCandidate(uiState),
+                splitEnabled = !checkingSplitBill && viewModel.canStartSplitBill(uiState),
+                splitNotice = if (hasPendingChanges && viewModel.isSplitBillCandidate(uiState)) {
+                    R.string.transaction_split_save_first
+                } else splitBillNotice,
+                onSplitBill = onSplitBill,
                 onClose = onRequestClose,
                 onSave = { viewModel.save() },
                 onDelete = { showDeleteConfirm = true },

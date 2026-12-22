@@ -24,4 +24,7 @@
     <string name="split_bill_copy">Copy</string>
     <string name="split_bill_other_app">Share via another app</string>
     <string name="split_bill_copied">Split bill message copied.</string>
+    <string name="transaction_split_action">Split 1/N</string>
+    <string name="transaction_split_save_first">Save your changes before splitting this payment.</string>
+    <string name="transaction_split_recheck">The saved payment could not be verified. Reopen its details to check the amount.</string>
 </resources>

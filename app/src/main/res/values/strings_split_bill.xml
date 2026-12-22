@@ -24,4 +24,7 @@
     <string name="split_bill_copy">복사</string>
     <string name="split_bill_other_app">다른 앱으로 공유</string>
     <string name="split_bill_copied">정산 문구를 복사했어요.</string>
+    <string name="transaction_split_action">1/N 정산</string>
+    <string name="transaction_split_save_first">먼저 변경사항을 저장한 뒤 1/N 정산을 열어 주세요.</string>
+    <string name="transaction_split_recheck">최신 결제 내역을 확인할 수 없어요. 상세를 다시 열어 결제 금액을 확인해 주세요.</string>
 </resources>

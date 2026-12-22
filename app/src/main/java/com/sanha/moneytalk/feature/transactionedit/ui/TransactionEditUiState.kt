@@ -44,7 +44,8 @@ data class TransactionEditUiState(
     val addCategoryName: String = "",
     @StringRes val addCategoryErrorResId: Int? = null,
     val isSaved: Boolean = false,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val hasSplitBillSource: Boolean = false
 ) {
     /** 하위 호환용 계산 프로퍼티 */
     val isIncome: Boolean get() = transactionType == TransactionType.INCOME
