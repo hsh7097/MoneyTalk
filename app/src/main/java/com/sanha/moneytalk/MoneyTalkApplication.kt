@@ -116,8 +116,7 @@ class MoneyTalkApplication : Application(), AppFunctionConfiguration.Provider {
 
     private fun initializeFirebase(): Boolean {
         return try {
-            FirebaseApp.initializeApp(this)
-            true
+            FirebaseApp.initializeApp(this) != null
         } catch (e: Exception) {
             MoneyTalkLogger.w("Firebase 초기화 실패 (google-services.json 미설정): ${e.message}")
             false
