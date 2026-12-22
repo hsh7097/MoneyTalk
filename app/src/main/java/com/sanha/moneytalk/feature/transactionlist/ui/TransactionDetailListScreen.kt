@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +46,11 @@ import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionD
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionViewModel
 import com.sanha.moneytalk.core.ui.component.transaction.card.ExpenseTransactionCardInfo
 import com.sanha.moneytalk.core.ui.component.transaction.card.IncomeTransactionCardInfo
-import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardCompose
+import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
+import com.sanha.moneytalk.feature.splitbill.ui.SelectablePaymentCard
+import com.sanha.moneytalk.feature.splitbill.ui.SplitBillListHost
+import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
+import com.sanha.moneytalk.feature.splitbill.ui.selectPayment
 import com.sanha.moneytalk.core.refund.isRefund
 import com.sanha.moneytalk.feature.review.ReviewPeriod
 import com.sanha.moneytalk.feature.review.TransactionReviewSheet
@@ -66,15 +71,55 @@ fun TransactionDetailListScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val quickActions: TransactionQuickActionViewModel = hiltViewModel(key = "DateQuickActions")
-    TransactionQuickActionDialog(quickActions)
+    val selection = viewModel.splitBillSelection
+    TransactionQuickActionDialog(
+        quickActions,
+        onSelect = if (uiState.fromSpendingAlert) null else { target ->
+            val row = uiState.items.asSequence().filterIsInstance<TransactionDetailListItem.Expense>()
+                .firstOrNull { target is TransactionTarget.Expense && it.expense.id == target.id }?.expense
+            selection.selectPayment(context, row?.toSplitBillExpense(uiState.returnedByPurchase[row.smsId] ?: 0))
+        }
+    )
+    LaunchedEffect(uiState, selection.isActive) {
+        if (uiState.isLoading) selection.pageLoading()
+        else {
+            selection.refresh(
+                uiState.items.asSequence().filterIsInstance<TransactionDetailListItem.Expense>().map { it.expense },
+                uiState.returnedByPurchase
+            )
+        }
+    }
     var review by remember(uiState.dateString) { mutableStateOf<ReviewPeriod?>(null) }
     review?.let { TransactionReviewSheet(period = it, onDismiss = { review = null }) }
 
+    SplitBillListHost(
+        selection, validateForShare = viewModel::validateSplitBillForShare,
+        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars)
+    ) {
+        TransactionDetailListContent(
+            uiState = uiState,
+            selection = selection,
+            onBack = if (selection.isActive) selection::cancel else onBack,
+            onLongClick = quickActions::open,
+            onRefund = { id -> review = uiState.reviewPeriod?.copy(focusRefundId = id) }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TransactionDetailListContent(
+    uiState: TransactionDetailListUiState,
+    selection: SplitBillSelection,
+    onBack: () -> Unit,
+    onLongClick: (TransactionTarget) -> Unit,
+    onRefund: (Long) -> Unit
+) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.systemBars)
     ) {
         // TopBar
         TopAppBar(
@@ -152,22 +197,26 @@ fun TransactionDetailListScreen(
                 }
             ) { item ->
                 when (item) {
-                    is TransactionDetailListItem.Expense -> TransactionCardCompose(
+                    is TransactionDetailListItem.Expense -> SelectablePaymentCard(
+                        expense = item.expense,
+                        selection = selection,
                         info = ExpenseTransactionCardInfo(
                             item.expense, uiState.returnedByPurchase[item.expense.smsId] ?: 0,
                             includeDate = uiState.fromSpendingAlert
                         ),
-                        onLongClick = { quickActions.open(TransactionTarget.Expense(item.expense.id)) },
+                        onLongClick = { onLongClick(TransactionTarget.Expense(item.expense.id)) },
                         onClick = {
                             TransactionEditActivity.open(context, expenseId = item.expense.id)
                         }
                     )
-                    is TransactionDetailListItem.Income -> TransactionCardCompose(
+                    is TransactionDetailListItem.Income -> SelectablePaymentCard(
+                        expense = null,
+                        selection = selection,
                         info = IncomeTransactionCardInfo(item.income, item.income.id in uiState.linkedRefundIds),
-                        onLongClick = { quickActions.open(TransactionTarget.Income(item.income.id)) },
+                        onLongClick = { onLongClick(TransactionTarget.Income(item.income.id)) },
                         onClick = {
                             if (item.income.isRefund) {
-                                review = uiState.reviewPeriod?.copy(focusRefundId = item.income.id)
+                                onRefund(item.income.id)
                             } else {
                                 TransactionEditActivity.open(context, incomeId = item.income.id)
                             }

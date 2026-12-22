@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,7 +49,10 @@ import java.text.NumberFormat
 
 /** 모든 거래 목록이 공유하는 단건 수정 진입점. 상세 편집과 저장 책임은 분리한다. */
 @Composable
-fun TransactionQuickActionDialog(viewModel: TransactionQuickActionViewModel) {
+fun TransactionQuickActionDialog(
+    viewModel: TransactionQuickActionViewModel,
+    onSelect: ((TransactionTarget) -> Unit)? = null
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
@@ -77,6 +81,12 @@ fun TransactionQuickActionDialog(viewModel: TransactionQuickActionViewModel) {
                 onDismiss = viewModel::dismiss,
                 onDelete = { viewModel.confirmDelete(true) },
                 onRetry = { viewModel.open(target) },
+                onSelect = onSelect?.let { select ->
+                    {
+                        viewModel.dismiss()
+                        select(target)
+                    }
+                },
                 onDetails = {
                     viewModel.dismiss()
                     when (target) {
@@ -118,7 +128,8 @@ private fun TransactionQuickActionContent(
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
     onRetry: () -> Unit,
-    onDetails: () -> Unit
+    onDetails: () -> Unit,
+    onSelect: (() -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
@@ -163,6 +174,14 @@ private fun TransactionQuickActionContent(
                 }
             }
         } else {
+            onSelect?.let {
+                QuickTransactionMenuItem(
+                    label = stringResource(R.string.split_selection_action),
+                    icon = Icons.Outlined.CheckCircle,
+                    enabled = !state.isSaving,
+                    onClick = it
+                )
+            }
             QuickTransactionMenuItem(
                 label = stringResource(R.string.quick_transaction_details),
                 icon = Icons.Outlined.Edit,

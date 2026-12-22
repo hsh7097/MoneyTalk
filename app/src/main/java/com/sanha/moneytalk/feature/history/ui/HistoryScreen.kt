@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
-import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionDialog
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionViewModel
 import com.sanha.moneytalk.ScreenSyncUiState
 import com.sanha.moneytalk.core.ui.coachmark.CoachMarkOverlay
@@ -61,7 +60,9 @@ import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
 import com.sanha.moneytalk.core.ui.component.rememberMonthPagerPageCount
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardCompose
+import com.sanha.moneytalk.feature.splitbill.ui.SelectablePaymentCard
+import com.sanha.moneytalk.feature.splitbill.ui.SplitBillListHost
+import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
 import com.sanha.moneytalk.core.ui.component.transaction.header.TransactionGroupHeaderCompose
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -83,11 +84,12 @@ import kotlinx.coroutines.launch
 internal fun rememberHistoryPagerState(
     monthStartDay: Int,
     pageCount: Int,
+    initialPage: Int = pageCount - 1,
     onMonthSelected: (Int, Int) -> Unit
 ): PagerState {
-    // 탭에 저장된 이전 페이지가 새 기간을 덮어쓰지 않도록 화면을 떠나면 위치를 복원하지 않는다.
+    // 일반 진입은 최신 기간, 진행 중인 선택을 복원할 때는 해당 거래가 있던 기간에서 시작한다.
     val pager = remember(monthStartDay, pageCount) {
-        PagerState(currentPage = pageCount - 1) { pageCount }
+        PagerState(currentPage = initialPage.coerceIn(0, pageCount - 1)) { pageCount }
     }
     LaunchedEffect(pager, pager.currentPage) {
         val (year, month) = MonthPagerUtils.pageToYearMonth(pager.currentPage)
@@ -124,10 +126,12 @@ fun HistoryScreen(
 
     val context = LocalContext.current
     val quickActions: TransactionQuickActionViewModel = hiltViewModel(key = "HistoryQuickActions")
-    TransactionQuickActionDialog(quickActions)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val selection = viewModel.splitBillSelection
+    val currentPage = uiState.pageCache[MonthKey(uiState.selectedYear, uiState.selectedMonth)]
+    HistoryPaymentSelectionMenu(quickActions, selection, currentPage)
     var reviewPeriod by remember(context) { mutableStateOf<ReviewPeriod?>(null) }
-    BackHandler(enabled = uiState.isSearchMode && reviewPeriod == null) { viewModel.exitSearchMode() }
+    BackHandler(enabled = uiState.isSearchMode && reviewPeriod == null && !selection.isActive) { viewModel.exitSearchMode() }
     reviewPeriod?.let { range ->
         TransactionReviewSheet(period = range, onDismiss = { reviewPeriod = null })
     }
@@ -142,9 +146,13 @@ fun HistoryScreen(
     val mainScreenUiState by mainViewModel.screenSyncUiState
         .collectAsStateWithLifecycle(initialValue = ScreenSyncUiState())
 
+    val pageCount = rememberMonthPagerPageCount(uiState.monthStartDay)
     val pagerState = rememberHistoryPagerState(
         monthStartDay = uiState.monthStartDay,
-        pageCount = rememberMonthPagerPageCount(uiState.monthStartDay),
+        pageCount = pageCount,
+        initialPage = if (selection.isActive) MonthPagerUtils.yearMonthToPage(
+            uiState.selectedYear, uiState.selectedMonth
+        ) else pageCount - 1,
         onMonthSelected = viewModel::setMonth
     )
     val coroutineScope = rememberCoroutineScope()
@@ -152,6 +160,7 @@ fun HistoryScreen(
     // 내역 탭 재클릭 → 오늘(현재 커스텀 월) 페이지로 이동 + 필터 초기화
     LaunchedEffect(historyTabReClickEvent, pagerState) {
         historyTabReClickEvent?.collect {
+            if (selection.isActive) return@collect
             headerResetGeneration += 1
             viewModel.resetFilters()
             val todayPage = pagerState.pageCount - 1
@@ -182,7 +191,7 @@ fun HistoryScreen(
     val hasSeenFilterOnboarding by viewModel.hasSeenScreenOnboardingFlow("history_filter")
         .collectAsStateWithLifecycle(initialValue = true)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    SplitBillListHost(selection, validateForShare = viewModel::validateSplitBillForShare) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -202,7 +211,7 @@ fun HistoryScreen(
             scrollEnabled = !uiState.isSearchMode,
             modifier = Modifier.weight(1f),
             header = {
-                Column {
+                if (!selection.isActive) Column {
                     // 검색 모드일 때 검색 바, 아니면 일반 헤더
                     if (uiState.isSearchMode) {
                         SearchBar(
@@ -253,7 +262,7 @@ fun HistoryScreen(
             },
             controls = {
                 // 검색 모드에서는 필터/탭 숨기기 (달력 의미 없음)
-                if (!uiState.isSearchMode) {
+                if (!uiState.isSearchMode && !selection.isActive) {
                     // 고정 도구: 목록/달력 + 필터와 전용 초기화
                     Box(modifier = Modifier.onboardingTarget("history_view_mode", coachMarkRegistry)) {
                         FilterTabRow(
@@ -299,7 +308,7 @@ fun HistoryScreen(
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 1,
                 key = { it },
-                userScrollEnabled = !uiState.isSearchMode
+                userScrollEnabled = !uiState.isSearchMode && !selection.isActive
             ) { page ->
                 // 이 페이지의 (year, month) 계산
                 val (pageYear, pageMonth) = remember(page) {
@@ -325,6 +334,7 @@ fun HistoryScreen(
                     viewMode == ViewMode.LIST || uiState.isSearchMode -> {
                         TransactionListView(
                             items = pageData.transactionListItems,
+                            splitBillSelection = selection,
                             isLoading = pageData.isLoading,
                             showExpenses = uiState.showExpenses,
                             showIncomes = uiState.showIncomes,
@@ -401,17 +411,17 @@ fun HistoryScreen(
         }
 
         // 배너 광고 (RTDB reward_ad_enabled + 앱 진입 5회 이상)
-        if (isBannerAdEnabled) {
+        if (isBannerAdEnabled && !selection.isActive) {
             BannerAdCompose(adUnitId = BannerAdIds.HISTORY)
         }
     } // Column
 
-    CoachMarkOverlay(
+    if (!selection.isActive) CoachMarkOverlay(
         state = coachMarkState,
         targetRegistry = coachMarkRegistry,
         onComplete = { viewModel.markScreenOnboardingSeen("history") }
     )
-    } // Box
+    } // SplitBillListHost
 
     uiState.selectedIncome?.let { income ->
         IncomeDetailDialog(
@@ -439,7 +449,7 @@ enum class ViewMode {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TransactionListView(
+internal fun TransactionListView(
     items: List<TransactionListItem>,
     isLoading: Boolean,
     showExpenses: Boolean = true,
@@ -457,6 +467,7 @@ fun TransactionListView(
     scrollResetKey: Any? = null,
     onTransactionLongClick: ((TransactionTarget) -> Unit)? = null,
     onRefund: ((IncomeEntity) -> Unit)? = null,
+    splitBillSelection: SplitBillSelection? = null,
     onScrollToTop: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -485,15 +496,16 @@ fun TransactionListView(
         return
     }
 
+    val allowSyncActions = splitBillSelection?.isActive != true
     if (items.isEmpty()) {
         // 데이터 가져오기 CTA:
         // 현재월 + 필터 없음 + (권한 없음 또는 아직 해당 월 전체 확인 전)
-        val showImportCta = isCurrentMonth &&
+        val showImportCta = allowSyncActions && isCurrentMonth &&
                 !hasActiveFilter &&
                 !hasSearchQuery &&
                 (!hasSmsPermission || !isMonthSynced)
         // 월별 데이터 CTA: 과거 월 + 미동기화 + 필터 없음
-        val showFullSyncCta = !isCurrentMonth && !isMonthSynced && !hasActiveFilter && !hasSearchQuery
+        val showFullSyncCta = allowSyncActions && !isCurrentMonth && !isMonthSynced && !hasActiveFilter && !hasSearchQuery
         if (showImportCta || showFullSyncCta) {
             LazyColumn(
                 state = listState,
@@ -562,7 +574,7 @@ fun TransactionListView(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 현재월 + 권한 없음 → 데이터 가져오기 CTA (데이터 있어도 표시)
-            val showCurrentMonthImportCta = isCurrentMonth && !hasSmsPermission && !hasSearchQuery && !hasActiveFilter
+            val showCurrentMonthImportCta = allowSyncActions && isCurrentMonth && !hasSmsPermission && !hasSearchQuery && !hasActiveFilter
 
             if (showCurrentMonthImportCta) {
                 item(key = "import_cta") {
@@ -574,7 +586,7 @@ fun TransactionListView(
 
             // 부분 데이터 안내 CTA (데이터 있지만 일부 기간 누락)
             if (
-                !showCurrentMonthImportCta && !hasSearchQuery && !hasActiveFilter &&
+                allowSyncActions && !showCurrentMonthImportCta && !hasSearchQuery && !hasActiveFilter &&
                 !isCurrentMonth &&
                 !isMonthSynced
             ) {
@@ -623,7 +635,9 @@ fun TransactionListView(
                     val actualIdx = childStart + childIdx
                     when (val item = items[actualIdx]) {
                         is TransactionListItem.ExpenseItem -> {
-                            TransactionCardCompose(
+                            SelectablePaymentCard(
+                                expense = item.expense,
+                                selection = splitBillSelection,
                                 info = item.cardInfo,
                                 onLongClick = onTransactionLongClick?.let { open ->
                                     { open(TransactionTarget.Expense(item.expense.id)) }
@@ -635,7 +649,9 @@ fun TransactionListView(
                         }
 
                         is TransactionListItem.IncomeItem -> {
-                            TransactionCardCompose(
+                            SelectablePaymentCard(
+                                expense = null,
+                                selection = splitBillSelection,
                                 info = item.cardInfo,
                                 onLongClick = onTransactionLongClick?.let { open ->
                                     { open(TransactionTarget.Income(item.income.id)) }

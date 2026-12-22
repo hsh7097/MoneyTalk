@@ -40,6 +40,7 @@ status: draft
 | 화면 | 사용자 진입 경로 | 코드 진입점 | route/extra | 함께 볼 KB |
 |---|---|---|---|---|
 | 카테고리 상세 | `홈` -> 카테고리 지출 영역에서 카테고리 선택 | `CategoryDetailActivity.open(context, category, year, month, includeSubcategories)` | `extra_category`, `extra_year`, `extra_month`, `extra_include_subcategories` | [category-detail/README.md](category-detail/README.md) |
+| 더치페이 | `가계부` 목록 또는 달력 날짜 목록 → 거래 롱클릭 → 선택 → 더치페이 | `SplitBillListHost` → `SplitBillScreen` | 선택 결제와 임시 편집값으로 미리보기·텍스트 공유 | [history](history/package-reference/03-rendering-action.md) |
 | 거래 추가 | `가계부` -> 추가 버튼 | `TransactionEditActivity.open(context)` | `extra_expense_id = -1`, `extra_income_id = -1` 기본값 | [transaction-edit/README.md](transaction-edit/README.md), [transaction-mutation/README.md](transaction-mutation/README.md) |
 | 거래 수정 | `홈` 오늘 내역/`가계부` 목록/`카테고리 상세` 목록/`거래 상세 목록`에서 거래 선택 | `TransactionEditActivity.open(context, expenseId = id)` 또는 `TransactionEditActivity.open(context, incomeId = id)` | `extra_expense_id` 또는 `extra_income_id` | [transaction-edit/README.md](transaction-edit/README.md) |
 | 날짜별 거래 목록 | `가계부` -> 달력 보기 -> 현재 기간의 미래가 아닌 날짜 선택 | `TransactionDetailListActivity.open(context, date)` | `extra_date = yyyy-MM-dd` | [transaction-list/README.md](transaction-list/README.md) |

@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sanha.moneytalk.feature.splitbill.data.SplitBillSourceCheck
+import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
 import javax.inject.Inject
 
 /**
@@ -73,6 +75,26 @@ class HistoryViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val analyticsHelper: AnalyticsHelper
 ) : ViewModel() {
+
+    internal val splitBillSelection = SplitBillSelection()
+    private val splitBillSource = SplitBillSourceCheck(
+        expenseRepository, incomeRepository, smsExclusionRepository, ownedCardRepository
+    )
+
+    internal suspend fun validateSplitBillForShare(): Boolean {
+        val snapshot = splitBillSelection.expenses
+        val latest = splitBillSource.read(snapshot.keys) {
+            val state = uiState.value
+            val page = state.pageCache[MonthKey(state.selectedYear, state.selectedMonth)]
+            page?.takeUnless { it.isLoading }?.transactionListItems?.asSequence()
+                ?.filterIsInstance<TransactionListItem.ExpenseItem>()?.map { it.expense }
+        }
+        if (!splitBillSelection.isEditing || splitBillSelection.expenses !== snapshot) return false
+        val verified = splitBillSelection.applyShareCheck(latest)
+        if (!verified) refreshCurrentPages()
+        return verified
+    }
+
 
     private val transactionListMapper = HistoryTransactionListMapper(context)
 

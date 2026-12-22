@@ -65,7 +65,8 @@ fun TransactionCardCompose(
     info: TransactionCardInfo,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
     val resolvedCategoryEmoji = rememberCategoryEmoji(info.categoryTag.orEmpty())
@@ -140,7 +141,10 @@ fun TransactionCardCompose(
             ) {
                 val category = info.category
                 val iconEmoji = info.iconEmoji ?: info.categoryTag?.let { resolvedCategoryEmoji }
-                if (category != null) {
+                if (leadingContent != null) {
+                    leadingContent()
+                    Spacer(modifier = Modifier.width(12.dp))
+                } else if (category != null) {
                     CategoryIcon(
                         category = category,
                         containerSize = 40.dp,

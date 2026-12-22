@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="split_bill_title">더치페이</string>
+    <string name="split_bill_preview">공유 미리보기</string>
+    <string name="split_bill_member_count_label">나 포함 총 인원</string>
+    <string name="split_bill_member_count">%1$d명</string>
+    <string name="split_bill_fewer">인원 줄이기</string>
+    <string name="split_bill_more">인원 늘리기</string>
+    <string name="split_bill_edit_names">별명 수정</string>
+    <string name="split_bill_payments">정산할 결제</string>
+    <string name="split_bill_all_members">전원 참여 · %1$d명</string>
+    <string name="split_bill_edit_participants">참여자 변경</string>
+    <string name="split_bill_edit_amounts">정산 금액 수정</string>
+    <string name="split_bill_amount_note">이 정산에서 나눌 금액을 입력하세요. 가계부에는 원래 결제 금액이 유지돼요.</string>
+    <string name="split_bill_need_member">결제마다 참여자를 한 명 이상 선택하세요.</string>
+    <string name="split_bill_invalid_amounts">금액은 1원 이상이어야 해요. 각 금액과 합계를 확인하세요.</string>
+    <string name="split_bill_empty">정산할 결제를 선택하세요.</string>
+    <string name="split_bill_receivable">받을 금액</string>
+    <string name="split_bill_totals">총 결제 %1$s / 내 몫 %2$s</string>
+    <string name="split_bill_share_kakao">카카오톡 공유</string>
+    <string name="split_bill_kakao_unavailable">카카오톡을 열 수 없어요</string>
+    <string name="split_bill_fallback_choices">정산 문구를 복사하거나 다른 앱에서 공유하세요.</string>
+    <string name="split_bill_no_share_app">공유할 앱을 열 수 없어요. 정산 문구를 복사하세요.</string>
+    <string name="split_bill_copy">복사</string>
+    <string name="split_bill_other_app">다른 앱으로 공유</string>
+    <string name="split_bill_copied">정산 문구를 복사했어요.</string>
+</resources>

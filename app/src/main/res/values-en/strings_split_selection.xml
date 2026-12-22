@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="split_selection_action">Select</string>
+    <string name="split_selection_summary">%1$d selected · ₩%2$s</string>
+    <string name="split_selection_ineligible">Select a payment with a remaining balance. Income, transfers and cancelled payments cannot be split.</string>
+    <string name="split_selection_loading">Checking the ledger. Your %1$d selections will be available when it loads.</string>
+    <string name="split_selection_changed">The ledger changed. Review the remaining payments and updated amounts, then open Split bill again.</string>
+    <string name="split_selection_recheck">The latest payments could not be confirmed. Review the selection and open Split bill again.</string>
+</resources>

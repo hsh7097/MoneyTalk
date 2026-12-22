@@ -34,6 +34,7 @@ status: draft
 |---|---|---|
 | Category Detail | `CategoryDetailActivity`, `CategoryDetailScreen`, `CategoryDetailHeroCard`, `CategorySpendingTrendInfo`, `CategoryTransactionRow` → `TransactionReviewSheet` | [category-detail](../category-detail/README.md) |
 | Transaction Edit | `TransactionEditActivity`, `TransactionEditScreen`, `TransactionEditDetailContent`, 기능별 `Transaction*Card`, `TransactionEditViewModel` | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
+| 더치페이 | `SplitBillListHost`와 `SelectablePaymentCard`에서 다중 선택. `SplitBillScreen`에서 인원·별명과 거래별 참여자를 변경하고, 미리보기에서 정산 금액을 편집한 뒤 `SplitBillShareButton`으로 텍스트 공유 | [history](../history/package-reference/03-rendering-action.md) |
 | Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력 조건과 원결제 필터, 전면 알림의 묶음 또는 월 누적 내역 표시. 월 누적 내역에서는 카테고리·가게명을 제목에 표시 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | `SmsSettingsActivity`, `SmsSettingsScreen`, `SmsSettingsMainContent`, `BlockedPhraseManageScreen`, `BlockedSenderManageScreen`, `ExcludedCardManageScreen` | [sms-settings](../sms-settings/README.md) |
 | AI Credit | `AiCreditActivity`, `AiCreditScreen`, AI credit repository state | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |
@@ -124,7 +125,8 @@ status: draft
 | `feature/home/ui/component/AiInsightCard.kt` | `AiInsightCard`, `AiCoachMascot` | 기존 선언 유지, 현재 홈 자동 표시 경로에서는 미호출 |
 | `feature/home/ui/component/EmptyExpenseSection.kt` | `EmptyExpenseSection` | 기존 빈 지출 표시 |
 | `feature/home/ui/component/SpendingTrendSection.kt` | `SpendingTrendSection` | 공통 차트 연결. 기본 `showCard = true`/`scaleToVisibleLines = false`/`inspectionPeriodStart = null`, HomePageContent만 false/true와 활성 페이지의 실제 회계 시작일 지정 |
-| `feature/history/ui/HistoryScreen.kt` | `HistoryScreen`, `rememberHistoryPagerState`, `TransactionListView` | 탭 진입·월 시작일 변경·기간 전환 시 최신 월 선택, 현재 필터/검색/보기, 날짜별 거래 행과 롱클릭 메뉴 연결. 검색어가 있을 때 빈 목록은 검색 결과 안내를 표시하고 월별 수집 CTA를 숨김 |
+| `feature/splitbill/ui/` | `SplitBillSelectionBar`, `MemberCountSection`, `SplitBillExpenseRow`, `SplitBillSummary`, `SplitBillNamesDialog`, `SplitBillParticipantsDialog`, `SplitBillAmountsDialog` | 목록 선택, 금액 분배, 편집 다이얼로그와 메시지 미리보기 |
+| `feature/history/ui/HistoryScreen.kt` | `HistoryScreen`, `rememberHistoryPagerState`, `TransactionListView` | 탭 진입·월 시작일 변경·기간 전환 시 최신 월 선택, 현재 필터/검색/보기, 날짜별 거래 행과 롱클릭 메뉴 연결. `HistoryPaymentSelectionMenu`는 선택·수정·삭제 작업을 연결한다. 검색어가 있을 때 빈 목록은 검색 결과 안내를 표시하고 월별 수집 CTA를 숨김 |
 | `feature/history/ui/HistoryHeader.kt` | `SearchBar`, `SearchSummary`, `HistoryTitleBar`, `PeriodSummaryCard`, `PeriodAmount`, `FilterTabRow`, `FilterActionButton` | 접히는 제목/월 요약과 고정 보기·필터 한 줄, 활성 조건명·별도 X 초기화 |
 | `feature/history/ui/HistoryScrollLayout.kt` | `HistoryScrollLayout` | 기존 월별 목록/달력의 nested scroll을 받아 요약만 접고 도구 행은 고정. 월/검색/탭 재클릭/FAB 복원 |
 | `feature/history/ui/HistoryCalendar.kt` | `rememberCalendarToday`, `BillingCycleCalendarView`, `CalendarDayCell`, `CalendarAmountText` | 복귀 시 오늘 날짜 갱신. 큰 글자에 맞춘 셀 높이·월 세로 스크롤. 7열 금액의 실제 폭을 측정해 부호·만/억 단위와 정확한 원 단위 접근성 설명을 보존 |

@@ -37,6 +37,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -184,6 +185,38 @@ class HistorySearchViewModelTest {
             assertEquals(51_000, page.monthlyIncomeTotal)
             assertTrue(page.expenses.isEmpty())
         }
+    }
+
+    @Test
+    fun splitBillRechecksSameMerchantIdsAcrossSearchSortAndMonth() = runBlocking<Unit>(Dispatchers.IO) {
+        val small = expense(2).copy(storeName = "합성식당", amount = 20_000)
+        val large = small.copy(id = 1, smsId = "search-1", amount = 80_000, dateTime = small.dateTime - 1)
+        expenses.insertAll(listOf(small, large))
+        startViewModel()
+        val month = awaitSearchPage("")
+        assertEquals(listOf(2L, 1L), month.expenses.map { it.id })
+
+        val selection = viewModel.splitBillSelection
+        onMain {
+            selection.toggle(requireNotNull(small.toSplitBillExpense(0)))
+            selection.toggle(requireNotNull(large.toSplitBillExpense(0)))
+            selection.edit()
+            viewModel.setSortOrder(SortOrder.AMOUNT_DESC)
+        }
+        val results = search("합성식당")
+        assertEquals(listOf(1L, 2L), results.expenses.map { it.id })
+        assertTrue(withContext(Dispatchers.Main) { viewModel.validateSplitBillForShare() })
+        assertEquals(listOf(2L, 1L), selection.expenses.keys.toList())
+
+        // The previous month has no matching payments. A still-open preview cannot share them.
+        onMain { viewModel.exitSearchMode() }
+        awaitSearchPage("")
+        onMain { viewModel.previousMonth() }
+        assertTrue(awaitSearchPage("").expenses.isEmpty())
+        assertFalse(withContext(Dispatchers.Main) { viewModel.validateSplitBillForShare() })
+        assertFalse(selection.isEditing)
+        assertTrue(selection.expenses.isEmpty())
+        assertEquals(100_000, database.expenseDao().getAllExpensesOnce().sumOf { it.amount })
     }
 
     @Test

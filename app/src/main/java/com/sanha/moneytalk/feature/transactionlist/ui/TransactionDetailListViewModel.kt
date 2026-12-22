@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import com.sanha.moneytalk.feature.splitbill.data.SplitBillSourceCheck
+import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
 import javax.inject.Inject
 
 private const val EXTRA_DATE = "extra_date"
@@ -54,6 +56,24 @@ class TransactionDetailListViewModel @Inject constructor(
     private val smsExclusionRepository: SmsExclusionRepository,
     private val dataRefreshEvent: DataRefreshEvent
 ) : ViewModel() {
+
+    internal val splitBillSelection = SplitBillSelection()
+    private val splitBillSource = SplitBillSourceCheck(
+        expenseRepository, incomeRepository, smsExclusionRepository, ownedCardRepository
+    )
+
+    internal suspend fun validateSplitBillForShare(): Boolean {
+        val snapshot = splitBillSelection.expenses
+        val latest = splitBillSource.read(snapshot.keys) {
+            uiState.value.takeUnless { it.isLoading }?.items?.asSequence()
+                ?.filterIsInstance<TransactionDetailListItem.Expense>()?.map { it.expense }
+        }
+        if (!splitBillSelection.isEditing || splitBillSelection.expenses !== snapshot) return false
+        val verified = splitBillSelection.applyShareCheck(latest)
+        if (!verified) loadTransactions()
+        return verified
+    }
+
 
     private val dateString: String =
         savedStateHandle[EXTRA_DATE] ?: ""

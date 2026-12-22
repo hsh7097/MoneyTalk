@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="split_bill_title">Split bill</string>
+    <string name="split_bill_preview">Share preview</string>
+    <string name="split_bill_member_count_label">People, including you</string>
+    <string name="split_bill_member_count">%1$d people</string>
+    <string name="split_bill_fewer">Remove a person</string>
+    <string name="split_bill_more">Add a person</string>
+    <string name="split_bill_edit_names">Edit names</string>
+    <string name="split_bill_payments">Payments to split</string>
+    <string name="split_bill_all_members">Everyone · %1$d people</string>
+    <string name="split_bill_edit_participants">Change participants</string>
+    <string name="split_bill_edit_amounts">Edit split amounts</string>
+    <string name="split_bill_amount_note">Enter the amounts to split. Your ledger keeps the original payment amounts.</string>
+    <string name="split_bill_need_member">Select at least one person for each payment.</string>
+    <string name="split_bill_invalid_amounts">Use whole amounts of at least 1 won. Check the amounts and their total.</string>
+    <string name="split_bill_empty">Select a payment to split.</string>
+    <string name="split_bill_receivable">Amount to receive</string>
+    <string name="split_bill_totals">Total paid %1$s / Your share %2$s</string>
+    <string name="split_bill_share_kakao">Share to KakaoTalk</string>
+    <string name="split_bill_kakao_unavailable">KakaoTalk is unavailable</string>
+    <string name="split_bill_fallback_choices">Copy the message or share it through another app.</string>
+    <string name="split_bill_no_share_app">No sharing app is available. Copy the message instead.</string>
+    <string name="split_bill_copy">Copy</string>
+    <string name="split_bill_other_app">Share via another app</string>
+    <string name="split_bill_copied">Split bill message copied.</string>
+</resources>
