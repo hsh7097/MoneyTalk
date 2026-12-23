@@ -9,11 +9,15 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.TextView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,6 +100,37 @@ class SpendingAlertNavigationTest {
         assertNotEquals(popupTask, detailTask)
         back()
         assertHome(detailTask)
+    }
+
+    @Test fun popupExpenseSplitsOnlyTheChosenAmountAndReturnsThroughDetailToHome() {
+        val id = expense("Partial split QA", 80_000)
+        val original = runBlocking { dao.getExpenseById(id) }
+        openPopup(id)
+        val detail = editing(id)
+        val taskId = detail.taskId
+        fun waitForTag(tag: String) = compose.waitUntil(60_000) {
+            compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+        waitForTag("detail_split_bill")
+        compose.onNodeWithTag("detail_split_bill").performClick()
+        waitForTag("split_bill_editor")
+        compose.onNodeWithText(context.getString(R.string.split_bill_preview)).performClick()
+        waitForTag("split_bill_message")
+        compose.onNodeWithText(context.getString(R.string.split_bill_edit_amounts)).performClick()
+        compose.onNodeWithTag("split_bill_amount_$id").performTextReplacement("30000")
+        compose.onNodeWithText(context.getString(R.string.common_apply)).performClick()
+        val message = compose.onNodeWithTag("split_bill_message").fetchSemanticsNode()
+            .config[SemanticsProperties.Text].single().text
+        assertTrue(message.contains("Partial split QA"))
+        assertTrue(message.contains("정산 대상 합계 30,000원 / 정산 내 몫 15,000원"))
+        compose.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick()
+        waitForTag("split_bill_editor")
+        back()
+        waitForTag("detail_split_bill")
+        assertSame(detail, editing(id))
+        assertEquals(original, runBlocking { dao.getExpenseById(id) })
+        back()
+        assertHome(taskId)
     }
 
     @Test fun foregroundHistoryPopupResetsTheTabAndCloseReturnsToSameHome() {
