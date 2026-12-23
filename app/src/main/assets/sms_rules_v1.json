@@ -1,6 +1,22 @@
 {
   "version": 1,
   "sms_rules": {
+    "15662566": {
+      "expense": {
+        "25cbfd669b1e35729a0bed22": {
+          "type": "expense",
+          "priority": 910,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<date>20\\d{2}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*출금\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h*\\n\\h*(?:잔액\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h*\\n\\h*)?(?:01[016789]\\d{7,8}(?=SKT|KTF|LGT|KT|LGU\\+))?(?<merchant>\\S[^\\r\\n]{0,29}?)\\h*\\n\\h*\\d{3}\\*{3}\\d{4,8}\\h*\\n\\h*(?<card>기업)(?:은행)?\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      }
+    },
     "15885000": {
       "debit": {
         "8a2aba3b5ee07821cc1a05b6": {
@@ -301,6 +317,18 @@
         }
       },
       "expense": {
+        "791ca8719043e9bfb137f7a1": {
+          "type": "expense",
+          "priority": 920,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>현대)\\h+[\\p{L}\\d-]{1,16}(?:\\h+[\\p{L}\\d-]{1,16}){0,2}\\h+승인\\h*\\n\\h*[가-힣A-Za-z*]{2,16}\\h*\\n\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h+(?:일시불|\\d{1,2}개월)\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*(?<merchant>\\S[^\\r\\n]{0,29}?)\\h*\\n\\h*누적\\h*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "22b7188076745cc15ace88dd": {
           "type": "expense",
           "priority": 940,
@@ -340,6 +368,32 @@
       }
     },
     "15447200": {
+      "payment": {
+        "5b06bdbecdd249c3e21a376e": {
+          "type": "payment",
+          "priority": 900,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?\\[(?<card>신한)체크승인\\]\\h+[가-힣A-Za-z*]{2,16}\\([\\d*]{4}\\)\\h+(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h+\\(금액\\)\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h+(?<merchant>\\S[^\\r\\n]{0,29}?)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
+        "7d95a9370d9e61fff8fe2c61": {
+          "type": "payment",
+          "priority": 855,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>신한카드)\\([\\d*]{4}\\)승인\\h+[가-힣A-Za-z*]{2,16}님\\h+(?<merchant>\\S[^\\r\\n]{0,29}?)\\h+(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h+정상\\h*승인(?:\\h*되었습니다\\.?)?\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      },
       "cancel": {
         "deefacea809722184598a01b": {
           "type": "cancel",
@@ -590,6 +644,20 @@
       }
     },
     "15889955": {
+      "payment": {
+        "68fb67e08adc17a245fc0ec5": {
+          "type": "payment",
+          "priority": 920,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?:●\\h*우리카드\\h+이용안내\\h*\\n\\h*)?(?<card>우리(?:카드)?)\\([\\d*]{4}\\)체크승인\\h*\\n\\h*[가-힣A-Za-z*]{2,16}님\\h*\\n\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원(?:\\h+일시불)?\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*(?:(?:지급가능액\\h*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원|POINT\\h*(?:\\d{1,3}(?:,\\d{3})+|\\d+)점\\h*사용)\\h*\\n\\h*)?(?<merchant>\\S[^\\r\\n]{0,29}?)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        }
+      },
       "expense": {
         "7395637b7244f51e324822ca": {
           "type": "expense",
@@ -763,6 +831,18 @@
     },
     "15881600": {
       "expense": {
+        "a5168320f1daca1c437188f6": {
+          "type": "expense",
+          "priority": 875,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>NH(?:농협)?카드)\\d\\*\\d\\*승인\\h*\\n\\h*[가-힣A-Za-z*]{2,16}\\h+(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h+체크\\h*\\n\\h*NH포인트\\h*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*적립예정\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*(?<merchant>\\S[^\\r\\n]{0,29}?)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "c46a6a76b4c357e3256a8f58": {
           "type": "expense",
           "priority": 930,
@@ -829,6 +909,30 @@
     },
     "15882100": {
       "expense": {
+        "95c3e43dd51662faf9392593": {
+          "type": "expense",
+          "priority": 920,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>농협)\\h*출금\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h+\\d{3}-\\d{2}-\\*{4}\\d{2}\\h+(?<merchant>\\S[^\\r\\n]{0,29}?)\\h+잔액\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
+        "0d1b0ad88722dcf30253bc2d": {
+          "type": "expense",
+          "priority": 920,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>농협)\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h+\\d{3}-\\d{2}-\\*{4}\\d{2}\\h+자동출금\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\((?<merchant>\\S[^\\r\\n]{0,29}?)\\)\\h+잔액\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "cb3d3557b756915e5e8c8103": {
           "type": "expense",
           "priority": 910,
@@ -857,6 +961,18 @@
     },
     "18001111": {
       "expense": {
+        "0b8e799af3ccf1be519a21ff": {
+          "type": "expense",
+          "priority": 925,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?금액\\h*\\n\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h*\\n\\h*카드\\h*\\n\\h*(?<card>하나)[\\d*]{4}\\h*\\n\\h*회원명\\h*\\n\\h*[가-힣A-Za-z*]{2,16}\\h*\\n\\h*거래구분\\h*\\n\\h*(?:일시불|\\d{1,2}개월)\\h*\\n\\h*거래시간\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*사용처\\h*\\n\\h*(?<merchant>\\S[^\\r\\n]{0,29}?)\\h*\\n\\h*가능액\\h*\\n\\h*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "5bef52a9f844cbfc0339c1ac": {
           "type": "expense",
           "priority": 930,
@@ -955,6 +1071,30 @@
     },
     "15884000": {
       "expense": {
+        "0c096c9bbc760698ee625874": {
+          "type": "expense",
+          "priority": 910,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>(?:[가-힣A-Za-z]{2,8}BC|BC바로))\\([\\d*]{4}\\)\\h*\\n\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h+체크\\h*\\n\\h*(?:\\{\\{[A-Za-z_]{1,24}\\}\\}\\h*\\n\\h*)?[가-힣A-Za-z*]{2,16}님\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*(?<merchant>\\S[^\\r\\n]{0,29}?)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
+        "d04cce95016a3b928c7d5555": {
+          "type": "expense",
+          "priority": 900,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>(?:[가-힣A-Za-z]{2,8}BC|BC바로))\\([\\d*]{4}\\)\\h*\\n\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h+사용\\h*\\n\\h*(?:\\{\\{[A-Za-z_]{1,24}\\}\\}\\h*\\n\\h*)?[가-힣A-Za-z*]{2,16}님\\h*\\n\\h*(?:일시불|\\d{1,2}개월)\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*총누적\\h*\\n\\h*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h*\\n\\h*(?<merchant>\\S[^\\r\\n]{0,29}?)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "1565223af5283ac74b5f60f6": {
           "type": "expense",
           "priority": 920,
@@ -971,6 +1111,18 @@
     },
     "15446200": {
       "expense": {
+        "21cae2c42f569b6eb647c8ec": {
+          "type": "expense",
+          "priority": 850,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?출금\\h*\\n\\h*(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\h*\\n\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*\\n\\h*계좌\\h*\\n\\h*\\d{3,9}\\*{2,5}\\d{1,4}\\h*\\n\\h*내용\\h*\\n\\h*(?<merchant>\\S[^\\r\\n]{0,29}?)\\h*\\n\\h*메모\\h*\\n\\h*잔액\\h*\\n\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "0d149abfd63bb02706af8c69": {
           "type": "expense",
           "priority": 915,
@@ -1003,6 +1155,18 @@
     },
     "15999000": {
       "expense": {
+        "32001348d94dd72675cbc659": {
+          "type": "expense",
+          "priority": 910,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?<(?<card>새마을금고)>\\h*\\d{3,6}\\*{2,5}\\d{1,4}\\h+(?<merchant>\\S[^\\r\\n]{0,29}?)\\h+출금\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*(?:원\\h*)?\\h+잔액\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h+(?<date>(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])\\h+(?:[01]\\d|2[0-3]):[0-5]\\d)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "01bb9b9616169381fa57cc4b": {
           "type": "expense",
           "priority": 870,
@@ -1019,6 +1183,18 @@
     },
     "15778000": {
       "expense": {
+        "da82903064bf614b72e6bef3": {
+          "type": "expense",
+          "priority": 890,
+          "bodyRegex": "(?s)\\A\\s*(?:\\[Web발신\\]\\s*)?(?<card>신한)(?<date>(?:0[1-9]|1[0-2])월(?:0[1-9]|[12]\\d|3[01])일(?:[01]\\d|2[0-3])시[0-5]\\d분)\\[\\d{8,14}\\]출금\\h*(?<amount>(?:\\d{1,3}(?:,\\d{3})+|\\d+))\\h*원\\h+잔액\\h*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\h*원\\h+(?<merchant>\\S[^\\r\\n]{0,29}?)\\s*\\z",
+          "amountGroup": "amount",
+          "storeGroup": "merchant",
+          "cardGroup": "card",
+          "dateGroup": "date",
+          "status": "ACTIVE",
+          "source": "asset",
+          "version": 1
+        },
         "0d73ae30f1db0fb523704abe": {
           "type": "expense",
           "priority": 930,

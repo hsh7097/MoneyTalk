@@ -181,7 +181,7 @@ class SmsInstantProcessor @Inject constructor(
 
         return try {
             // 6. 수입/지출 분류
-            val (smsType, _) = incomeFilter.classify(body)
+            val (smsType, _) = incomeFilter.classify(body, address)
 
             when (smsType) {
                 SmsType.PAYMENT -> processExpense(

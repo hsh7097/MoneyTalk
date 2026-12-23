@@ -11,6 +11,7 @@ import com.sanha.moneytalk.core.util.StatsExclusionClassifier
 object SmsNonTransactionNoticeFilter {
 
     private val aggregateSummaryPatterns = listOf(
+        Regex("""후불하이패스\s*사용\s*합계\s*[\d,]+\h*원"""),
         Regex(
             pattern = """(?=.*(?:교통카드|교통[-\s]?버스|후불하이패스))(?=.*(?:\d+|\{N\})\s*건).*""",
             options = setOf(RegexOption.DOT_MATCHES_ALL)
@@ -28,6 +29,10 @@ object SmsNonTransactionNoticeFilter {
     private val noticePatterns = listOf(
         // 지원금 사용 등으로 실제 카드 청구나 계좌 출금이 없는 경우.
         Regex("""(?:신용카드\s*대금\s*미청구|체크카드\s*계좌\s*미출금)"""),
+        Regex("""\[NH농협카드]\h+[^\r\n]+지원금\h*사용안내\s+사용금액\h*[:：]"""),
+        Regex("""우리카드\([\d*]{4}\)매출접수\s+\S+님\s+[\d,]+\h*원\s+\(\d{1,2}월\d{1,2}일\h*기준\)"""),
+        Regex("""\d{1,2}월\h*\d{1,2}일\h*출금됩니다"""),
+        Regex("""\[신한체크승인][^\r\n]*\(금액\)[^\r\n]*사용요청건"""),
         Regex(
             pattern = """(?<![\d,])0\s*원\s*(?:승인|결제|사용)"""
         ),

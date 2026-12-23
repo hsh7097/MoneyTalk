@@ -92,14 +92,21 @@ class SmsSyncCoordinator @Inject constructor(
         onProgress?.invoke(SmsPipeline.STEP_FILTER, "문자 분류 준비 중...", 0, smsList.size)
         // 수신함 조회 이후나 대기열에 들어간 뒤 차단된 번호도 외부 보완 전에 제외한다.
         val blocked = blockedSenders.getBlockedAddressSet()
-        val filtered = preFilter.filter(smsList.filterNot { SmsFilter.shouldSkipBySender(it.address, it.body, blocked) })
+        val allowed = smsList.filterNot { SmsFilter.shouldSkipBySender(it.address, it.body, blocked) }
+        val notices = mutableMapOf<String, SmsTransactionNotice>()
+        val filtered = preFilter.filter(allowed) { input, notice ->
+            if (incomeFilter.excludedKeyword(input.body.lowercase()) == null) {
+                notices[input.id] = notice
+            }
+        }
         MoneyTalkLogger.i("Step0 PreFilter: ${smsList.size}건 → ${filtered.size}건")
 
         if (filtered.isEmpty()) {
             return SyncResult(
                 expenses = emptyList(),
                 incomes = emptyList(),
-                stats = SyncStats(totalInput = smsList.size, skipped = smsList.size)
+                stats = SyncStats(totalInput = smsList.size, skipped = smsList.size),
+                notices = notices
             )
         }
 
@@ -176,7 +183,8 @@ class SmsSyncCoordinator @Inject constructor(
         return SyncResult(
             expenses = expenses,
             incomes = incomeCandidates,
-            stats = stats
+            stats = stats,
+            notices = notices
         )
     }
 

@@ -513,6 +513,163 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
     }
 
     @Test
+    fun issuerReceiptsKeepTheMerchantAndTransactionAmountOffline() = runBlocking {
+        val receipts = listOf(
+            "15776200" to "현대 X SAMPLE 승인\n김*수\n12,300원 3개월\n04/24 13:45\n가상상점\n누적123,000원",
+            "15882100" to "농협 출금12,300원\n04/24 13:45 123-45-****67 가상상점 잔액98,700원",
+            "15882100" to "농협04/24 13:45 123-45-****67 자동출금12,300원(가상상점) 잔액-98,700원",
+            "18001111" to "금액\n12,300원\n카드\n하나1234\n회원명\n김*수\n거래구분\n일시불\n거래시간\n04/24 13:45\n사용처\n가상상점\n가능액\n860,000원",
+            "15999000" to "<새마을금고>123456**7 가상상점　 출금12,300 잔액98,700원 04/24 13:45",
+            "15447200" to "[신한체크승인] 김*수(1234) 04/24 13:45 (금액)12,300원 가상상점",
+            "15778000" to "신한04월24일13시45분[123456789012]출금 12300원 잔액 98700원 가상상점",
+            "15662566" to "2026/04/24 13:45\n출금 12,300원\n잔액 98,700원\n가상상점\n123***45678\n기업",
+            "15889955" to "● 우리카드 이용안내\n우리카드(1234)체크승인\n김*수님\n12,300원\n04/24 13:45\nPOINT300점 사용\n가상상점",
+            "15889955" to "우리(1234)체크승인\n김*수님\n12,300원\n04/24 13:45\n지급가능액 98,700원\n가상상점",
+            "15884000" to "IBK기업BC(1234)\n12,300원 체크\n김*수님\n04/24 13:45\n가상상점",
+            "15884000" to "BC바로(1234)\n12,300원 사용\n{{EXAMPLE}}\n김*수님\n일시불\n04/24 13:45\n총누적\n123,000원\n가상상점",
+            "15881600" to "NH카드1*2*승인\n김*수 12,300원 체크\nNH포인트 330적립예정\n04/24 13:45\n가상상점",
+            "15446200" to "출금\n04/24 13:45\n12,300\n계좌\n123456789***0\n내용\n가상상점\n메모\n잔액\n98,700",
+            "15447200" to "신한카드(1234)승인 김*수님 가상상점 12,300원 정상승인 되었습니다."
+        )
+        val inputs = receipts.mapIndexed { index, (sender, body) ->
+            SmsInput("issuer-$index", "[Web발신]\r\n" + body.replace("\n", "\r\n"), "+82 $sender", sampleTimestamp())
+        }
+        val extractor = StubExtractor(unavailable = true)
+        val result = coordinator(blockedSenders(), extractor).process(inputs)
+        assertEquals(inputs.map { it.id }, result.expenses.map { it.input.id })
+        val memo = inputs.single { it.address.endsWith("15446200") }
+        val filter = SmsIncomeFilter()
+        assertEquals(SmsType.PAYMENT, filter.classify(memo.body, memo.address).first)
+        assertEquals(SmsType.SKIP, filter.classify(memo.body, "15341234").first)
+        filter.setUserExcludeKeywords(setOf("가상상점"))
+        assertEquals(SmsType.SKIP, filter.classify(memo.body, memo.address).first)
+        assertEquals(inputs.size, result.stats.fastPathMatchCount)
+        assertEquals(0, extractor.representativeCalls + extractor.batchCalls + extractor.regexCalls)
+        result.expenses.forEach { parsed ->
+            val expectedTime = if (parsed.input == inputs.last()) "00:00" else "13:45"
+            assertEquals(parsed.input.id, 12_300, parsed.analysis.amount)
+            assertEquals(parsed.input.id, "가상상점", parsed.analysis.storeName)
+            assertEquals(parsed.input.id, "2026-04-24 $expectedTime", parsed.analysis.dateTime)
+        }
+        val invalid = inputs.flatMap { input ->
+            listOf(
+                input.copy(address = "15341234"),
+                input.copy(body = input.body.replace("가상상점", "")),
+                input.copy(body = input.body.replace("가상상점", "1234567890")),
+                input.copy(body = input.body.replace("가상상점", "승인거절")),
+                input.copy(body = input.body.replace(Regex("12,?300(?!0)"), "0"))
+            )
+        }
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val unexpected = matcher.matchPaymentCandidates(invalid).matched.map { it.input.id }
+        assertTrue("unexpected receipt IDs $unexpected", unexpected.isEmpty())
+    }
+
+    @Test
+    fun noticesPreserveFieldsWithoutCreatingChargesOrTriggeringExternalExtraction() = runBlocking {
+        val voucher = SmsInput(
+            "voucher", "[예시상품권 안내]\n12,300원 사용\n04/24 13:45\n가상상점\n※신용카드 대금 미청구",
+            "15881688", sampleTimestamp()
+        )
+        val subsidy = SmsInput(
+            "subsidy", "[Web발신]\r\n[NH농협카드] 예시 지원금 사용안내\r\n사용금액: 12,300원\r\n남은금액: 87,000원\r\n가상상점",
+            "+82 1588-1600", sampleTimestamp()
+        )
+        val slip = SmsInput(
+            "slip", "● 우리카드 이용안내\n우리카드(1234)매출접수\n김*수님\n12,300원\n(04월24일기준)\n가상상점",
+            "15889955", sampleTimestamp()
+        )
+        val declined = SmsInput(
+            "declined", "하나1234 김*수 12,300원 04/24 13:45 가상상점 승인오류:한도초과",
+            "18001111", sampleTimestamp()
+        )
+        val request = SmsInput(
+            "request", "[신한체크승인] 김*수(1234) 04/24 13:45 (금액)12,300원 Point사용요청건 가상상점",
+            "15447200", sampleTimestamp()
+        )
+        val scheduled = SmsInput(
+            "scheduled", "김*수님 렌트료 12,300원(3회차/총12회)이 04월25일 출금됩니다. 가상상점",
+            "15448600", sampleTimestamp()
+        )
+        val receipts = listOf(voucher, subsidy, slip, declined, request, scheduled)
+        val blocked = blockedSenders()
+        val extractor = StubExtractor(unavailable = true)
+        val coordinator = coordinator(blocked, extractor)
+        val result = coordinator.process(receipts)
+        assertEquals(
+            mapOf(
+                "voucher" to SmsTransactionNotice(SmsTransactionNotice.Kind.VOUCHER, "가상상점", 12_300),
+                "subsidy" to SmsTransactionNotice(SmsTransactionNotice.Kind.SUBSIDY, "가상상점", 12_300),
+                "slip" to SmsTransactionNotice(SmsTransactionNotice.Kind.CARD_PRESENTMENT, "가상상점", 12_300),
+                "declined" to SmsTransactionNotice(SmsTransactionNotice.Kind.DECLINED, "가상상점", 12_300),
+                "request" to SmsTransactionNotice(SmsTransactionNotice.Kind.POINT_REQUEST, "가상상점", 12_300),
+                "scheduled" to SmsTransactionNotice(SmsTransactionNotice.Kind.SCHEDULED_DEBIT, "가상상점", 12_300)
+            ), result.notices
+        )
+        assertEquals(receipts.size, result.stats.skipped)
+        assertTrue(result.expenses.isEmpty() && result.incomes.isEmpty())
+        val payment = SmsInput("paid", "현대 예시 승인\n김*수\n12,300원 일시불\n04/24 13:45\n가상상점\n누적50,000원", "15776200", sampleTimestamp())
+        val mixed = coordinator.process(receipts + payment)
+        assertEquals(listOf(payment), mixed.expenses.map { it.input })
+        assertEquals(result.notices, mixed.notices)
+        receipts.forEach { input ->
+            assertEquals(SmsType.SKIP, AppNotificationTypeClassifier.classify(input.body))
+            assertEquals(SmsType.SKIP, SmsIncomeFilter().classify(input.body).first)
+            assertTrue(SmsPreFilter().isObviouslyNonPayment(input.body))
+            val invalid = listOf(
+                input.copy(address = "15341234"),
+                input.copy(body = input.body.replace("12,300원", "0원")),
+                input.copy(body = input.body.replace("가상상점", "1234567890")),
+                input.copy(body = input.body.replace("가상상점", "승인취소")),
+                input.copy(body = input.body.replace("가상상점", "잔액 9,000원"))
+            )
+            val rejected = coordinator.process(invalid)
+            assertTrue(rejected.notices.isEmpty() && rejected.expenses.isEmpty() && rejected.incomes.isEmpty())
+        }
+        blocked.addBlockedSender("15881600")
+        assertTrue(coordinator.process(listOf(subsidy)).notices.isEmpty())
+        coordinator.setUserExcludeKeywords(setOf("가상상점"))
+        assertTrue(coordinator.process(receipts).notices.isEmpty())
+        assertEquals(0, extractor.representativeCalls + extractor.batchCalls + extractor.regexCalls)
+    }
+
+    @Test
+    fun emptyOrNumericMerchantCannotTurnIntoAHeaderOrCustomerName() = runBlocking {
+        val receipts = listOf(
+            "15447200" to "[신한체크승인] 김*수(1234) 04/24 13:45 12,300원 가상상점  잔액98,700원",
+            "15993333" to "[카카오뱅크]\n김*수(1234)\n04/24 13:45\n출금 12,300원\n가상상점    \n잔액 -98,700원",
+            "15881688" to "KB국민카드1234승인\n김*수님\n12,300원 일시불\n04/24 13:45\n가상상점\n누적98,700원"
+        )
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val inputs = receipts.mapIndexed { i, (sender, body) ->
+            SmsInput("merchant-$i", "[Web발신]\n$body", sender, sampleTimestamp())
+        }
+        assertEquals(inputs, matcher.matchPaymentCandidates(inputs).matched.map { it.input })
+        val invalid = inputs.flatMap { input ->
+            listOf("", "01012345678", "SMS123***4567", "상점010-1234-5678").map {
+                input.copy(body = input.body.replace("가상상점", it))
+            }
+        }
+        assertEquals(invalid, matcher.matchPaymentCandidates(invalid).unmatched)
+    }
+
+    @Test
+    fun compactReceiptsRejectIdentifiersAsMerchantsAndRetainCardDebitDescriptions() = runBlocking {
+        val bank = "2025/12/31 23:55\n출금 3,400원\n%s\n123***45678\n기업"
+        val shinhan = "신한04월24일13시45분[123456789012]출금 3400원 잔액 98700원 "
+        val inputs = listOf("01000000000SKT", "비씨카드출금", "123456789012").mapIndexed { i, label ->
+            SmsInput("debit-$i", bank.format(label), "15662566", sampleTimestamp())
+        } + listOf("SMS123***567", "123456789012", "잔액 1,000원").mapIndexed { i, label ->
+            SmsInput("no-store-$i", shinhan + label, "15778000", sampleTimestamp())
+        }
+        val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
+        val result = matcher.matchPaymentCandidates(inputs)
+        assertEquals(listOf("SKT", "비씨카드출금"), result.matched.map { it.analysis.storeName })
+        assertTrue(result.matched.all { it.analysis.dateTime == "2025-12-31 23:55" && it.analysis.amount == 3400 })
+        assertEquals(inputs.drop(2), result.unmatched)
+    }
+
+    @Test
     fun bankRulesHandleCountryPrefixesWithoutRewritingStoredIdsOrTreatingOtherSendersAsBanks() {
         val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
         val bank = "[KB]04/24 14:30\n123456**789\n푸른서점\n체크카드출금\n19,800\n잔액1,080,454"
