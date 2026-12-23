@@ -35,13 +35,6 @@ class SmsRegexRuleMatcher @Inject constructor(
     )
 
     companion object {
-        private val BANK_TAG_PATTERN = Regex(
-            """\[(KB|신한카드|신한|우리|하나|삼성카드|삼성|현대카드|현대|스마일카드|스마일|롯데카드|롯데|IBK|NH|농협|BC|카카오뱅크|토스뱅크|토스|SC|씨티|수협|대구|부산|광주|전북|경남|제주)\]"""
-        )
-        private val STORE_NUMBER_ONLY_PATTERN = Regex("""^[\d,.:/\-\s]+$""")
-        private val STORE_DATE_OR_TIME_PATTERN =
-            Regex("""^(?:\d{1,2}[/.-]\d{1,2}(?:\s+\d{1,2}:\d{2})?|\d{1,2}:\d{2})$""")
-        private val DEBIT_LINE_PATTERN = Regex("""(?:^|\n)출금(?:\n|$)""")
         private val WON_GAP = Regex("""(?<=\d)\h+(?=원(?![가-힣]))""")
         private const val DEBIT_FALLBACK_STORE_NAME = "계좌출금"
         private const val MAX_ACTIVE_RULES_PER_TYPE = 5
@@ -339,7 +332,7 @@ class SmsRegexRuleMatcher @Inject constructor(
                 // 독립된 가맹점 행이다. 상호의 일부가 승인/할부 등이어도 카드 헤더로 대체하지 않는다.
                 rawStore.takeIf {
                     it.isNotBlank() && it !in STORE_INVALID_KEYWORDS && !it.contains('{') &&
-                        !STORE_NUMBER_ONLY_PATTERN.matches(it) && !STORE_DATE_OR_TIME_PATTERN.matches(it)
+                        !SmsMatchPatterns.isNumberOnly(it) && !SmsMatchPatterns.isDateOrTime(it)
                 }
             } else {
                 normalizeStoreCandidate(sanitizeStoreCandidate(rawStore), normalizedBody)
@@ -358,7 +351,7 @@ class SmsRegexRuleMatcher @Inject constructor(
             val cardName = extractGroupValue(match, rule.cardGroup)
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
-                ?: extractBankTagFromBody(normalizedBody)
+                ?: SmsMatchPatterns.extractBankTag(normalizedBody)
                 ?: "기타"
 
             val dateTime = extractDateTime(match, normalizedBody, input.date, rule.dateGroup)
@@ -513,7 +506,7 @@ class SmsRegexRuleMatcher @Inject constructor(
             val cardName = extractGroup1(cardPattern, normalizedBody)
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
-                ?: extractBankTagFromBody(normalizedBody)
+                ?: SmsMatchPatterns.extractBankTag(normalizedBody)
                 ?: pattern.parsedCardName.ifBlank { "기타" }
 
             if (!preview) smsPatternDao.incrementMatchCount(pattern.id)
@@ -623,16 +616,11 @@ class SmsRegexRuleMatcher @Inject constructor(
             .trim()
     }
 
-    private fun extractBankTagFromBody(body: String): String? {
-        val match = BANK_TAG_PATTERN.find(body) ?: return null
-        return match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }
-    }
-
     private fun isValidStoreCandidate(value: String): Boolean {
         if (value.isBlank()) return false
         if (value.length > 30) return false
         if (value.contains("{")) return false
-        if (STORE_NUMBER_ONLY_PATTERN.matches(value)) return false
+        if (SmsMatchPatterns.isNumberOnly(value)) return false
         if (value in STORE_VALID_SERVICE_LABELS) return true
         // ‘인쇄’의 첫 글자가 앞 음절과 합쳐져 ‘승인’으로 오인되는 경우를 제외한다.
         val keywordText = value.replace("인쇄", " ")
@@ -766,10 +754,10 @@ class SmsRegexRuleMatcher @Inject constructor(
      */
     private fun normalizeDebitStoreCandidate(value: String, body: String): String? {
         if (value.isBlank()) return null
-        if (!DEBIT_LINE_PATTERN.containsMatchIn(body)) return null
+        if (!SmsMatchPatterns.hasDebitLine(body)) return null
         if (value.contains("{")) return null
-        if (STORE_DATE_OR_TIME_PATTERN.matches(value)) return null
-        if (STORE_NUMBER_ONLY_PATTERN.matches(value)) return DEBIT_FALLBACK_STORE_NAME
+        if (SmsMatchPatterns.isDateOrTime(value)) return null
+        if (SmsMatchPatterns.isNumberOnly(value)) return DEBIT_FALLBACK_STORE_NAME
         if (value.contains("입출통지")) return DEBIT_FALLBACK_STORE_NAME
         if (STORE_INVALID_KEYWORDS.any { value.contains(it) }) return DEBIT_FALLBACK_STORE_NAME
         return value
