@@ -3,6 +3,11 @@ package com.sanha.moneytalk.feature.transactionactions.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sanha.moneytalk.R
+import com.sanha.moneytalk.core.model.CategoryType
+import com.sanha.moneytalk.feature.splitbill.ui.SelectedListRow
+import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
+import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionAction
+import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionResult
 import com.sanha.moneytalk.feature.transactionactions.data.TransactionQuickActionService
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionQuickUpdateResult
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
@@ -27,6 +32,40 @@ class TransactionQuickActionViewModel @Inject constructor(
     val completedMessages = messages.receiveAsFlow()
     private var loadJob: Job? = null
     private var loadGeneration = 0L
+
+    internal suspend fun categoriesForBulk(type: CategoryType) = service.categories(type)
+
+    internal fun applyBulk(
+        selection: SplitBillSelection,
+        expected: Map<TransactionTarget, SelectedListRow>,
+        action: BulkTransactionAction,
+        visible: Map<TransactionTarget, SelectedListRow>?,
+        onReload: () -> Unit
+    ) {
+        if (!selection.beginBulk(expected, visible)) return
+        viewModelScope.launch {
+            try {
+                when (val result = service.applyBulk(expected.values.map { it.source }, action)) {
+                    is BulkTransactionResult.Applied -> {
+                        selection.finishBulk()
+                        messages.send(if (result.count == 0) R.string.bulk_unchanged else R.string.bulk_done)
+                    }
+                    BulkTransactionResult.Stale -> {
+                        selection.finishBulk(R.string.bulk_stale, stale = true)
+                        onReload()
+                    }
+                    BulkTransactionResult.Unsupported -> selection.finishBulk(R.string.bulk_unsupported)
+                    BulkTransactionResult.InvalidCategory -> selection.finishBulk(R.string.quick_transaction_invalid_category)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                selection.finishBulk(R.string.quick_transaction_save_failed)
+            } finally {
+                if (selection.isSaving) selection.finishBulk(R.string.bulk_stale, stale = true)
+            }
+        }
+    }
 
     fun open(target: TransactionTarget) {
         if (_uiState.value.isSaving) return

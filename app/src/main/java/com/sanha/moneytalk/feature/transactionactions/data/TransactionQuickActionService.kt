@@ -13,6 +13,10 @@ import com.sanha.moneytalk.core.sms.DeletedSmsTracker
 import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
+import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionAction
+import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionResult
+import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
+import com.sanha.moneytalk.feature.transactionactions.model.bulkCapabilities
 import com.sanha.moneytalk.feature.transactionactions.model.QuickTransaction
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionQuickPatch
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionQuickUpdateResult
@@ -26,7 +30,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** 한 거래의 빠른 수정/삭제만 담당한다. 거래처 규칙, 분류 학습, 다른 거래는 수정하지 않는다. */
+/** 사용자가 선택한 거래의 빠른 수정 및 삭제. 거래처 규칙과 분류 학습은 변경하지 않는다. */
 @Singleton
 class TransactionQuickActionService @Inject constructor(
     private val database: AppDatabase,
@@ -69,6 +73,78 @@ class TransactionQuickActionService @Inject constructor(
         result
     }
 
+    /** 선택 시점의 원본과 현재 보이는 행을 모두 재검사하고 하나의 트랜잭션에 반영한다. */
+    suspend fun applyBulk(
+        rows: Collection<SelectedTransaction>,
+        action: BulkTransactionAction
+    ): BulkTransactionResult = withContext(Dispatchers.IO) {
+        if (rows.isEmpty()) return@withContext BulkTransactionResult.Unsupported
+        val distinct = rows.distinct()
+        if (distinct.any { it.target.id <= 0L } || distinct.distinctBy { it.target }.size != distinct.size) {
+            return@withContext BulkTransactionResult.Stale
+        }
+        val selection = BulkSelection(distinct)
+        currentCoroutineContext().ensureActive()
+        if (action == BulkTransactionAction.Delete) {
+            val result = withContext(NonCancellable) { deleteBulk(selection) }
+            currentCoroutineContext().ensureActive()
+            return@withContext result
+        }
+        val result = database.withTransaction {
+            if (!selection.matchesVisibleRows(database, incomeRepository)) return@withTransaction BulkTransactionResult.Stale
+            val capabilities = bulkCapabilities(distinct)
+            val patch = when (action) {
+                is BulkTransactionAction.Category -> {
+                    val type = capabilities.categoryType ?: return@withTransaction BulkTransactionResult.Unsupported
+                    val name = action.name.trim()
+                    if (!isValidCategory(name, type)) return@withTransaction BulkTransactionResult.InvalidCategory
+                    TransactionQuickPatch(category = name)
+                }
+                is BulkTransactionAction.Fixed -> {
+                    if (!capabilities.canSetFixed) return@withTransaction BulkTransactionResult.Unsupported
+                    TransactionQuickPatch(isFixed = action.value)
+                }
+                is BulkTransactionAction.StatsExcluded -> {
+                    if (!capabilities.canSetStats) return@withTransaction BulkTransactionResult.Unsupported
+                    if (action.value) {
+                        val affected = selection.expenses.filterNot { it.isExcludedFromStats }.map { it.smsId }
+                        if (incomeRepository.refundsForExpenses(affected).isNotEmpty()) {
+                            return@withTransaction BulkTransactionResult.Unsupported
+                        }
+                    }
+                    TransactionQuickPatch(isExcludedFromStats = action.value)
+                }
+                BulkTransactionAction.Delete -> error("Delete is handled separately")
+            }
+            val changed = selection.expenses.count { writeExpense(it, patch).changed } +
+                selection.incomes.count { writeIncome(it, patch).changed }
+            BulkTransactionResult.Applied(changed)
+        }
+        if (result is BulkTransactionResult.Applied && result.count > 0) {
+            dataRefreshEvent.emit(DataRefreshEvent.RefreshType.TRANSACTION_ADDED)
+        }
+        result
+    }
+
+    private suspend fun deleteBulk(selection: BulkSelection): BulkTransactionResult {
+        var pending: DeletedSmsTracker.PendingDeletion? = null
+        var committed = false
+        val result = try {
+            database.withTransaction {
+                if (!selection.matchesVisibleRows(database, incomeRepository)) return@withTransaction BulkTransactionResult.Stale
+                if (!selection.canDeleteTogether(database)) return@withTransaction BulkTransactionResult.Unsupported
+                selection.expenses.forEach { expenseRepository.deleteById(it.id) }
+                selection.incomes.forEach { incomeRepository.deleteById(it.id) }
+                pending = DeletedSmsTracker.reserveDeletion(selection.smsIds)
+                BulkTransactionResult.Applied(selection.expenses.size + selection.incomes.size)
+            }.also { committed = it is BulkTransactionResult.Applied }
+        } finally {
+            pending?.let { DeletedSmsTracker.finishDeletion(it, committed) }
+        }
+        if (committed) dataRefreshEvent.emit(DataRefreshEvent.RefreshType.TRANSACTION_ADDED)
+        return result
+    }
+
     suspend fun delete(target: TransactionTarget): Boolean = withContext(Dispatchers.IO) {
         if (target.id <= 0L) return@withContext false
         currentCoroutineContext().ensureActive()
@@ -107,8 +183,16 @@ class TransactionQuickActionService @Inject constructor(
         if (category != current.category && !isValidCategory(category, current.categoryType())) {
             return TransactionQuickUpdateResult.InvalidCategory
         }
+        return writeExpense(current, patch)
+    }
+
+    private suspend fun writeExpense(
+        current: ExpenseEntity,
+        patch: TransactionQuickPatch
+    ): TransactionQuickUpdateResult.Updated {
+        val id = current.id
         val updated = current.copy(
-            category = category,
+            category = patch.category?.trim() ?: current.category,
             isFixed = patch.isFixed ?: current.isFixed,
             isExcludedFromStats = patch.isExcludedFromStats ?: current.isExcludedFromStats
         )
@@ -131,6 +215,14 @@ class TransactionQuickActionService @Inject constructor(
         if (category != current.category && !isValidCategory(category, CategoryType.INCOME)) {
             return TransactionQuickUpdateResult.InvalidCategory
         }
+        return writeIncome(current, patch)
+    }
+
+    private suspend fun writeIncome(
+        current: IncomeEntity,
+        patch: TransactionQuickPatch
+    ): TransactionQuickUpdateResult.Updated {
+        val category = patch.category?.trim() ?: current.category
         val isRecurring = patch.isFixed ?: current.isRecurring
         val recurringDay = if (isRecurring == current.isRecurring) {
             current.recurringDay

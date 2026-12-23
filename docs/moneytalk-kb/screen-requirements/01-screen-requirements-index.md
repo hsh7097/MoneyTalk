@@ -25,7 +25,7 @@ status: draft
 | 화면 | 핵심 요구 | 담당 KB |
 |---|---|---|
 | Home | 월 이동과 순지출·결제·연결 환불·수입, 누락 확인, 누적 추이와 기간 비교, 오늘 전체 내역, 주간 소비, 카테고리, 고정 예상, 월 수집과 FAB | [home](../home/README.md), [home surface map](../home/package-reference/05-surface-map.md) |
-| History | 월·날짜별 순지출, 목록·달력/필터·정렬, 전체 기간 상호·금액·은행·환불 검색, 원결제 상태, 환불 연결, 직접 추가와 롱클릭 수정·삭제. `선택`에서 결제 다중 선택, 더치페이 계산 및 공유 미리보기 | [history](../history/README.md), [filtering](../filtering/README.md) |
+| History | 월·날짜별 순지출, 목록·달력/필터·정렬, 전체 기간 상호·금액·은행·환불 검색, 원결제 상태, 환불 연결, 직접 추가와 롱클릭 수정·삭제. `선택`에서 표시 거래 전체 선택·해제, 카테고리·고정·통계 일괄 변경 및 삭제 확인, 적격 지출의 더치페이 계산·공유 미리보기 | [history](../history/README.md), [filtering](../filtering/README.md) |
 | Chat | 소비 분석 먼저 표시. 같은 카테고리의 기간별 증감과 환불 반영 선택, 미분류·중복 후보·환불 확인 및 복원, 선택형 질문과 지난 대화, 무료 기기 조회, AI 전송 확인·변경 미리보기, 광고와 크레딧 | [chat](../chat/README.md), [chat contract](../chat/05-system-contract.md) |
 | Settings | 화면 설정, 월 시작일/예산, AI 크레딧, 데이터 관리, 카테고리/거래처/SMS 설정, 백업/복원, 앱 정보 | [settings](../settings/README.md), [settings menu map](../settings/package-reference/05-menu-map.md) |
 

@@ -150,7 +150,7 @@ class HistoryViewModel @Inject constructor(
      * 현재 + 인접 페이지 데이터 새로고침 (캐시를 비우지 않고 덮어쓰기).
      * 백그라운드 동기화 후 목록 전체가 비었다가 다시 나타나는 깜빡임을 줄인다.
      */
-    private fun refreshCurrentPages() {
+    internal fun refreshCurrentPages() {
         val state = _uiState.value
         if (state.searchQuery.isNotBlank()) {
             searchTransactions(state.searchQuery)

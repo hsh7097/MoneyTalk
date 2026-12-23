@@ -24,6 +24,9 @@ object DeletedSmsTracker {
     private val sourceLinks = mutableSetOf<String>()
     private val relatedIds = mutableMapOf<String, MutableSet<String>>()
     private var prefs: SharedPreferences? = null
+    private val pendingDeletes = mutableSetOf<PendingDeletion>()
+
+    internal class PendingDeletion(val ids: Set<String>)
 
     /** Application.onCreate()에서 호출하여 영구 저장소에서 복원 */
     @Synchronized
@@ -69,9 +72,28 @@ object DeletedSmsTracker {
         }
     }
 
+    // Room releases its writer before a suspended caller resumes after commit. Reserve the
+    // reviewed sources while the writer is still held so a queued collector cannot reinsert them.
+    @Synchronized
+    internal fun reserveDeletion(smsIds: Collection<String>): PendingDeletion =
+        PendingDeletion(smsIds.filterTo(mutableSetOf()) { it.isNotBlank() }).also { pendingDeletes.add(it) }
+
+    @Synchronized
+    internal fun finishDeletion(batch: PendingDeletion, committed: Boolean) {
+        if (pendingDeletes.remove(batch) && committed) {
+            val allIds = batch.ids.flatMapTo(mutableSetOf()) { connectedIds(it) }
+            if (deletedIds.addAll(allIds)) persist()
+        }
+    }
+
     /** 해당 smsId가 사용자에 의해 삭제되었는지 확인 */
     @Synchronized
-    fun isDeleted(smsId: String): Boolean = smsId in deletedIds
+    fun isDeleted(smsId: String): Boolean {
+        if (smsId in deletedIds) return true
+        if (pendingDeletes.isEmpty()) return false
+        val group = connectedIds(smsId)
+        return pendingDeletes.any { batch -> group.any { it in batch.ids } }
+    }
 
     @Synchronized
     internal fun linkedSources(smsId: String): Set<String> =
@@ -80,6 +102,7 @@ object DeletedSmsTracker {
     /** 전체 초기화 (설정 > 데이터 전체 삭제 시) */
     @Synchronized
     fun clear() {
+        pendingDeletes.clear()
         deletedIds.clear()
         sourceLinks.clear()
         relatedIds.clear()

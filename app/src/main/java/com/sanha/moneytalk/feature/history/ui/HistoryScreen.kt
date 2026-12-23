@@ -60,6 +60,8 @@ import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
 import com.sanha.moneytalk.core.ui.component.rememberMonthPagerPageCount
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
+import com.sanha.moneytalk.feature.transactionactions.ui.BulkTransactionMenu
 import com.sanha.moneytalk.feature.splitbill.ui.SelectablePaymentCard
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillListHost
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
@@ -191,7 +193,12 @@ fun HistoryScreen(
     val hasSeenFilterOnboarding by viewModel.hasSeenScreenOnboardingFlow("history_filter")
         .collectAsStateWithLifecycle(initialValue = true)
 
-    SplitBillListHost(selection, validateForShare = viewModel::validateSplitBillForShare) {
+    SplitBillListHost(selection, validateForShare = viewModel::validateSplitBillForShare, bulkActions = {
+        BulkTransactionMenu(selection, quickActions, visibleRows = { keys ->
+            val latest = viewModel.uiState.value
+            latest.pageCache[MonthKey(latest.selectedYear, latest.selectedMonth)].selectedRows(keys)
+        }, onReload = viewModel::refreshCurrentPages)
+    }) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -636,7 +643,7 @@ internal fun TransactionListView(
                     when (val item = items[actualIdx]) {
                         is TransactionListItem.ExpenseItem -> {
                             SelectablePaymentCard(
-                                expense = item.expense,
+                                source = SelectedTransaction.Expense(item.expense),
                                 selection = splitBillSelection,
                                 info = item.cardInfo,
                                 onLongClick = onTransactionLongClick?.let { open ->
@@ -650,7 +657,7 @@ internal fun TransactionListView(
 
                         is TransactionListItem.IncomeItem -> {
                             SelectablePaymentCard(
-                                expense = null,
+                                source = SelectedTransaction.Income(item.income),
                                 selection = splitBillSelection,
                                 info = item.cardInfo,
                                 onLongClick = onTransactionLongClick?.let { open ->

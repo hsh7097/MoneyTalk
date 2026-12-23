@@ -2,10 +2,18 @@ package com.sanha.moneytalk.feature.transactionactions
 
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +26,7 @@ import androidx.room.withTransaction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sanha.moneytalk.MainActivity
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.entity.BudgetEntity
@@ -29,9 +38,11 @@ import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditArgs
 import com.sanha.moneytalk.feature.transactionlist.ui.TransactionDetailListActivity
 import dagger.hilt.android.EntryPointAccessors
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -154,6 +165,117 @@ class TransactionQuickActionUiTest {
         }
     }
 
+    @Test fun mainHistoryTabSetsTwoSelectedExpensesFixed() {
+        val settings = EntryPointAccessors.fromApplication(context, NotificationTestDependencies::class.java).settings()
+        val first = "합성 고정 A"
+        val second = "합성 고정 B"
+        val originals = runBlocking {
+            settings.setOnboardingCompleted(alertsIntroduced = true)
+            listOf("home", "history").forEach { settings.setScreenOnboardingSeen(it) }
+            val now = System.currentTimeMillis()
+            listOf(first, second, "합성 미선택 C").mapIndexed { index, name ->
+                val id = seedExpense(name, dateTime = now - index)
+                requireNotNull(database.expenseDao().getExpenseById(id))
+            }
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val historyTab = context.getString(R.string.nav_history)
+            waitForText(historyTab)
+            compose.onNodeWithText(historyTab).performClick()
+            compose.waitUntil(60_000) {
+                compose.onAllNodes(hasText(historyTab) and isSelected()).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodesWithText(first).fetchSemanticsNodes().isNotEmpty()
+            }
+            openQuickActions(first)
+            clickMenu(R.string.split_selection_action)
+            fun reviewCount(count: Int) {
+                val sum = originals.take(count).sumOf { it.amount.toLong() }
+                val total = NumberFormat.getIntegerInstance(Locale.KOREA).format(sum)
+                awaitMainHistoryNode(hasText(context.getString(R.string.split_selection_summary, count, total)))
+            }
+            reviewCount(1)
+            val secondCard = hasText(second) and hasClickAction() and isEnabled()
+            awaitMainHistoryNode(secondCard)
+            compose.onNode(secondCard).performScrollTo().performClick()
+            reviewCount(2)
+            val menu = hasText(context.getString(R.string.bulk_actions)) and isEnabled()
+            awaitMainHistoryNode(menu)
+            compose.onNode(menu).performClick()
+            val option = hasText(context.getString(R.string.bulk_fixed_on)) and hasAnyAncestor(isDialog()) and isEnabled()
+            awaitMainHistoryNode(option)
+            compose.onNode(option).performScrollTo().performClick()
+            waitForText(context.getString(R.string.bulk_confirm_apply, 2))
+            clickMenu(R.string.common_apply)
+            waitForDatabase {
+                originals.take(2).all { database.expenseDao().getExpenseById(it.id) == it.copy(isFixed = true) }
+            }
+            val untouched = originals.last()
+            assertEquals(untouched, runBlocking { database.expenseDao().getExpenseById(untouched.id) })
+        }
+    }
+
+    @Test fun twoPaymentsCanChangeCategoryTogetherWithoutChangingAnotherPaymentAtTheSameStore() {
+        val first = "합성 가게 A"
+        val second = "합성 가게 B"
+        val (firstId, secondId) = runBlocking { seedExpense(first) to seedExpense(second) }
+        val otherId = runBlocking { seedExpense(first) }
+        val untouched = runBlocking { requireNotNull(database.expenseDao().getExpenseById(otherId)) }
+        // 동일 상호의 선택되지 않은 거래는 다른 날짜에 두어 현재 목록 밖까지 전파되는지 확인한다.
+        val outside = untouched.copy(dateTime = untouched.dateTime - 86_400_000)
+        runBlocking { database.expenseDao().update(outside) }
+
+        launchDate().use {
+            selectTwo(first, second)
+            chooseBulk(R.string.bulk_category)
+            val name = Category.CAFE_SNACK.displayName
+            waitForText(name)
+            compose.onNodeWithText(name).performClick()
+            assertEquals(Category.FOOD.displayName, runBlocking { database.expenseDao().getExpenseById(firstId)?.category })
+            clickMenu(R.string.common_apply)
+            waitForDatabase {
+                database.expenseDao().getExpenseById(firstId)?.category == name &&
+                    database.expenseDao().getExpenseById(secondId)?.category == name
+            }
+            assertEquals(outside, runBlocking { database.expenseDao().getExpenseById(otherId) })
+        }
+    }
+
+    @Test fun mixedExpenseAndIncomeWithSameIdAreDeletedOnlyAfterConfirmation() {
+        val expenseTitle = "합성 가게 C"
+        val incomeTitle = "합성 수입 D"
+        val id = runBlocking { seedExpense(expenseTitle) }
+        runBlocking { seedIncome(incomeTitle, id) }
+        val other = runBlocking { seedExpense("합성 가게 E") }
+        val untouched = runBlocking { database.expenseDao().getExpenseById(other) }
+
+        launchDate().use {
+            selectTwo(expenseTitle, incomeTitle)
+            compose.onNodeWithText(context.getString(R.string.split_bill_title)).assertIsNotEnabled()
+            chooseBulk(R.string.common_delete)
+            clickMenu(R.string.common_cancel)
+            assertEquals(expenseTitle, runBlocking { database.expenseDao().getExpenseById(id)?.storeName })
+            assertEquals(incomeTitle, runBlocking { database.incomeDao().getIncomeById(id)?.source })
+            chooseBulk(R.string.common_delete)
+            clickMenu(R.string.common_delete)
+            waitForDatabase {
+                database.expenseDao().getExpenseById(id) == null && database.incomeDao().getIncomeById(id) == null
+            }
+            assertEquals(untouched, runBlocking { database.expenseDao().getExpenseById(other) })
+        }
+    }
+
+    private fun selectTwo(first: String, second: String) {
+        openQuickActions(first)
+        clickMenu(R.string.split_selection_action)
+        compose.onNodeWithText(second).performScrollTo().performClick()
+    }
+
+    private fun chooseBulk(action: Int) {
+        compose.onNodeWithText(context.getString(R.string.bulk_actions)).performClick()
+        compose.onNodeWithText(context.getString(action)).performScrollTo().performClick()
+    }
+
     /** -e overnight_fixture true일 때만 수동 UI QA용 기록과 전체 예산을 에뮬레이터에 남긴다. */
     @Test fun seedManualOvernightFixture() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("overnight_fixture") == "true")
@@ -217,7 +339,7 @@ class TransactionQuickActionUiTest {
     private fun clickMenu(resource: Int) {
         val text = context.getString(resource)
         waitForText(text)
-        compose.onNode(hasText(text) and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
     }
 
     private fun assertEditRouteAndReturn(expenseId: Long = -1L, incomeId: Long = -1L) {
@@ -242,6 +364,16 @@ class TransactionQuickActionUiTest {
         compose.onNode(hasText(context.getString(resource)) and hasAnyAncestor(dialog)).performClick()
     }
 
+    private fun awaitMainHistoryNode(expected: SemanticsMatcher) {
+        val until = SystemClock.uptimeMillis() + 30_000
+        while (SystemClock.uptimeMillis() < until) {
+            if (compose.onAllNodes(expected).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1) return
+            SystemClock.sleep(50)
+        }
+        val tree = compose.onAllNodes(isRoot()).printToString(maxDepth = 7)
+        throw AssertionError("Missing or ambiguous control: $expected\n$tree")
+    }
+
     private fun waitForText(text: String) {
         compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
@@ -256,7 +388,10 @@ class TransactionQuickActionUiTest {
         compose.waitUntil(10_000) { runBlocking { condition() } }
     }
 
-    private suspend fun seedExpense(title: String): Long {
+    private suspend fun seedExpense(
+        title: String,
+        dateTime: Long = testDate.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+    ): Long {
         // 두 테이블에 같은 ID를 안전하게 만들 수 있도록 양쪽에서 비어 있는 ID를 선택한다.
         val maxExpenseId = database.expenseDao().getAllExpensesOnce().maxOfOrNull { it.id } ?: 0L
         val maxIncomeId = database.incomeDao().getAllIncomesOnce().maxOfOrNull { it.id } ?: 0L
@@ -265,7 +400,7 @@ class TransactionQuickActionUiTest {
         return database.expenseDao().insert(
             ExpenseEntity(
                 id = id, amount = 12_340, storeName = title, category = Category.FOOD.displayName,
-                cardName = "${prefix}card", dateTime = testDate.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
+                cardName = "${prefix}card", dateTime = dateTime,
                 originalSms = prefix, smsId = "$prefix${UUID.randomUUID()}"
             )
         ).also(expenseIds::add)

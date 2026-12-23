@@ -11,6 +11,8 @@ import com.sanha.moneytalk.core.database.CustomCategoryRepository
 import com.sanha.moneytalk.core.database.dao.ExpenseDao
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.database.entity.OwnedCardEntity
+import com.sanha.moneytalk.core.database.entity.SmsExclusionKeywordEntity
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryProvider
 import com.sanha.moneytalk.core.model.CategoryType
@@ -19,6 +21,9 @@ import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.transactionactions.data.TransactionQuickActionService
+import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionAction
+import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionResult
+import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionQuickPatch
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionQuickUpdateResult
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
@@ -329,6 +334,171 @@ class TransactionQuickActionServiceTest {
         assertTrue(error is CancellationException)
         assertNull(expenses.getExpenseById(1))
         assertTrue(DeletedSmsTracker.isDeleted(original.smsId))
+    }
+
+    @Test
+    fun bulkCategoryAndStatsChangeOnlyChosenRowsIncludingAfterDuplicateSelection() = runBlocking<Unit>(Dispatchers.IO) {
+        val first = expense(1)
+        val second = expense(2)
+        val unrelated = expense(3)
+        val otherTable = income(1)
+        listOf(first, second, unrelated).forEach { expenses.insert(it) }
+        incomes.insert(otherTable)
+        val selection = listOf(first, second, first).map { SelectedTransaction.Expense(it) }
+        val category = Category.CAFE_SNACK.displayName
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(selection, BulkTransactionAction.Category(category)))
+        val recategorized = listOf(first, second).map { SelectedTransaction.Expense(it.copy(category = category)) }
+        assertEquals(BulkTransactionResult.Applied(0), service.applyBulk(recategorized, BulkTransactionAction.Category(category)))
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(recategorized, BulkTransactionAction.StatsExcluded(true)))
+        val excluded = recategorized.map { SelectedTransaction.Expense(it.row.copy(isExcludedFromStats = true)) }
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(excluded, BulkTransactionAction.StatsExcluded(false)))
+        recategorized.forEach { assertEquals(it.row, expenses.getExpenseById(it.row.id)) }
+        assertEquals(unrelated, expenses.getExpenseById(unrelated.id))
+        assertEquals(otherTable, incomes.getIncomeById(first.id))
+        assertTrue(database.storeRuleDao().getAllOnce().isEmpty())
+        assertTrue(database.categoryMappingDao().getAllMappingsOnce().isEmpty())
+    }
+
+    @Test
+    fun bulkMixedTypedIdsOnlySupportCommonActionsAndRetainIndividualRecurringDays() = runBlocking<Unit>(Dispatchers.IO) {
+        val expense = expense(1)
+        val income = income(1)
+        val existingRecurring = income(2).copy(isRecurring = true, recurringDay = 7)
+        expenses.insert(expense)
+        incomes.insert(income)
+        incomes.insert(existingRecurring)
+        val rows = listOf(SelectedTransaction.Expense(expense), SelectedTransaction.Income(income), SelectedTransaction.Income(existingRecurring))
+        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(rows, BulkTransactionAction.Category(Category.FOOD.displayName)))
+        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(rows, BulkTransactionAction.StatsExcluded(true)))
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(rows, BulkTransactionAction.Fixed(true)))
+        assertEquals(expense.copy(isFixed = true), expenses.getExpenseById(1))
+        assertEquals(income.copy(isRecurring = true, recurringDay = 28), incomes.getIncomeById(1))
+        assertEquals(existingRecurring, incomes.getIncomeById(2))
+        val updated = listOf(SelectedTransaction.Income(requireNotNull(incomes.getIncomeById(1))), SelectedTransaction.Income(existingRecurring))
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(updated, BulkTransactionAction.Fixed(false)))
+        assertEquals(income, incomes.getIncomeById(1))
+        assertEquals(existingRecurring.copy(isRecurring = false, recurringDay = null), incomes.getIncomeById(2))
+    }
+
+    @Test
+    fun bulkMissingReplacedOrHiddenRowPreventsEveryChange() = runBlocking<Unit>(Dispatchers.IO) {
+        val first = expense(1)
+        val second = expense(2)
+        expenses.insert(first)
+        expenses.insert(second)
+        val selection = listOf(first, second).map { SelectedTransaction.Expense(it) }
+        val replacement = second.copy(smsId = "replacement-synthetic", memo = "new version")
+        expenses.deleteById(2)
+        assertEquals(BulkTransactionResult.Stale, service.applyBulk(selection, BulkTransactionAction.Delete))
+        expenses.insert(replacement)
+        assertEquals(BulkTransactionResult.Stale, service.applyBulk(selection, BulkTransactionAction.Delete))
+        assertEquals(BulkTransactionResult.Stale, service.applyBulk(selection + SelectedTransaction.Expense(replacement), BulkTransactionAction.Fixed(true)))
+        val fresh = listOf(first, replacement).map { SelectedTransaction.Expense(it) }
+        assertEquals(BulkTransactionResult.InvalidCategory, service.applyBulk(fresh, BulkTransactionAction.Category("없는 합성 분류")))
+        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(emptyList(), BulkTransactionAction.Delete))
+        database.smsExclusionKeywordDao().insert(SmsExclusionKeywordEntity("합성 결제"))
+        assertEquals(BulkTransactionResult.Stale, service.applyBulk(fresh, BulkTransactionAction.Fixed(true)))
+        assertEquals(first, expenses.getExpenseById(1))
+        assertEquals(replacement, expenses.getExpenseById(2))
+        assertFalse(DeletedSmsTracker.isDeleted(first.smsId))
+        assertFalse(DeletedSmsTracker.isDeleted(second.smsId))
+    }
+
+    @Test
+    fun bulkDeleteProtectsUnselectedRefundThenBlocksReingestionOfAllReviewedSources() = runBlocking<Unit>(Dispatchers.IO) {
+        val purchase = expense(1)
+        val unrelated = expense(2)
+        val refund = income(1).copy(type = "환불", refundExpenseSmsId = purchase.smsId)
+        expenses.insert(purchase)
+        expenses.insert(unrelated)
+        incomes.insert(refund)
+        val selectedExpense = SelectedTransaction.Expense(purchase)
+        val refundAlias = "refund-alias-fixture"
+        DeletedSmsTracker.linkSameTransaction(refund.smsId, refundAlias)
+        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(listOf(selectedExpense, SelectedTransaction.Expense(unrelated)), BulkTransactionAction.Delete))
+        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(listOf(selectedExpense), BulkTransactionAction.StatsExcluded(true)))
+        assertFalse(DeletedSmsTracker.isDeleted(purchase.smsId))
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(listOf(selectedExpense, SelectedTransaction.Income(refund)), BulkTransactionAction.Delete))
+        assertTrue(DeletedSmsTracker.isDeleted(purchase.smsId))
+        assertTrue(DeletedSmsTracker.isDeleted(requireNotNull(refund.smsId)))
+        assertTrue(DeletedSmsTracker.isDeleted(refundAlias))
+        assertNull(incomes.insertIngested(refund.copy(id = 0, smsId = refundAlias)))
+        database.expenseDao().insertIngested(purchase.copy(id = 0))
+        assertEquals(unrelated, expenses.getExpenseById(unrelated.id))
+        assertEquals(1, expenses.getExpenseCount())
+        assertEquals(0, incomes.getIncomeCount())
+    }
+
+    @Test
+    fun bulkDeleteRequiresBothSidesOfAnOwnAccountTransfer() = runBlocking<Unit>(Dispatchers.IO) {
+        val withdrawal = expense(1)
+        val deposit = income(1)
+        expenses.insert(withdrawal)
+        incomes.insert(deposit)
+        val key = requireNotNull(deposit.smsId)
+        database.ownTransferDao().setDeposit(withdrawal.smsId, key)
+        database.ownTransferDao().setWithdrawal(key, withdrawal.smsId)
+        val outRow = SelectedTransaction.Expense(requireNotNull(expenses.getExpenseById(1)))
+        val inRow = SelectedTransaction.Income(requireNotNull(incomes.getIncomeById(1)))
+        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(listOf(outRow), BulkTransactionAction.Delete))
+        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(listOf(inRow), BulkTransactionAction.Delete))
+        assertEquals(outRow.row, expenses.getExpenseById(1))
+        assertEquals(inRow.row, incomes.getIncomeById(1))
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(listOf(outRow, inRow), BulkTransactionAction.Delete))
+        assertNull(expenses.getExpenseById(1))
+        assertNull(incomes.getIncomeById(1))
+    }
+
+    @Test
+    fun bulkSecondWriteFailureRollsBackEarlierMutationAndTombstones() = runBlocking<Unit>(Dispatchers.IO) {
+        val original = listOf(expense(1), expense(2))
+        original.forEach { expenses.insert(it) }
+        val rows = original.map { SelectedTransaction.Expense(it) }
+        for ((method, action) in listOf("deleteById" to BulkTransactionAction.Delete, "updateFixedById" to BulkTransactionAction.Fixed(true))) {
+            var calls = 0
+            val failure = IllegalStateException("synthetic second-item failure")
+            val failing = createService(repositoryBeforeCall(method) { if (++calls == 2) throw failure })
+            assertEquals(failure, runCatching { failing.applyBulk(rows, action) }.exceptionOrNull())
+            assertEquals(2, calls)
+            original.forEach {
+                assertEquals(it, expenses.getExpenseById(it.id))
+                assertFalse(DeletedSmsTracker.isDeleted(it.smsId))
+            }
+        }
+    }
+
+    @Test
+    fun bulkRechecksReviewAmountAndCardVisibilityInTheWriterTransaction() = runBlocking<Unit>(Dispatchers.IO) {
+        val purchase = expense(1)
+        val other = expense(2)
+        expenses.insert(purchase)
+        expenses.insert(other)
+        val refund = income(1).copy(amount = 500, type = "환불", refundExpenseSmsId = purchase.smsId)
+        incomes.insert(refund)
+        val stale = listOf(SelectedTransaction.Expense(purchase, returnedAmount = 0), SelectedTransaction.Expense(other))
+        val reviewed = listOf(SelectedTransaction.Expense(purchase, returnedAmount = 500), SelectedTransaction.Expense(other))
+        assertEquals(BulkTransactionResult.Stale, service.applyBulk(stale, BulkTransactionAction.Fixed(true)))
+        database.ownedCardDao().upsert(OwnedCardEntity(cardName = purchase.cardName, isOwned = false))
+        assertEquals(BulkTransactionResult.Stale, service.applyBulk(reviewed, BulkTransactionAction.Fixed(true)))
+        database.ownedCardDao().updateOwnership(purchase.cardName, true)
+        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(reviewed, BulkTransactionAction.Fixed(true)))
+        assertEquals(refund, incomes.getIncomeById(1))
+    }
+
+    @Test
+    fun pendingBulkTombstoneProtectsAliasesAndReleasesThemOnRollback() {
+        val first = "pending-synthetic"
+        val alias = "pending-alias-synthetic"
+        DeletedSmsTracker.linkSameTransaction(first, alias)
+        val batch = DeletedSmsTracker.reserveDeletion(listOf(first, first))
+        try {
+            assertTrue(DeletedSmsTracker.isDeleted(first))
+            assertTrue(DeletedSmsTracker.isDeleted(alias))
+        } finally {
+            DeletedSmsTracker.finishDeletion(batch, committed = false)
+        }
+        assertFalse(DeletedSmsTracker.isDeleted(first))
+        assertFalse(DeletedSmsTracker.isDeleted(alias))
     }
 
     private suspend fun verifyFailedUpdate(failure: Exception) {

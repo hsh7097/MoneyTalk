@@ -1,18 +1,15 @@
 package com.sanha.moneytalk.feature.splitbill.ui
 
-import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -20,20 +17,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
@@ -43,32 +39,81 @@ import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardCom
 import com.sanha.moneytalk.core.ui.component.transaction.card.TransactionCardInfo
 import com.sanha.moneytalk.feature.splitbill.model.SplitBillExpense
 import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
+import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
+import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
 import java.text.NumberFormat
 import java.util.Locale
 
-/** Screen-scoped selection. Only shareable payment fields survive a configuration change. */
+internal data class SelectedListRow(val source: SelectedTransaction, val payment: SplitBillExpense? = null)
+
+internal fun ExpenseEntity.selectionRow(returned: Int) =
+    SelectedListRow(SelectedTransaction.Expense(this, returned), toSplitBillExpense(returned))
+
+internal fun IncomeEntity.selectionRow() = SelectedListRow(SelectedTransaction.Income(this))
+
+internal fun selectedRows(
+    keys: Set<TransactionTarget>?,
+    expenses: Sequence<ExpenseEntity>,
+    incomes: Sequence<IncomeEntity>,
+    returned: Map<String, Int>
+): Map<TransactionTarget, SelectedListRow> = buildMap {
+    if (keys != null && keys.isEmpty()) return@buildMap
+    expenses.forEach { expense ->
+        val key = TransactionTarget.Expense(expense.id)
+        if (keys == null || key in keys) put(key, expense.selectionRow(returned[expense.smsId] ?: 0))
+    }
+    incomes.forEach { income ->
+        val key = TransactionTarget.Income(income.id)
+        if (keys == null || key in keys) put(key, income.selectionRow())
+    }
+}
+
+/** Keep table identity and the displayed record together until the action is confirmed. */
 internal class SplitBillSelection {
     var isActive by mutableStateOf(false)
         private set
     var isEditing by mutableStateOf(false)
         private set
-    var expenses by mutableStateOf<Map<Long, SplitBillExpense>>(emptyMap())
+    var rows by mutableStateOf<Map<TransactionTarget, SelectedListRow>>(emptyMap())
         private set
-
+    val expenses by derivedStateOf {
+        rows.values.mapNotNull { it.payment }.associateBy { it.id }
+    }
     var isLoading by mutableStateOf(false)
+        private set
+    var isSaving by mutableStateOf(false)
         private set
     @get:StringRes
     var reviewNotice by mutableStateOf<Int?>(null)
         private set
+    val canSplit get() = !isLoading && !isSaving && rows.isNotEmpty() && expenses.size == rows.size
 
-    fun toggle(item: SplitBillExpense) {
-        if (isLoading) return
+    fun toggle(item: SelectedListRow) {
+        if (isLoading || isSaving || isEditing) return
         isActive = true
-        expenses = if (item.id in expenses) expenses - item.id else expenses + (item.id to item)
+        val key = item.source.target
+        rows = if (key in rows) rows - key else rows + (key to item)
+    }
+
+    fun selectAllVisible(visible: Map<TransactionTarget, SelectedListRow>?) {
+        if (!isActive || isSaving || isEditing || isLoading) return
+        if (visible == null) {
+            pageLoading()
+            return
+        }
+        rows = visible.toMap()
+        reviewNotice = null
+    }
+
+    fun clearChecked() {
+        if (!isActive || isSaving || isEditing) return
+        rows = emptyMap()
+        reviewNotice = null
     }
 
     fun edit() {
-        if (isLoading || expenses.isEmpty()) return
+        if (!canSplit) return
         reviewNotice = null
         isEditing = true
     }
@@ -76,47 +121,63 @@ internal class SplitBillSelection {
     fun returnToList() { isEditing = false }
 
     fun cancel() {
+        if (isSaving) return
         isEditing = false
         isActive = false
         isLoading = false
         reviewNotice = null
-        expenses = emptyMap()
+        rows = emptyMap()
     }
 
-    /** A missing/loading page cannot authorize an old preview, nor prove that an ID disappeared. */
     fun pageLoading() {
         if (!isActive) return
         isLoading = true
         if (isEditing) requireReview(R.string.split_selection_recheck)
     }
 
-    fun refresh(visible: Sequence<ExpenseEntity>, returnedByPurchase: Map<String, Int>) {
-        if (!isActive) return
+    fun refresh(latest: Map<TransactionTarget, SelectedListRow>?) {
+        if (!isActive || isSaving) return
+        if (latest == null) {
+            pageLoading()
+            return
+        }
         isLoading = false
-        if (expenses.isEmpty()) return
-        val latest = visible.filter { it.id in expenses }
-            .mapNotNull { it.toSplitBillExpense(returnedByPurchase[it.smsId] ?: 0) }
-            .associateBy { it.id }
-        reconcile(latest)
+        val surviving = rows.keys.mapNotNull { key ->
+            latest[key]?.takeUnless { isEditing && it.payment == null }?.let { key to it }
+        }.toMap()
+        if (rows != surviving) {
+            rows = surviving
+            requireReview(R.string.split_selection_changed)
+        }
     }
 
-    /** Compare fresh visible source values with the originals, independent of any draft overrides. */
     fun applyShareCheck(latest: Map<Long, SplitBillExpense>?): Boolean {
-        if (!isEditing || !isActive || expenses.isEmpty()) return false
-        if (latest == null || isLoading) {
+        if (!isEditing || !canSplit) return false
+        if (latest == null) {
             requireReview(R.string.split_selection_recheck)
             return false
         }
-        return reconcile(latest)
-    }
-
-    private fun reconcile(latest: Map<Long, SplitBillExpense>): Boolean {
-        // List ordering can change independently of the selection's original order.
-        val surviving = expenses.keys.mapNotNull { id -> latest[id]?.let { id to it } }.toMap()
-        if (surviving == expenses) return true
-        expenses = surviving
+        if (expenses == latest) return true
+        // Only keep rows whose original source still agrees with the DB and current page.
+        rows = rows.filterValues { item -> item.payment?.let { latest[it.id] == it } == true }
         requireReview(R.string.split_selection_changed)
         return false
+    }
+
+    fun beginBulk(expected: Map<TransactionTarget, SelectedListRow>, visible: Map<TransactionTarget, SelectedListRow>?): Boolean {
+        if (!isActive || isEditing || isSaving || isLoading || rows.isEmpty() || rows !== expected) return false
+        refresh(visible)
+        if (isLoading || rows !== expected) return false
+        isSaving = true
+        return true
+    }
+
+    fun finishBulk(@StringRes error: Int? = null, stale: Boolean = false) {
+        isSaving = false
+        if (error == null) cancel() else {
+            if (stale) rows = emptyMap()
+            requireReview(error)
+        }
     }
 
     private fun requireReview(@StringRes message: Int) {
@@ -125,17 +186,13 @@ internal class SplitBillSelection {
     }
 }
 
-internal fun SplitBillSelection.selectPayment(context: Context, item: SplitBillExpense?) {
-    if (item != null) toggle(item)
-    else Toast.makeText(context, R.string.split_selection_ineligible, Toast.LENGTH_LONG).show()
-}
-
 /** Keep the list's pager, filters and scroll position alive underneath the settlement screen. */
 @Composable
 internal fun SplitBillListHost(
     selection: SplitBillSelection,
     validateForShare: suspend () -> Boolean,
     modifier: Modifier = Modifier,
+    bulkActions: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     BackHandler(enabled = selection.isActive && !selection.isEditing, onBack = selection::cancel)
@@ -147,7 +204,7 @@ internal fun SplitBillListHost(
             }
         }) {
             Box(Modifier.weight(1f)) { content() }
-            if (selection.isActive) SplitBillSelectionBar(selection)
+            if (selection.isActive) SplitBillSelectionBar(selection, bulkActions)
         }
         if (selection.isEditing) {
             SplitBillScreen(
@@ -159,13 +216,14 @@ internal fun SplitBillListHost(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SplitBillSelectionBar(selection: SplitBillSelection) {
+private fun SplitBillSelectionBar(selection: SplitBillSelection, bulkActions: (@Composable () -> Unit)?) {
     val total = NumberFormat.getIntegerInstance(Locale.KOREA).format(selection.expenses.values.sumOf { it.amount })
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (selection.isLoading) {
-                Text(stringResource(R.string.split_selection_loading, selection.expenses.size),
+                Text(stringResource(R.string.split_selection_loading, selection.rows.size),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             } else {
                 selection.reviewNotice?.let { message ->
@@ -173,17 +231,23 @@ private fun SplitBillSelectionBar(selection: SplitBillSelection) {
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
-                Text(stringResource(R.string.split_selection_summary, selection.expenses.size, total),
-                    style = MaterialTheme.typography.titleSmall)
+                val summary = when {
+                    selection.isSaving -> stringResource(R.string.bulk_saving)
+                    selection.expenses.size == selection.rows.size -> stringResource(R.string.split_selection_summary, selection.rows.size, total)
+                    else -> stringResource(R.string.bulk_selection_count, selection.rows.size)
+                }
+                Text(summary, style = MaterialTheme.typography.titleSmall)
+                if (selection.rows.size > selection.expenses.size) {
+                    Text(stringResource(R.string.split_selection_ineligible), style = MaterialTheme.typography.bodySmall)
+                }
             }
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = selection::cancel) { Text(stringResource(R.string.common_cancel)) }
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = selection::edit, enabled = !selection.isLoading && selection.expenses.isNotEmpty()) {
+                TextButton(onClick = selection::cancel, enabled = !selection.isSaving) { Text(stringResource(R.string.common_cancel)) }
+                bulkActions?.invoke()
+                Button(onClick = selection::edit, enabled = selection.canSplit) {
                     Text(stringResource(R.string.split_bill_title))
                 }
             }
@@ -195,7 +259,7 @@ private fun SplitBillSelectionBar(selection: SplitBillSelection) {
 @Composable
 internal fun SelectablePaymentCard(
     info: TransactionCardInfo,
-    expense: ExpenseEntity?,
+    source: SelectedTransaction,
     selection: SplitBillSelection?,
     onLongClick: (() -> Unit)?,
     onClick: () -> Unit
@@ -204,18 +268,20 @@ internal fun SelectablePaymentCard(
         TransactionCardCompose(info = info, onClick = onClick, onLongClick = onLongClick)
         return
     }
-    val context = LocalContext.current
-    val payment = expense?.toSplitBillExpense(info.returnedAmount)
-    val checked = payment != null && payment.id in selection.expenses
-    val reason = if (payment == null) stringResource(R.string.split_selection_ineligible) else null
+    val checked = source.target in selection.rows
     TransactionCardCompose(
         info = info,
         modifier = Modifier.semantics {
             role = Role.Checkbox
+            if (selection.isSaving || selection.isLoading) disabled()
             toggleableState = ToggleableState(checked)
-            if (reason != null) stateDescription = reason
         },
-        onClick = { selection.selectPayment(context, payment) },
-        leadingContent = { Checkbox(checked = checked, enabled = payment != null, onCheckedChange = null) }
+        onClick = {
+            selection.toggle(when (source) {
+                is SelectedTransaction.Expense -> source.row.selectionRow(info.returnedAmount)
+                is SelectedTransaction.Income -> source.row.selectionRow()
+            })
+        },
+        leadingContent = { Checkbox(checked = checked, enabled = !selection.isSaving && !selection.isLoading, onCheckedChange = null) }
     )
 }

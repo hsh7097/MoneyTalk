@@ -139,6 +139,12 @@ interface IncomeDao {
     @Query("SELECT * FROM incomes WHERE id = :id")
     suspend fun getIncomeById(id: Long): IncomeEntity?
 
+    @Query("SELECT * FROM incomes WHERE id IN (:ids)")
+    suspend fun getIncomesByIds(ids: List<Long>): List<IncomeEntity>
+
+    @Query("SELECT id FROM incomes WHERE transferPeerSmsId IN (:purchaseKeys) OR refundExpenseSmsId IN (:purchaseKeys)")
+    suspend fun dependentsOfExpenses(purchaseKeys: List<String>): List<Long>
+
     @Query("SELECT * FROM incomes WHERE smsId = :smsId LIMIT 1")
     suspend fun getIncomeBySmsId(smsId: String): IncomeEntity?
 

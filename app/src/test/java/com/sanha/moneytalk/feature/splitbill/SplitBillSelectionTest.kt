@@ -2,8 +2,11 @@ package com.sanha.moneytalk.feature.splitbill
 
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.feature.splitbill.model.SplitBillExpense
+import com.sanha.moneytalk.feature.splitbill.ui.SelectedListRow
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
+import com.sanha.moneytalk.feature.splitbill.ui.selectionRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,15 +16,15 @@ import org.junit.Test
 class SplitBillSelectionTest {
     private val first = SplitBillExpense(1, "합성 식당", 80_000)
     private val second = SplitBillExpense(2, "합성 카페", 60_000)
-    private val selection = SplitBillSelection().apply { toggle(first); toggle(second); edit() }
+    private val selection = SplitBillSelection().apply { toggle(row(first).selectionRow(0)); toggle(row(second).selectionRow(0)); edit() }
 
     @Test fun reorderingKeepsTheDraftButPartialRefundOrIneligibleRowRequiresReview() {
         val a = row(first)
         val b = row(second)
-        selection.refresh(sequenceOf(b, a), emptyMap())
+        refresh(b.selectionRow(0), a.selectionRow(0))
         assertTrue(selection.isEditing)
         assertEquals(listOf(1L, 2L), selection.expenses.keys.toList())
-        selection.refresh(sequenceOf(b.copy(transactionType = "TRANSFER"), a), mapOf(a.smsId to 20_000))
+        refresh(b.copy(transactionType = "TRANSFER").selectionRow(0), a.selectionRow(20_000))
         assertFalse(selection.isEditing)
         assertEquals(R.string.split_selection_changed, selection.reviewNotice)
         assertEquals(mapOf(1L to first.copy(amount = 60_000)), selection.expenses)
@@ -37,7 +40,7 @@ class SplitBillSelectionTest {
         assertFalse(selection.isEditing)
         assertEquals(listOf(1L, 2L), selection.expenses.keys.toList())
         assertFalse(selection.applyShareCheck(selection.expenses))
-        selection.refresh(emptySequence(), emptyMap())
+        selection.refresh(emptyMap())
         assertFalse(selection.isLoading)
         assertTrue(selection.expenses.isEmpty())
         selection.edit()
@@ -50,15 +53,60 @@ class SplitBillSelectionTest {
         assertFalse(selection.isEditing)
         selection.edit()
         assertFalse(selection.applyShareCheck(mapOf(1L to first.copy(merchant = "다른 합성 식당"))))
-        assertEquals(mapOf(1L to first.copy(merchant = "다른 합성 식당")), selection.expenses)
+        assertTrue(selection.expenses.isEmpty())
         assertFalse(selection.isEditing)
         assertEquals(80_000L, first.amount)
         assertEquals("합성 식당", first.merchant)
     }
 
+    @Test fun confirmationIsBoundToDisplayedRowsAndNotToTheirOrder() {
+        selection.returnToList()
+        val confirmed = selection.rows
+        refresh(row(second).selectionRow(0), row(first).selectionRow(0))
+        assertTrue(selection.beginBulk(confirmed, selection.rows))
+        selection.toggle(row(first).selectionRow(0))
+        assertEquals(2, selection.rows.size)
+        selection.finishBulk(R.string.quick_transaction_save_failed)
+        val changed = row(first).copy(isFixed = true).selectionRow(0)
+        assertFalse(selection.beginBulk(confirmed, mapOf(changed.source.target to changed)))
+        assertEquals(1, selection.rows.size)
+        assertFalse(selection.isSaving)
+        assertFalse(selection.beginBulk(confirmed, selection.rows))
+        assertFalse(selection.beginBulk(selection.rows, null))
+        assertTrue(selection.isLoading)
+    }
+
+    @Test fun selectAllIsASnapshotOfThePageAndClearingKeepsSelectionModeOpen() {
+        selection.returnToList()
+        selection.clearChecked()
+        assertTrue(selection.isActive)
+        assertTrue(selection.rows.isEmpty())
+        val payment = row(first).selectionRow(0)
+        val income = IncomeEntity(
+            id = first.id, amount = 100, type = "급여", description = "합성 수입",
+            isRecurring = false, dateTime = 100
+        ).selectionRow()
+        val visible = listOf(payment, income).associateBy { it.source.target }
+        selection.selectAllVisible(visible)
+        assertEquals(2, selection.rows.size)
+        assertFalse(selection.canSplit)
+        refresh(income, payment, row(second).selectionRow(0))
+        assertEquals(visible, selection.rows)
+        selection.clearChecked()
+        assertTrue(selection.isActive)
+        assertFalse(selection.canSplit)
+        selection.pageLoading()
+        selection.selectAllVisible(visible)
+        assertTrue(selection.rows.isEmpty())
+    }
+
+    private fun refresh(vararg rows: SelectedListRow) {
+        selection.refresh(rows.associateBy { it.source.target })
+    }
+
     private fun row(expense: SplitBillExpense) = ExpenseEntity(
         id = expense.id, amount = expense.amount.toInt(), storeName = expense.merchant,
         category = "식비", cardName = "합성 카드", dateTime = expense.id,
-        originalSms = "", smsId = "split-test-${expense.id}"
+        originalSms = "", smsId = "split-test-${expense.id}", createdAt = expense.id
     )
 }

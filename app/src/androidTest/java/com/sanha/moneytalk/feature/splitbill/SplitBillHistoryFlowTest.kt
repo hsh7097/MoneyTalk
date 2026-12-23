@@ -46,6 +46,7 @@ import com.sanha.moneytalk.core.theme.MoneyTalkTheme
 import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.feature.history.ui.HistoryPageData
 import com.sanha.moneytalk.feature.history.ui.HistoryPaymentSelectionMenu
+import com.sanha.moneytalk.feature.history.ui.selectedRows
 import com.sanha.moneytalk.feature.history.ui.TransactionListItem
 import com.sanha.moneytalk.feature.history.ui.TransactionListView
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
@@ -54,6 +55,7 @@ import com.sanha.moneytalk.feature.splitbill.data.SplitBillSourceCheck
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillListHost
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
 import com.sanha.moneytalk.feature.transactionactions.data.TransactionQuickActionService
+import com.sanha.moneytalk.feature.transactionactions.ui.BulkTransactionMenu
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -109,6 +111,8 @@ class SplitBillHistoryFlowTest {
                     selection.applyShareCheck(source.read(selection.expenses.keys) {
                         page?.takeUnless { it.isLoading }?.expenses?.asSequence()
                     }).also(afterRead)
+                }, bulkActions = {
+                    BulkTransactionMenu(selection, actions, visibleRows = { keys -> page.selectedRows(keys) }, onReload = {})
                 }) {
                     TransactionListView(
                         items = page?.transactionListItems.orEmpty(), isLoading = page?.isLoading != false,
@@ -197,6 +201,28 @@ class SplitBillHistoryFlowTest {
         compose.runOnIdle { page = pageOf(listOf(smaller)) }
         compose.onNodeWithText(context.getString(R.string.split_selection_summary, 1, "40,000")).assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf(2L), selection.expenses.keys.toList()) }
+    }
+
+    @Test fun confirmationExpiresWhenSearchHidesOnePaymentBeforeBulkModification() {
+        selectFromMenu(rows.first().storeName)
+        click(R.string.bulk_actions)
+        click(R.string.bulk_clear_all)
+        compose.onNodeWithText(label(R.string.split_bill_title)).assertIsNotEnabled()
+        click(R.string.bulk_actions)
+        click(R.string.bulk_select_all)
+        click(R.string.bulk_actions)
+        click(R.string.bulk_fixed_on)
+        compose.onNodeWithText(context.getString(R.string.bulk_confirm_apply, 2)).assertIsDisplayed()
+        compose.runOnIdle { page = pageOf(listOf(rows.last())) }
+        waitForText(R.string.split_selection_changed)
+        compose.onNodeWithText(label(R.string.common_apply)).assertDoesNotExist()
+        assertEquals(rows, runBlocking { database.expenseDao().getAllExpensesOnce().sortedBy { it.id } })
+
+        click(R.string.bulk_actions)
+        click(R.string.bulk_fixed_on)
+        click(R.string.common_apply)
+        compose.waitUntil(10_000) { runBlocking { database.expenseDao().getExpenseById(rows.last().id)?.isFixed == true } }
+        assertEquals(rows.first(), runBlocking { database.expenseDao().getExpenseById(rows.first().id) })
     }
 
     @Test fun delayedShareAfterDeletionCannotLaunchAnyIntent() {

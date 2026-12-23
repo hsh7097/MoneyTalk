@@ -105,7 +105,7 @@ class TransactionDetailListViewModel @Inject constructor(
         loadTransactions()
     }
 
-    private fun loadTransactions() {
+    internal fun loadTransactions() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             if (spendingIds != null) {

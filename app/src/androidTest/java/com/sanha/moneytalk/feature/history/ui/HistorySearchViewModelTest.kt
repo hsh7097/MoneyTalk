@@ -37,7 +37,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
+import com.sanha.moneytalk.feature.splitbill.ui.selectionRow
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -198,8 +198,8 @@ class HistorySearchViewModelTest {
 
         val selection = viewModel.splitBillSelection
         onMain {
-            selection.toggle(requireNotNull(small.toSplitBillExpense(0)))
-            selection.toggle(requireNotNull(large.toSplitBillExpense(0)))
+            selection.toggle(small.selectionRow(0))
+            selection.toggle(large.selectionRow(0))
             selection.edit()
             viewModel.setSortOrder(SortOrder.AMOUNT_DESC)
         }

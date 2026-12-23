@@ -46,11 +46,12 @@ import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionD
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionViewModel
 import com.sanha.moneytalk.core.ui.component.transaction.card.ExpenseTransactionCardInfo
 import com.sanha.moneytalk.core.ui.component.transaction.card.IncomeTransactionCardInfo
-import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
 import com.sanha.moneytalk.feature.splitbill.ui.SelectablePaymentCard
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillListHost
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
-import com.sanha.moneytalk.feature.splitbill.ui.selectPayment
+import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
+import com.sanha.moneytalk.feature.transactionactions.ui.BulkTransactionMenu
+import com.sanha.moneytalk.feature.splitbill.ui.selectedRows
 import com.sanha.moneytalk.core.refund.isRefund
 import com.sanha.moneytalk.feature.review.ReviewPeriod
 import com.sanha.moneytalk.feature.review.TransactionReviewSheet
@@ -75,26 +76,21 @@ fun TransactionDetailListScreen(
     TransactionQuickActionDialog(
         quickActions,
         onSelect = if (uiState.fromSpendingAlert) null else { target ->
-            val row = uiState.items.asSequence().filterIsInstance<TransactionDetailListItem.Expense>()
-                .firstOrNull { target is TransactionTarget.Expense && it.expense.id == target.id }?.expense
-            selection.selectPayment(context, row?.toSplitBillExpense(uiState.returnedByPurchase[row.smsId] ?: 0))
+            uiState.selectedRows(setOf(target))?.get(target)?.let(selection::toggle)
         }
     )
-    LaunchedEffect(uiState, selection.isActive) {
-        if (uiState.isLoading) selection.pageLoading()
-        else {
-            selection.refresh(
-                uiState.items.asSequence().filterIsInstance<TransactionDetailListItem.Expense>().map { it.expense },
-                uiState.returnedByPurchase
-            )
-        }
+    LaunchedEffect(uiState, selection.isActive, selection.isSaving) {
+        selection.refresh(uiState.selectedRows(selection.rows.keys))
     }
     var review by remember(uiState.dateString) { mutableStateOf<ReviewPeriod?>(null) }
     review?.let { TransactionReviewSheet(period = it, onDismiss = { review = null }) }
 
     SplitBillListHost(
         selection, validateForShare = viewModel::validateSplitBillForShare,
-        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars)
+        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars),
+        bulkActions = {
+            BulkTransactionMenu(selection, quickActions, { viewModel.uiState.value.selectedRows(it) }, viewModel::loadTransactions)
+        }
     ) {
         TransactionDetailListContent(
             uiState = uiState,
@@ -198,7 +194,7 @@ private fun TransactionDetailListContent(
             ) { item ->
                 when (item) {
                     is TransactionDetailListItem.Expense -> SelectablePaymentCard(
-                        expense = item.expense,
+                        source = SelectedTransaction.Expense(item.expense),
                         selection = selection,
                         info = ExpenseTransactionCardInfo(
                             item.expense, uiState.returnedByPurchase[item.expense.smsId] ?: 0,
@@ -210,7 +206,7 @@ private fun TransactionDetailListContent(
                         }
                     )
                     is TransactionDetailListItem.Income -> SelectablePaymentCard(
-                        expense = null,
+                        source = SelectedTransaction.Income(item.income),
                         selection = selection,
                         info = IncomeTransactionCardInfo(item.income, item.income.id in uiState.linkedRefundIds),
                         onLongClick = { onLongClick(TransactionTarget.Income(item.income.id)) },
@@ -229,3 +225,11 @@ private fun TransactionDetailListContent(
         }
     }
 }
+
+private fun TransactionDetailListUiState.selectedRows(keys: Set<TransactionTarget>?) =
+    if (isLoading || fromSpendingAlert) null else selectedRows(
+        keys,
+        items.asSequence().filterIsInstance<TransactionDetailListItem.Expense>().map { it.expense },
+        items.asSequence().filterIsInstance<TransactionDetailListItem.Income>().map { it.income },
+        returnedByPurchase
+    )

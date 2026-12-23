@@ -169,6 +169,9 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE id IN (:ids) ORDER BY dateTime DESC, id DESC")
     suspend fun getExpensesByIds(ids: List<Long>): List<ExpenseEntity>
 
+    @Query("SELECT id FROM expenses WHERE transferPeerSmsId IN (:depositKeys)")
+    suspend fun withdrawalsLinkedToDeposits(depositKeys: List<String>): List<Long>
+
     @Query("SELECT * FROM expenses WHERE smsId = :smsId LIMIT 1")
     suspend fun getExpenseBySmsId(smsId: String): ExpenseEntity?
 

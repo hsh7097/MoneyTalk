@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bulk_actions">Bulk actions</string>
+    <string name="bulk_selection_count">%1$d selected</string>
+    <string name="bulk_saving">Applying to selected transactions…</string>
+    <string name="bulk_category">Change category</string>
+    <string name="bulk_category_limit">Select transactions of the same type to apply one category.</string>
+    <string name="bulk_category_value">Change category to %1$s</string>
+    <string name="bulk_fixed_on">Mark as fixed</string>
+    <string name="bulk_fixed_off">Unmark as fixed</string>
+    <string name="bulk_stats_out">Exclude from statistics</string>
+    <string name="bulk_stats_in">Include in statistics</string>
+    <string name="bulk_stats_limit">Select only eligible expenses or transfers to change statistics inclusion.</string>
+    <string name="bulk_confirm_apply">Apply this change to the %1$d selected transactions?</string>
+    <string name="bulk_confirm_delete">Delete the %1$d selected transactions? This cannot be undone.</string>
+    <string name="bulk_loading_categories">Loading categories…</string>
+    <string name="bulk_done">Updated the selected transactions.</string>
+    <string name="bulk_unchanged">The selected transactions already have this value.</string>
+    <string name="bulk_stale">The transactions changed. Review the list and select them again.</string>
+    <string name="bulk_unsupported">This action is unavailable for the selection. Check for linked refunds or transfers.</string>
+    <string name="bulk_select_all">Select all</string>
+    <string name="bulk_clear_all">Deselect all</string>
+</resources>
