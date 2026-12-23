@@ -174,18 +174,20 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
         categories: List<String>,
         batchIndex: Int,
         totalBatches: Int,
-        referenceText: String = ""
+        referenceText: String = "",
+        approved: suspend () -> Boolean = { true },
+        maxAttempts: Int = MAX_RETRIES
     ): Pair<Map<String, String>?, Boolean> {
         var lastException: Exception? = null
         var currentDelay = RETRY_BASE_DELAY_MS
         var hitRateLimit = false
 
-        for (attempt in 1..MAX_RETRIES) {
+        for (attempt in 1..maxAttempts) {
             try {
                 if (isAppCheckTemporarilyBlocked()) return null to hitRateLimit
                 val prompt = buildClassificationPrompt(batch, categories, referenceText)
 
-                if (!awaitRequestSlot()) return null to hitRateLimit
+                if (!awaitRequestSlot() || !approved()) return null to hitRateLimit
                 val response = model.generateContent(prompt)
 
                 val text = response.text
@@ -202,7 +204,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
 
                 MoneyTalkLogger.e("=== ERROR [배치 ${batchIndex + 1}/$totalBatches, 시도 $attempt] ===")
                 MoneyTalkLogger.e("에러 클래스: ${e.javaClass.name}")
-                MoneyTalkLogger.e("에러 메시지: $errorMessage")
+                if (maxAttempts > 1) MoneyTalkLogger.e("에러 메시지: $errorMessage")
 
                 val isAppCheckFailure = FirebaseAiRateLimitPolicy.isAppCheckFailure(
                     errorClassName = e.javaClass.name,
@@ -223,7 +225,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
                 if (isRateLimitError) {
                     hitRateLimit = true
 
-                    if (attempt < MAX_RETRIES) {
+                    if (attempt < maxAttempts) {
                         // 지수 백오프 + jitter (1초 → 2초 → 4초, max 30초)
                         val jitter = Random.nextLong(0, 500)
                         val retryAfterMs = FirebaseAiRateLimitPolicy.retryAfterMillis(errorMessage)
@@ -248,7 +250,7 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
             }
         }
 
-        MoneyTalkLogger.e("배치 ${batchIndex + 1} 최종 실패: ${lastException?.message}")
+        MoneyTalkLogger.e("배치 ${batchIndex + 1} 최종 실패: ${lastException?.javaClass?.simpleName}")
         return null to hitRateLimit
     }
 
@@ -279,6 +281,21 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
     /**
      * 수입 출처 목록을 수입 카테고리로 분류
      */
+    override suspend fun classifyReceiptStore(storeName: String, approved: suspend () -> Boolean): String? =
+        withContext(Dispatchers.IO) {
+            if (!canAttemptClassification()) return@withContext null
+            val config = configProvider.modelConfig
+            if (generativeModel == null || config != cachedModelConfig) {
+                cachedModelConfig = config
+                initModel(config.categoryClassifier)
+            }
+            val model = generativeModel ?: return@withContext null
+            llmSemaphore.withPermit {
+                processBatchWithRetry(model, listOf(storeName), ReceiptCategoryPolicy.labels,
+                    0, 1, approved = approved, maxAttempts = 1).first?.get(storeName)
+            }
+        }
+
     override suspend fun classifyIncomeSources(
         incomeDescriptions: Map<String, String>
     ): Map<String, String> = withContext(Dispatchers.IO) {

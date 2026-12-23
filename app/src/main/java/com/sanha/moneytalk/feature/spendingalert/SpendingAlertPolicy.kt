@@ -132,7 +132,7 @@ internal object SpendingAlertPolicy {
         row.transactionType == "EXPENSE" && row.isIncludedInExpenseStats() &&
             row.amount > 0 && !(options.excludeFixed && row.isFixed)
 
-    fun group(row: ExpenseEntity, options: SpendingAlertOptions): String? {
+    fun group(row: ExpenseEntity, options: SpendingAlertOptions, onUnknownCategoryMismatch: () -> Unit = {}): String? {
         if (!options.enabled || !eligible(row, options) || row.amount < options.minimumAmount) return null
         return when (options.basis) {
             SpendingBasis.MERCHANT -> {
@@ -148,7 +148,10 @@ internal object SpendingAlertPolicy {
                 when {
                     options.categories.isEmpty() || name in options.categories -> name
                     parent in options.categories -> parent
-                    else -> null
+                    else -> {
+                        if (name == Category.UNCLASSIFIED.displayName) onUnknownCategoryMismatch()
+                        null
+                    }
                 }
             }
         }

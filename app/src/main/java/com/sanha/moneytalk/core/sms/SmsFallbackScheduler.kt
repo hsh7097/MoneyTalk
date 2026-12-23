@@ -4,6 +4,7 @@ import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import com.sanha.moneytalk.core.ui.ClassificationState
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import com.sanha.moneytalk.receiver.SmsFallbackJobService
@@ -45,14 +46,27 @@ class SmsFallbackScheduler @Inject constructor(
         if (token == null || !classificationState.isRegistrationEpochCurrent(token.registrationEpoch)) return
         if (DeletedSmsTracker.isDeleted(input.id)) return
         val added = queue.enqueue(input, token.queueGeneration, System.currentTimeMillis())
-        if (!running && (added || jobs.getPendingJob(JOB_ID) == null) && queue.pending().isNotEmpty()) {
-            schedule()
+        if (running || !queue.hasPending()) return
+        val pending = jobs.getPendingJob(JOB_ID)
+        if (pending == null || (added && !(Build.VERSION.SDK_INT >= 31 && pending.isExpedited))) schedule()
+    }
+
+    @Synchronized
+    fun enqueueCategory(task: SmsFallbackQueue.CategoryTask, token: RequestToken?) {
+        if (token == null || !classificationState.isRegistrationEpochCurrent(token.registrationEpoch)) return
+        val added = queue.enqueueCategory(task, token.queueGeneration)
+        if (running || !queue.hasPending()) return
+        val pending = jobs.getPendingJob(JOB_ID)
+        if (pending == null || (added && Build.VERSION.SDK_INT >= 31 && !pending.isExpedited)) {
+            schedule(preferExpedited = true)
         }
     }
 
     @Synchronized
     fun restorePending() {
-        if (!running && queue.pending().isNotEmpty() && jobs.getPendingJob(JOB_ID) == null) schedule()
+        if (!running && queue.hasPending() && jobs.getPendingJob(JOB_ID) == null) {
+            schedule(preferExpedited = queue.pendingCategories().isNotEmpty())
+        }
     }
 
     @Synchronized
@@ -63,12 +77,12 @@ class SmsFallbackScheduler @Inject constructor(
     @Synchronized
     fun onJobStopped(): Boolean {
         running = false
-        return queue.pending().isNotEmpty()
+        return queue.hasPending()
     }
 
     @Synchronized
     fun finishJob(finish: (Boolean) -> Unit) {
-        finish(queue.pending().isNotEmpty())
+        finish(queue.hasPending())
         running = false
     }
 
@@ -79,14 +93,21 @@ class SmsFallbackScheduler @Inject constructor(
         jobs.cancel(JOB_ID)
     }
 
-    private fun schedule() {
-        val job = JobInfo.Builder(JOB_ID, ComponentName(context, SmsFallbackJobService::class.java))
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-            .build()
-        if (jobs.schedule(job) != JobScheduler.RESULT_SUCCESS) {
-            MoneyTalkLogger.w("[SmsFallback] OS 예약 실패, 미처리 문자는 기기에 보존")
+    private fun schedule(preferExpedited: Boolean = false) {
+        if (!submitFallbackJob(context, preferExpedited, jobs::schedule)) {
+            MoneyTalkLogger.w("[SmsFallback] OS 예약 실패, 미처리 항목은 기기에 보존")
         }
     }
+}
+
+/** Pure parser work keeps the normal job. An expedited quota refusal falls back to one normal submission. */
+internal fun submitFallbackJob(context: Context, preferExpedited: Boolean, submit: (JobInfo) -> Int): Boolean {
+    fun builder() = JobInfo.Builder(SmsFallbackScheduler.JOB_ID, ComponentName(context, SmsFallbackJobService::class.java))
+        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+        .setPersisted(true)
+        .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+    if (preferExpedited && Build.VERSION.SDK_INT >= 31 &&
+        submit(builder().setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS
+    ) return true
+    return submit(builder().build()) == JobScheduler.RESULT_SUCCESS
 }

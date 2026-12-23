@@ -16,6 +16,7 @@ import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import com.sanha.moneytalk.core.util.StatsExclusionClassifier
 import com.sanha.moneytalk.feature.home.data.CategoryRepository
+import com.sanha.moneytalk.feature.home.data.ReceiptCategoryPolicy
 import com.sanha.moneytalk.feature.home.data.ExpenseMerchantRules
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
@@ -59,7 +60,8 @@ class SmsInstantProcessor @Inject constructor(
     private val notificationManager: SmsNotificationManager,
     private val settingsDataStore: SettingsDataStore,
     private val spendingAlerts: Lazy<SpendingAlertController>,
-    private val blockedSenders: SmsBlockedSenderRepository
+    private val blockedSenders: SmsBlockedSenderRepository,
+    private val categoryScheduler: SmsFallbackScheduler? = null
 ) {
 
     companion object {
@@ -393,8 +395,8 @@ class SmsInstantProcessor @Inject constructor(
         return saveExpense(baseEntity, timestamp, showUserNotification, needsReconciliation = false)
     }
 
-    private suspend fun notifyInsertedExpense(entity: ExpenseEntity, id: Long, receivedAt: Long) {
-        val displayed = spendingAlerts.get().showIfEligible(id, receivedAt)
+    private suspend fun notifyInsertedExpense(entity: ExpenseEntity, id: Long, receivedAt: Long, onCategoryMismatch: () -> Unit) {
+        val displayed = spendingAlerts.get().showIfEligible(id, receivedAt, onCategoryMismatch)
         if (shouldShowExpenseNotification(entity)) {
             notificationManager.showExpenseNotification(id, entity.amount, entity.storeName, quiet = displayed)
             // 상단 알림 조건을 조회하는 동안 사용자가 전면 창을 먼저 닫았을 수도 있다.
@@ -587,6 +589,9 @@ class SmsInstantProcessor @Inject constructor(
             isExcludedFromStats = matchedRule?.isExcludedFromStats
                 ?: StatsExclusionClassifier.shouldExcludeExpense(updated)
         ).withIngestedTransferDirection()
+        val categoryToken = if (needsReconciliation && row.category == Category.UNCLASSIFIED.displayName) {
+            categoryScheduler?.captureRequest()
+        } else null
         val result = expenseRepository.insertIngested(row, keepDuplicateCategory = usedMerchantHint)
         val saved = when (result) {
             ExpenseIngestionResult.Skipped -> return Result.Skipped
@@ -594,8 +599,19 @@ class SmsInstantProcessor @Inject constructor(
             is ExpenseIngestionResult.Updated -> result.expense
         }
         markPendingReconciliation(saved.smsId, needsReconciliation)
-        if (showUserNotification && result is ExpenseIngestionResult.Inserted) {
-            notifyInsertedExpense(saved, saved.id, receivedAt)
+        if (result is ExpenseIngestionResult.Inserted) {
+            var retryPopupAt = 0L
+            try {
+                if (showUserNotification) notifyInsertedExpense(saved, saved.id, receivedAt) { retryPopupAt = receivedAt }
+            } finally {
+                if (categoryToken != null) {
+                    try {
+                        ReceiptCategoryPolicy.task(saved, retryPopupAt)?.let { categoryScheduler?.enqueueCategory(it, categoryToken) }
+                    } catch (e: Exception) {
+                        MoneyTalkLogger.w("[InstantCategory] 예약 실패: ${e.javaClass.simpleName}")
+                    }
+                }
+            }
         }
         return Result.Expense(saved)
     }

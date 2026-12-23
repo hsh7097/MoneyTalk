@@ -113,6 +113,37 @@ class SpendingAlertInstrumentedTest {
         waitFor { find(R.id.tv_spending_group) == null }
     }
 
+    @Test fun classifiedReceiptRechecksOnlyMissedCategoryPopup() = runBlocking {
+        assumeTrue(Settings.canDrawOverlays(context))
+        val controller = (context.applicationContext as MoneyTalkApplication).spendingAlerts
+        val now = System.currentTimeMillis()
+        val row = ExpenseEntity(amount = 18_721, storeName = "가상오솔길", cardName = "가상카드",
+            category = "미분류", dateTime = now, originalSms = "", smsId = "test-popup-$now")
+        val id = dao.insert(row)
+        inserted += id
+        settings.spendingAlerts.save(SpendingAlertOptions(enabled = true, categories = setOf("식비"), animated = false))
+        var missed = 0
+        assertFalse(controller.showIfEligible(id, now) { missed++ })
+        assertEquals(1, missed)
+        assertTrue(settings.spendingAlerts.waitingIds().isEmpty())
+        // Simulate the committed, fake model result. Use the production post-classification popup check.
+        dao.updateCategoryById(id, "식비")
+        assertTrue(controller.showIfEligible(id, now) { missed++ })
+        waitFor { (find(R.id.tv_spending_group) as? TextView)?.text?.contains("식비") == true }
+        tap(R.id.btn_spending_close)
+        awaitAcknowledgement()
+        assertEquals(1, missed)
+
+        val second = dao.insert(row.copy(smsId = "test-popup-all-$now"))
+        inserted += second
+        settings.spendingAlerts.save(SpendingAlertOptions(enabled = true, animated = false))
+        assertTrue(controller.showIfEligible(second, now) { missed++ })
+        waitFor { find(R.id.tv_spending_group) != null }
+        tap(R.id.btn_spending_close)
+        awaitAcknowledgement()
+        assertEquals(1, missed)
+    }
+
     @Test fun previewPlaysOnceCyclesFourExamplesAndClosesWithoutEnabling() {
         ActivityScenario.launch(SpendingAlertSettingsActivity::class.java).use {
             waitFor { find(R.id.btn_spending_preview) != null }
@@ -435,7 +466,14 @@ class SpendingAlertInstrumentedTest {
         fun hasTopNotice() = manager.activeNotifications.any { it.tag == "expense:${saved.id}" }
         waitFor { hasTopNotice() && find(R.id.btn_spending_confirm) != null }
         ActivityScenario.launch(MainActivity::class.java).use {
-            waitFor { !hasTopNotice() && find(R.id.btn_spending_confirm)?.hasWindowFocus() == true }
+            try {
+                // Restoration can run for seven seconds after the home window takes focus.
+                waitFor(timeout = 9_000) { !hasTopNotice() && find(R.id.btn_spending_confirm)?.hasWindowFocus() == true }
+            } catch (failure: AssertionError) {
+                var focused = false
+                instrumentation.runOnMainSync { focused = find(R.id.btn_spending_confirm)?.hasWindowFocus() == true }
+                throw AssertionError("Home entry: top notice=${hasTopNotice()}, popup focused=$focused", failure)
+            }
             assertEquals(setOf(saved.id), settings.spendingAlerts.waitingIds())
             tap(R.id.btn_spending_confirm)
             awaitAcknowledgement()

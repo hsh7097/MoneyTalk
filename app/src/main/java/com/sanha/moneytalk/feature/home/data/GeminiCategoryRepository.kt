@@ -28,6 +28,10 @@ interface GeminiCategoryRepository {
      */
     suspend fun classifySingleStore(storeName: String): String?
 
+    /** 실시간 지출은 현재 상호와 기본 업종만 전송한다. 요청 직전에도 원장 상태를 확인한다. */
+    suspend fun classifyReceiptStore(storeName: String, approved: suspend () -> Boolean): String? =
+        if (approved()) classifySingleStore(storeName) else null
+
     /**
      * 수입 출처 목록을 수입 카테고리로 분류
      *

@@ -87,6 +87,11 @@ class LunaCategoryRepository @Inject constructor(
     override suspend fun classifySingleStore(storeName: String): String? =
         classifyStoreNames(listOf(storeName))[storeName]
 
+    override suspend fun classifyReceiptStore(storeName: String, approved: suspend () -> Boolean): String? {
+        val batch = LunaCategoryBatch.create(false, mapOf(storeName to storeName), ReceiptCategoryPolicy.labels)
+        return classify(batch, approved)[storeName]
+    }
+
     override suspend fun classifyIncomeSources(incomeDescriptions: Map<String, String>): Map<String, String> =
         classify(LunaCategoryBatch.create(true, incomeDescriptions, categories.getIncomeDisplayNames()))
 

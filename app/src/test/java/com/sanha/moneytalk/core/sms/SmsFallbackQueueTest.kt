@@ -94,6 +94,28 @@ class SmsFallbackQueueTest {
     }
 
     @Test
+    fun receiptQueueSurvivesRestartDeduplicatesAndConsumesItsBudget() {
+        val file = File(temporaryFolder.root, "receipts.json")
+        val task = SmsFallbackQueue.CategoryTask(87, "synthetic-fingerprint", popupReceivedAt = 1_000L)
+        val first = queue(file)
+        first.enqueueCategory(task, first.generation())
+        repeat(SmsFallbackQueue.MAX_ATTEMPTS) { attempt ->
+            val restored = queue(file)
+            restored.enqueueCategory(task, restored.generation())
+            val pending = restored.pendingCategories().single()
+            assertEquals(attempt, pending.attempts)
+            assertEquals(1_000L, pending.popupReceivedAt)
+            assertTrue(restored.beginCategory(pending, restored.generation()))
+        }
+        assertFalse(queue(file).hasPending())
+        val restored = queue(file)
+        val generation = restored.generation()
+        restored.clear()
+        restored.enqueueCategory(task, generation)
+        assertFalse(restored.hasPending())
+    }
+
+    @Test
     fun `interrupted replacement keeps last committed queue`() {
         val file = File(temporaryFolder.root, "queue.json")
         val pending = queue(file)

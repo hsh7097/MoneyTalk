@@ -99,13 +99,13 @@ class SpendingAlertController @Inject constructor(
         }
     }
 
-    suspend fun showIfEligible(id: Long, receivedAt: Long): Boolean = guarded {
+    suspend fun showIfEligible(id: Long, receivedAt: Long, onCategoryMismatch: () -> Unit = {}): Boolean = guarded {
         val options = store.read()
         if (!options.enabled || !window.allowed()) return@guarded false
         // 저장 중 고정 규칙이 적용될 수 있으므로 저장 후 행을 사용한다.
         val row = expenses.getExpenseById(id) ?: return@guarded false
         if (!SpendingAlertPolicy.fresh(receivedAt, row.dateTime, System.currentTimeMillis())) return@guarded false
-        if (SpendingAlertPolicy.group(row, options) == null) return@guarded false
+        if (SpendingAlertPolicy.group(row, options, onCategoryMismatch) == null) return@guarded false
         val visible = VisibleTransactions.load(exclusions, cards)
         if (visible.expenses(listOf(row)).isEmpty()) return@guarded false
         store.queue(id)

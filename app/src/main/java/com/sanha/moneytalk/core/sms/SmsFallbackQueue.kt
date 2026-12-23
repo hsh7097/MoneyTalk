@@ -36,10 +36,18 @@ class SmsFallbackQueue internal constructor(
         fun toInput() = SmsInput(id, body, address, receivedAt)
     }
 
+    data class CategoryTask(
+        @SerializedName("row") val rowId: Long,
+        @SerializedName("key") val fingerprint: String,
+        @SerializedName("tries") val attempts: Int = 0,
+        @SerializedName("popup") val popupReceivedAt: Long = 0L
+    )
+
     private data class State(
         @SerializedName("generation") val generation: Long = 0,
         @SerializedName("entries") val entries: List<Entry> = emptyList(),
-        @SerializedName("exhaustedKeys") val exhaustedKeys: Set<String> = emptySet()
+        @SerializedName("exhaustedKeys") val exhaustedKeys: Set<String> = emptySet(),
+        @SerializedName("categories") val categories: List<CategoryTask>? = null
     )
 
     companion object {
@@ -98,6 +106,39 @@ class SmsFallbackQueue internal constructor(
             entries = state.entries.filterNot { it.id == id },
             exhaustedKeys = state.exhaustedKeys - exhaustedKey(id)
         ))
+    }
+
+    @Synchronized
+    fun pendingCategories(): List<CategoryTask> = state.categories.orEmpty()
+
+    @Synchronized
+    fun hasPending(): Boolean = state.entries.isNotEmpty() || !state.categories.isNullOrEmpty()
+
+    @Synchronized
+    fun enqueueCategory(task: CategoryTask, generation: Long): Boolean {
+        val tasks = pendingCategories()
+        if (generation != state.generation || tasks.any { it.rowId == task.rowId }) return false
+        save(state.copy(categories = tasks + task))
+        return true
+    }
+
+    /** Consume the attempt before network I/O, including when the process is killed mid-request. */
+    @Synchronized
+    fun beginCategory(task: CategoryTask, generation: Long): Boolean {
+        val tasks = pendingCategories()
+        if (generation != state.generation || task !in tasks) return false
+        val next = tasks - task
+        save(state.copy(categories = if (task.attempts + 1 >= MAX_ATTEMPTS) next
+            else next + task.copy(attempts = task.attempts + 1)))
+        return true
+    }
+
+    @Synchronized
+    fun completeCategory(task: CategoryTask, generation: Long) {
+        if (generation != state.generation) return
+        val tasks = pendingCategories()
+        val remaining = tasks.filterNot { it.rowId == task.rowId && it.fingerprint == task.fingerprint }
+        if (remaining.size != tasks.size) save(state.copy(categories = remaining))
     }
 
     @Synchronized

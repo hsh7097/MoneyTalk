@@ -21,6 +21,17 @@ class SpendingAlertPolicyTest {
     private fun row(id: Long, merchant: String, category: String = "배달", at: Long = now - 600_000) =
         purchase.copy(id = id, storeName = merchant, category = category, dateTime = at, smsId = "s$id")
 
+    @Test fun onlyMissedUnknownCategoryRequestsASecondCheck() {
+        val pending = purchase.copy(category = "미분류")
+        val onlyFood = enabled.copy(categories = setOf("식비"))
+        var missed = 0
+        assertNull(SpendingAlertPolicy.group(pending, onlyFood) { missed++ })
+        assertEquals("식비", SpendingAlertPolicy.group(pending.copy(category = "식비"), onlyFood) { missed++ })
+        assertEquals("미분류", SpendingAlertPolicy.group(pending, enabled) { missed++ })
+        assertNull(SpendingAlertPolicy.group(pending, onlyFood.copy(minimumAmount = 99_000)) { missed++ })
+        assertEquals(1, missed)
+    }
+
     @Test fun startsDisabledAndCoversAllCategoriesAfterOptIn() {
         assertEquals(SpendingMetrics.BOTH, SpendingAlertOptions().metrics)
         assertNull(SpendingAlertPolicy.group(purchase, SpendingAlertOptions()))

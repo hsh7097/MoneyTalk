@@ -9,6 +9,10 @@ import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
+import com.sanha.moneytalk.feature.home.data.InstantExpenseCategoryProcessor
+import com.sanha.moneytalk.feature.home.data.ReceiptCategoryPolicy
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertController
+import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,13 +31,18 @@ class SmsFallbackProcessor @Inject constructor(
     private val incomeRepository: IncomeRepository,
     private val ownedCardRepository: OwnedCardRepository,
     private val dataRefreshEvent: DataRefreshEvent,
-    private val blockedSenders: SmsBlockedSenderRepository
+    private val blockedSenders: SmsBlockedSenderRepository,
+    private val instantCategories: InstantExpenseCategoryProcessor,
+    private val alerts: Lazy<SpendingAlertController>
 ) {
     suspend fun processPending() {
         val epoch = classificationState.captureRegistrationEpoch() ?: return
         val job = currentCoroutineContext()[Job] ?: return
         if (!classificationState.tryRegisterJob(job, epoch)) return
 
+        val firstPass = queue.pendingCategories()
+        processCategories(epoch, firstPass)
+        if (queue.pending().isEmpty()) return
         try {
             val keywords = smsExclusionRepository.getUserKeywords()
             coordinator.setUserExcludeKeywords(keywords)
@@ -70,6 +79,11 @@ class SmsFallbackProcessor @Inject constructor(
                     if (entry.id in saved.handledSmsIds || alreadyStored(entry.id)) {
                         currentCoroutineContext().ensureActive()
                         if (!classificationState.isRegistrationEpochCurrent(epoch)) return
+                        if (saved.expenses.newCount > 0) {
+                            expenseRepository.getExpenseBySmsId(entry.id)?.let { row ->
+                                ReceiptCategoryPolicy.task(row)?.let { queue.enqueueCategory(it, entry.generation) }
+                            }
+                        }
                         if (savedCount > 0) {
                             ownedCardRepository.registerCardsFromSync(result.expenses.map { it.analysis.cardName })
                         }
@@ -93,6 +107,31 @@ class SmsFallbackProcessor @Inject constructor(
             categoryClassifierService.flushPendingMappings()
         } finally {
             categoryClassifierService.clearCategoryCache()
+        }
+        // A single SMS parsed during this very job can be classified without waiting for the OS backoff.
+        val attempted = firstPass.mapTo(mutableSetOf()) { it.fingerprint }
+        processCategories(epoch, queue.pendingCategories().filterNot { it.fingerprint in attempted })
+    }
+
+    private suspend fun processCategories(epoch: Long, tasks: List<SmsFallbackQueue.CategoryTask>) {
+        val generation = queue.generation()
+        for (task in tasks) {
+            currentCoroutineContext().ensureActive()
+            if (!classificationState.isRegistrationEpochCurrent(epoch)) return
+            if (!queue.beginCategory(task, generation)) continue
+            try {
+                val outcome = instantCategories.classify(task) { queue.completeCategory(task, generation) }
+                if (outcome == InstantExpenseCategoryProcessor.Outcome.RETRY) continue
+                queue.completeCategory(task, generation)
+                if (outcome == InstantExpenseCategoryProcessor.Outcome.APPLIED) {
+                    dataRefreshEvent.emit(DataRefreshEvent.RefreshType.CATEGORY_UPDATED)
+                    if (task.popupReceivedAt > 0) alerts.get().showIfEligible(task.rowId, task.popupReceivedAt)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MoneyTalkLogger.w("[InstantCategory] 작업 실패: ${e.javaClass.simpleName}")
+            }
         }
     }
 

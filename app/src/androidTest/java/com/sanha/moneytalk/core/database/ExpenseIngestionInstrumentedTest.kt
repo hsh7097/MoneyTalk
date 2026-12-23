@@ -1,6 +1,11 @@
 package com.sanha.moneytalk.core.database
 
 import android.content.Context
+import com.google.gson.Gson
+import java.io.File
+import com.sanha.moneytalk.core.sms.SmsFallbackQueue
+import com.sanha.moneytalk.core.sms.SmsFallbackScheduler
+import com.sanha.moneytalk.core.database.entity.SmsRegexRuleEntity
 import android.content.ContextWrapper
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -170,6 +175,39 @@ class ExpenseIngestionInstrumentedTest {
         assertEquals(null, categories.getCategoryByStoreName("쿠팡이츠"))
         assertEquals(null, categories.getCategoryByStoreName("쿠"))
         assertEquals(null, categories.getCategoryByStoreName("%"))
+    }
+
+    @Test
+    fun parsedUnknownSmsEnqueuesExactlyOneCategoryTaskWithoutNetwork() = runBlocking(Dispatchers.IO) {
+        val address = "15880000"
+        val store = "가상오솔길"
+        val body = "가상 체크카드 승인 18,721원 $store"
+        database.smsRegexRuleDao().insert(SmsRegexRuleEntity(
+            senderAddress = address, type = "expense", ruleKey = "unit-receipt",
+            bodyRegex = """가상 (체크카드) 승인 ([0-9,]+)원 (가상오솔길)""",
+            amountGroup = "2", storeGroup = "3", cardGroup = "1"
+        ))
+        val file = File(trackerContext.cacheDir, "test-queue-${UUID.randomUUID()}.json")
+        try {
+            val queue = SmsFallbackQueue(file, Gson())
+            val scheduler = SmsFallbackScheduler(trackerContext, queue, classificationState)
+            // Simulate an active OS job: enqueue in real durable storage without starting any network service.
+            scheduler.onJobStarted()
+            val processor = instantProcessor(categoryScheduler = scheduler)
+            suspend fun receive() = processor.processAndSave(address, body, baseTime, showUserNotification = false)
+            val saved = (receive() as SmsInstantProcessor.Result.Expense).entity
+            assertEquals(store, saved.storeName)
+            assertEquals("미분류", repository.getExpenseById(saved.id)?.category)
+            assertEquals(SmsInstantProcessor.Result.Skipped, receive())
+            val pending = SmsFallbackQueue(file, Gson()).pendingCategories().single()
+            assertEquals(saved.id, pending.rowId)
+            assertEquals(0L, pending.popupReceivedAt)
+            assertFalse(file.readText().contains(store))
+            assertFalse(file.readText().contains(address))
+            assertFalse(file.readText().contains(body))
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
@@ -1476,7 +1514,10 @@ class ExpenseIngestionInstrumentedTest {
         originalSms = refundDeposit().body, memo = "복원한 사용자 메모", createdAt = baseTime - 200_000
     )
 
-    private fun instantProcessor(incomeDao: IncomeDao = database.incomeDao()): SmsInstantProcessor {
+    private fun instantProcessor(
+        incomeDao: IncomeDao = database.incomeDao(),
+        categoryScheduler: SmsFallbackScheduler? = null
+    ): SmsInstantProcessor {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val settings = SettingsDataStore(context)
         val matcher = SmsRegexRuleMatcher(
@@ -1491,7 +1532,7 @@ class ExpenseIngestionInstrumentedTest {
             CategoryRepository(database.categoryMappingDao()),
             SmsExclusionRepository(database.smsExclusionKeywordDao()), OwnedCardRepository(database.ownedCardDao()),
             SmsNotificationManager(context), settings, dagger.Lazy { error("Unexpected live alert") },
-            SmsBlockedSenderRepository(database.smsBlockedSenderDao())
+            SmsBlockedSenderRepository(database.smsBlockedSenderDao()), categoryScheduler
         )
     }
 
