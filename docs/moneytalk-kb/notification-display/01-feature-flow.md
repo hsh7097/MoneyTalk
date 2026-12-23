@@ -113,7 +113,7 @@ SmsInstantProcessor.processIncomeEntity()
 
 ## 알림 정리
 
-`MainActivity.onResume()`에서 `clearTransactionNotifications()`로 상단 거래 알림만 정리하고 전면 알림의 미확인 ID는 유지한다. 전면 창의 종료·확인만 누른 경우에는 상단 거래 알림을 그대로 둔다. 상단 알림 본문을 직접 눌러 열면 Android의 자동 취소가 적용되고 해당 지출만 전면 대기에서 제외한다. 잠금 해제 대기 서비스는 별도 채널을 쓴다.
+`MainActivity.onResume()`에서 `clearTransactionNotifications()`로 상단 거래 알림만 정리하고 전면 알림의 미확인 ID는 유지한다. 일반 홈 진입에서는 홈 창이 포커스를 얻은 후 미확인 팝업을 한 번 복원한다. 팝업에서 상세를 여는 중에는 복원을 건너뛴다. 전면 창의 종료·확인만 누른 경우에는 상단 거래 알림을 그대로 둔다. 상단 알림 본문을 직접 눌러 열면 Android의 자동 취소가 적용되고 해당 지출만 전면 대기에서 제외한다. 잠금 해제 대기 서비스는 별도 채널을 쓴다.
 
 ## 변경 시 체크
 

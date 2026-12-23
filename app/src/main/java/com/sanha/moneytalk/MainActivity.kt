@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingAlert by mutableStateOf<Bundle?>(null)
     private var lastAlertRequest = 0L
+    private var restoreAlertOnFocus = false
 
     /** SMS 권한 요청 후 콜백 (권한 획득 시 호출) */
     private var pendingPermissionCallback: (() -> Unit)? = null
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
             ids.isEmpty() || ids.any { it <= 0L }
         ) return
         lastAlertRequest = request
+        restoreAlertOnFocus = false
         pendingAlert = destination
     }
 
@@ -168,9 +170,26 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         smsNotificationManager.clearTransactionNotifications()
-        // The popup has already acknowledged its displayed IDs; resume recovery when detail returns.
-        if (pendingAlert == null) spendingAlerts.restorePending(fromHome = true)
+        restoreAlertOnFocus = pendingAlert == null
+        if (hasWindowFocus()) restoreAlertIfFocused()
         mainViewModel.onAppResume()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) restoreAlertIfFocused()
+    }
+
+    private fun restoreAlertIfFocused() {
+        if (!restoreAlertOnFocus) return
+        // During onResume the old popup may still own focus. Wait until home actually takes it.
+        restoreAlertOnFocus = false
+        if (pendingAlert == null) spendingAlerts.restorePending(fromHome = true)
+    }
+
+    override fun onPause() {
+        restoreAlertOnFocus = false
+        super.onPause()
     }
 
     private fun checkAndRequestSmsPermission(onGranted: () -> Unit) {
