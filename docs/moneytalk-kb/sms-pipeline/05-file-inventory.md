@@ -4,7 +4,7 @@ title: SMS Pipeline File Inventory
 description: SMS Pipeline 파일별 역할과 참조 시점을 인덱싱한다.
 tags: [moneytalk, sms, file-inventory]
 resource: app/src/main/java/com/sanha/moneytalk/core/sms/
-timestamp: 2026-07-11T00:00:00+09:00
+timestamp: 2026-12-24T00:30:00+09:00
 status: draft
 ---
 
@@ -17,6 +17,8 @@ status: draft
 | `SmsPipelineModels.kt` | 파이프라인 모델 | model field 변경 | 핵심 후보 |
 | `SmsFilter.kt` | 수신번호 정규화와 은행별 대표번호 별칭 | 국가코드, 삭제 이력 ID 호환 | 핵심 |
 | `SmsPreFilter.kt` | 비거래성 SMS 사전 필터 | 누락/과필터 문제 | 핵심 후보 |
+| `SmsTransactionNotice.kt` | 지출로 저장하지 않는 개별 안내의 종류·거래처·금액 추출 | 사용 내역과 거절·요청·예고 구분 | 핵심 |
+| `ReceiptMerchant.kt` | 거래처 칸의 식별자와 상태 문구 판별 | 고객명·계좌·잔액 오인 방지 | 핵심 |
 | `TransactionMessagePolicy.kt` | 거래 상태·방향 판정 | 문자와 앱 알림의 공통 판정 | 핵심 |
 | `PaymentAmountPolicy.kt` | 거래액과 정규식 캡처 위치 검증 | 잔액·외화·모의 응답 검증 | 핵심 |
 | `SmsIncomeFilter.kt` | PAYMENT/INCOME/SKIP 분류 | 수입/결제 분류 문제 | 핵심 |
@@ -25,6 +27,7 @@ status: draft
 | `SmsReviewService.kt` | 기간별 기기 대조와 선택 복구 | 예약 처리·실패·누락 구분, 확인 직전 재검증 | 핵심 |
 | `SmsRegexRuleMatcher.kt` | sender regex Fast Path | 룰 매칭 문제 | 핵심 |
 | `SmsPatternMatcher.kt` | 벡터 패턴 매칭 | 유사도/regex fallback | 핵심 |
+| `SmsMatchPatterns.kt` | 두 매처가 공유하는 금융사 태그, 숫자·기호, 날짜·시각, 독립된 출금 줄 판별 | 카드명·거래처 후보 판별 | 보조 |
 | `SmsGroupClassifier.kt` | 미매칭 그룹핑과 LLM regex 생성 | 신규 패턴 처리 | 핵심 |
 | `SmsGroupExtractor.kt` | 그룹 분류에서 사용하는 추출·정규식 생성 인터페이스 | Gemini 구현과 테스트 대역 분리 | 핵심 |
 | `GeminiSmsExtractor.kt` | LLM 추출과 regex 생성 | Gemini 추출 변경 | 핵심 |
@@ -49,4 +52,5 @@ status: draft
 | 파일 | 역할 |
 |---|---|
 | `06-rule-json-guide.md` | `sms_rules_v1.json`, RTDB overlay, ruleKey, priority, 검증 절차 |
+| `scripts/sms_rule_templates.py` | 공통 양식 20개의 정규식과 규칙 키를 로컬 JSON과 대조하거나 다시 생성 |
 | `../source-docs/01-consolidation-map.md` | 삭제된 레거시 루트 가이드와 현재 KB 목적지 매핑 |
