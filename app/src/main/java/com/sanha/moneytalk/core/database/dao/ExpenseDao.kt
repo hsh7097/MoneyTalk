@@ -45,7 +45,8 @@ interface ExpenseDao {
     @Transaction
     suspend fun insertIngested(
         expense: ExpenseEntity,
-        reconcileExisting: Boolean = false
+        reconcileExisting: Boolean = false,
+        keepDuplicateCategory: Boolean = false
     ): ExpenseIngestionResult {
         if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
         val existing = getExpenseBySmsId(expense.smsId)
@@ -71,7 +72,7 @@ interface ExpenseDao {
             }
             update(canonical)
             if (existing.smsId != expense.smsId) moveRefundLinks(existing.smsId, expense.smsId)
-            return ExpenseIngestionResult.Updated(existing.id)
+            return ExpenseIngestionResult.Updated(canonical)
         }
 
         // 먼저 저장한 행과 사용자가 연결해 둔 환불은 유지한다. 양쪽 문자가 재수집돼도 한 건이다.
@@ -101,15 +102,21 @@ interface ExpenseDao {
                 return ExpenseIngestionResult.Skipped
             }
             // 앱 알림 행을 SMS 정본으로 갱신해 ID와 사용자 설정을 보존한다.
-            insert(expense.copy(
+            // 실시간 상호 힌트는 처음 저장할 지출에만 적용한다. 기존 개별 분류에는 출처 표식이 없다.
+            val classification = if (keepDuplicateCategory) duplicate else expense
+            val canonical = expense.copy(
                 id = duplicate.id,
+                category = classification.category,
+                transactionType = classification.transactionType,
+                transferDirection = classification.transferDirection,
                 memo = duplicate.memo ?: expense.memo,
                 isFixed = duplicate.isFixed || expense.isFixed,
                 isExcludedFromStats = duplicate.isExcludedFromStats || expense.isExcludedFromStats,
                 createdAt = duplicate.createdAt
-            ))
+            )
+            insert(canonical)
             moveRefundLinks(duplicate.smsId, expense.smsId)
-            return ExpenseIngestionResult.Updated(duplicate.id)
+            return ExpenseIngestionResult.Updated(canonical)
         }
 
         if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
