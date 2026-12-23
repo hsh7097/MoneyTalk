@@ -30,8 +30,9 @@ internal class RecordingExpenses : ExpenseDao by unusedQueries<ExpenseDao>() {
     val rows = mutableListOf<ExpenseEntity>()
     override suspend fun insertAllIngested(expenses: List<ExpenseEntity>) =
         super<ExpenseDao>.insertAllIngested(expenses)
-    override suspend fun insertIngested(expense: ExpenseEntity, reconcileExisting: Boolean) =
-        super<ExpenseDao>.insertIngested(expense, reconcileExisting)
+    override suspend fun insertIngested(
+        expense: ExpenseEntity, reconcileExisting: Boolean, keepDuplicateCategory: Boolean
+    ) = super<ExpenseDao>.insertIngested(expense, reconcileExisting, keepDuplicateCategory)
     override suspend fun insert(expense: ExpenseEntity): Long {
         rows += expense
         return rows.size.toLong()

@@ -53,7 +53,7 @@ status: draft
 | 데이터 새로고침 | 거래/카테고리/설정 변경 후 화면 refresh event | [data-refresh](../data-refresh/README.md) |
 | 전역 스낵바 | 장기 작업/실패/성공 피드백 | [app-shell](../app-shell/README.md) |
 | SMS 즉시 저장 + 앱 노티 표시 | 실시간 저장 후 거래 알림 표시/숨김, 본문 클릭 편집 진입, 지출은 통계 제외/삭제·수입은 삭제 액션으로 단건 처리 | [notification-display](../notification-display/README.md), [filtering](../filtering/README.md) |
-| 설정 → 데이터 관리 → 전면 소비 알림 | 기본 꺼짐, 켰을 때 전체 지출 기본. 카테고리/가게명 기준과 대상 선택, 이달 횟수만·금액만·둘 다(기본), 해당 월 누적 내역 보기, 배경과 미리 보기. 직접 닫을 때까지 유지한다. 수신 전화 화면이 기존 결제 화면을 덮어도 닫거나 다시 열지 않는다. 통화 중 새 결제는 통화 종료 후 같은 화면에 합친다. 잠금 중에는 결제 정보를 숨긴다. 잠금을 풀면 통화 여부를 확인한 뒤 미확인 건을 단건 상세 또는 합계·목록으로 표시한다. 대기를 건너뛰어도 거래는 유지한다. 배경은 시스템 바 뒤까지 채우고 조작부는 안전 영역 안에 둔다. 다른 앱 위에 표시 권한 필요. 앱 알림 접근은 선택 | [notification-display](../notification-display/01-feature-flow.md), [settings](../settings/package-reference/05-menu-map.md) |
+| 설정 → 데이터 관리 → 전면 소비 알림 | 기본 꺼짐, 켰을 때 전체 지출 기본. 카테고리/가게명 기준과 대상 선택, 이달 횟수만·금액만·둘 다(기본), 해당 월 누적 내역 보기, 배경과 미리 보기. 직접 닫을 때까지 유지한다. 수신 전화 화면이 기존 결제 화면을 덮어도 닫거나 다시 열지 않는다. 통화 중 새 결제는 통화 종료 후 같은 화면에 합친다. 잠금 중에는 결제 정보를 숨긴다. 잠금을 풀면 통화 여부를 확인한 뒤 미확인 건을 단건 상세 또는 합계·목록으로 표시한다. 팝업에서 연 단건 상세·묶음 목록·월 누적 내역은 뒤로 한 번 가면 홈 탭을 표시한다. 대기를 건너뛰어도 거래는 유지한다. 배경은 시스템 바 뒤까지 채우고 조작부는 안전 영역 안에 둔다. 다른 앱 위에 표시 권한 필요. 앱 알림 접근은 선택 | [notification-display](../notification-display/01-feature-flow.md), [settings](../settings/package-reference/05-menu-map.md) |
 | SMS 파싱 파이프라인 | batch/instant SMS, regex/vector/LLM, coverage | [sms-parsing](../sms-parsing/README.md), [sms-pipeline](../sms-pipeline/README.md) |
 | 카테고리 분류 | 4-tier 자동 분류, 사용자 수정 학습 | [category-classification](../category-classification/README.md) |
 | Room DB | schema/migration, finance data repository | [finance-data](../finance-data/README.md) |

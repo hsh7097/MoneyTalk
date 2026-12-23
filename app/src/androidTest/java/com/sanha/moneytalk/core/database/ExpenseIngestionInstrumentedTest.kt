@@ -41,6 +41,9 @@ import com.sanha.moneytalk.feature.home.data.GeminiCategoryRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.home.data.StoreEmbeddingRepositoryImpl
 import com.sanha.moneytalk.feature.home.data.StoreRuleRepository
+import com.sanha.moneytalk.feature.spendingalert.AlertPeriod
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertOptions
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertPolicy
 import com.sanha.moneytalk.feature.transactionactions.data.TransactionQuickActionService
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
 import kotlinx.coroutines.CancellationException
@@ -51,6 +54,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.util.Locale
 import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -166,6 +170,167 @@ class ExpenseIngestionInstrumentedTest {
         assertEquals(null, categories.getCategoryByStoreName("쿠팡이츠"))
         assertEquals(null, categories.getCategoryByStoreName("쿠"))
         assertEquals(null, categories.getCategoryByStoreName("%"))
+    }
+
+    @Test
+    fun singleSmsStoresLocalCategoryBeforeAlertAndPreservesEditedRedelivery() = runBlocking(Dispatchers.IO) {
+        val processor = instantProcessor()
+        val store = "가상 NETFLIX"
+        val (input, parsed) = syntheticReviewedPurchase(store, baseTime)
+        suspend fun receive() = processor.processAndSave(
+            input.address, input.body, input.date, showUserNotification = false, reviewedPayment = parsed
+        )
+        val saved = (receive() as SmsInstantProcessor.Result.Expense).entity
+        val row = checkNotNull(repository.getExpenseById(saved.id))
+        val options = SpendingAlertOptions(enabled = true, categories = setOf("구독"))
+        assertEquals("구독", row.category)
+        assertEquals("구독", SpendingAlertPolicy.group(row, options))
+        assertEquals(0, database.categoryMappingDao().getMappingCount())
+
+        repository.updateCategoryById(saved.id, "가상 나의 분류")
+        assertEquals(SmsInstantProcessor.Result.Skipped, receive())
+        assertEquals("가상 나의 분류", repository.getExpenseById(saved.id)?.category)
+        assertEquals(0, database.categoryMappingDao().getMappingCount())
+    }
+
+    @Test
+    fun singleReceiptCategoryTallyUsesOnlyUniqueVisiblePeriodPurchases() = runBlocking(Dispatchers.IO) {
+        val processor = instantProcessor()
+        val options = SpendingAlertOptions(enabled = true, categories = setOf("구독"))
+        val (input, parsed) = syntheticReviewedPurchase("가상 NETFLIX", baseTime, amount = 18_721)
+        suspend fun receive() = processor.processAndSave(
+            input.address, input.body, input.date, showUserNotification = false, reviewedPayment = parsed
+        )
+
+        val period = AlertPeriod.at(baseTime, startDay = 1)
+        suspend fun seed(key: String, amount: Int, category: String, at: Long) = repository.insert(
+            ExpenseEntity(
+                amount = amount, storeName = "가상 $key", category = category, cardName = "가상카드",
+                dateTime = at, originalSms = "", smsId = "test_$key"
+            )
+        )
+        val earlier = seed("첫구독", 10_000, "구독", period.start + 60_000)
+        seed("식사", 35_000, "식비", period.start + 120_000)
+        seed("미확인", 7_300, "미분류", period.start + 180_000)
+        seed("전월", 4_500, "구독", period.previousStart + 60_000)
+
+        val saved = (receive() as SmsInstantProcessor.Result.Expense).entity
+        assertEquals(SmsInstantProcessor.Result.Skipped, receive())
+        val row = checkNotNull(repository.getExpenseById(saved.id))
+        val rows = repository.getExpensesByDateRangeOnce(period.previousStart, period.through)
+        val refunds = IncomeRepository(database.incomeDao()).returnedByPurchase(rows) { it }
+        val notice = checkNotNull(SpendingAlertPolicy.summarize(row, rows, refunds, options, period))
+        assertEquals("구독", notice.group)
+        assertEquals(18_721, notice.amount)
+        assertEquals(2, notice.current.count)
+        assertEquals(28_721L, notice.current.amount)
+        assertEquals(setOf(earlier, saved.id), notice.monthlyIds.toSet())
+        assertEquals(1, notice.previous.count)
+        assertEquals(4_500L, notice.previous.amount)
+        assertEquals(0, database.categoryMappingDao().getMappingCount())
+        assertEquals(0, database.storeEmbeddingDao().getEmbeddingCount())
+    }
+
+    @Test
+    fun unknownSingleSmsAndGenericNotificationKeepPreviousBatchEligibility() = runBlocking(Dispatchers.IO) {
+        val processor = instantProcessor()
+        val (input, parsed) = syntheticReviewedPurchase("가상 별빛공방", baseTime)
+        val sms = processor.processAndSave(
+            input.address, input.body, input.date, showUserNotification = false, reviewedPayment = parsed
+        ) as SmsInstantProcessor.Result.Expense
+
+        suspend fun receiveApp(store: String, amount: String, time: Long): ExpenseEntity {
+            val result = processor.processAppNotificationAndSave(
+                "example.synthetic", "가상카드", "승인 ${amount}원\n가맹점: $store",
+                time, showUserNotification = false
+            ) as SmsInstantProcessor.Result.Expense
+            return checkNotNull(repository.getExpenseById(result.entity.id))
+        }
+        val generic = receiveApp("가상 윤슬공방", "2,300", baseTime + 61_000)
+        val known = receiveApp("가상 NOTION", "3,400", baseTime + 122_000)
+        assertEquals("미분류", repository.getExpenseById(sms.entity.id)?.category)
+        assertEquals("기타", generic.category)
+        assertEquals("구독", known.category)
+        assertEquals(listOf(sms.entity.id), repository.getExpensesByCategoryOnce("미분류").map { it.id })
+        assertEquals(0, database.categoryMappingDao().getMappingCount())
+    }
+
+    @Test
+    fun merchantHintKeepsOneOffEditWhenSmsReplacesAppNotification() = runBlocking(Dispatchers.IO) {
+        val store = "가상 NETFLIX"
+        val processor = instantProcessor()
+        val (input, parsed) = syntheticReviewedPurchase(store, baseTime)
+        val app = processor.processAppNotificationAndSave(
+            "example.synthetic", "가상카드", "승인 1,200원\n가맹점: $store",
+            baseTime, showUserNotification = false
+        ) as SmsInstantProcessor.Result.Expense
+        assertEquals("구독", app.entity.category)
+        repository.updateCategoryById(app.entity.id, "가상 이 거래만")
+        val result = processor.processAndSave(
+            input.address, input.body, input.date, showUserNotification = true, reviewedPayment = parsed
+        ) as SmsInstantProcessor.Result.Expense
+        // 이 테스트의 팝업은 요청 시 실패한다. 정본 교체에서 새 알림을 시도하지 않았어야 한다.
+        val canonical = repository.getAllExpensesOnce().single()
+        assertEquals(app.entity.id, canonical.id)
+        assertEquals(input.id, canonical.smsId)
+        assertEquals("가상 이 거래만", canonical.category)
+        assertEquals(canonical, result.entity)
+        assertEquals(0, database.categoryMappingDao().getMappingCount())
+    }
+
+    @Test
+    fun maskedMerchantAndPaymentProcessorDoNotChangeCardPurchaseTypeOrPendingCategory() = runBlocking(Dispatchers.IO) {
+        val processor = instantProcessor()
+        listOf("가*나", "가상 KCP").forEachIndexed { index, store ->
+            val (input, parsed) = syntheticReviewedPurchase(store, baseTime + index * 120_000L)
+            val result = processor.processAndSave(
+                input.address, input.body, input.date, showUserNotification = false, reviewedPayment = parsed
+            ) as SmsInstantProcessor.Result.Expense
+            val row = checkNotNull(repository.getExpenseById(result.entity.id))
+            assertEquals("미분류", row.category)
+            assertEquals("EXPENSE", row.transactionType)
+            assertEquals("", row.transferDirection)
+        }
+    }
+
+    @Test
+    fun savedRuleAndManualEtcWinOverSingleReceiptRuleWithoutLearning() = runBlocking(Dispatchers.IO) {
+        val processor = instantProcessor()
+        val categories = CategoryRepository(database.categoryMappingDao())
+        val store = "가상 NETFLIX"
+        suspend fun receive(at: Long): ExpenseEntity {
+            val (input, parsed) = syntheticReviewedPurchase(store, at)
+            val result = processor.processAndSave(
+                input.address, input.body, at, showUserNotification = false, reviewedPayment = parsed
+            ) as SmsInstantProcessor.Result.Expense
+            return checkNotNull(repository.getExpenseById(result.entity.id))
+        }
+
+        categories.saveMapping("가상netflix", "기타", "user")
+        assertEquals("기타", receive(baseTime).category)
+        val app = processor.processAppNotificationAndSave(
+            "example.synthetic", "가상카드", "승인 4,500원\n가맹점: $store",
+            baseTime + 60_000, showUserNotification = false
+        ) as SmsInstantProcessor.Result.Expense
+        assertEquals("기타", repository.getExpenseById(app.entity.id)?.category)
+        StoreRuleRepository(database.storeRuleDao()).upsert(
+            StoreRuleEntity(keyword = "가상 NETFLIX", category = "가상 나의 분류", isFixed = true)
+        )
+        val ruled = receive(baseTime + 120_000)
+        assertEquals("가상 나의 분류", ruled.category)
+        assertTrue(ruled.isFixed)
+        val mapping = categories.getAllMappingsOnce().single()
+        assertEquals("user", mapping.source)
+        assertEquals("기타", mapping.category)
+    }
+
+    private fun syntheticReviewedPurchase(store: String, at: Long, amount: Int = 1_200): Pair<SmsInput, SmsParseResult> {
+        val address = "15880000"
+        val amountText = String.format(Locale.ROOT, "%,d", amount)
+        val body = "가상 체크카드 승인 ${amountText}원 가맹점: $store"
+        val input = SmsInput(SmsInput.key(address, body, at), body, address, at)
+        val analysis = SmsAnalysisResult(amount, store, "미분류", DateUtils.formatDateTime(at), "가상카드")
+        return input to SmsParseResult(input, analysis, tier = 1, confidence = 1f)
     }
 
     @Test
@@ -433,7 +598,7 @@ class ExpenseIngestionInstrumentedTest {
             val result = repository.insertIngested(expense("sms"))
 
             val stored = repository.getAllExpensesOnce().single()
-            assertEquals(ExpenseIngestionResult.Updated(existing.id), result)
+            assertEquals(existing.id, (result as ExpenseIngestionResult.Updated).expense.id)
             assertEquals(existing.id, stored.id)
             assertEquals("sms", stored.smsId)
             assertEquals(existing.memo, stored.memo)

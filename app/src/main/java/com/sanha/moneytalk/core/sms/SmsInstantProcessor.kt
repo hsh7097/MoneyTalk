@@ -8,6 +8,7 @@ import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.withIngestedTransferDirection
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
+import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.notification.SmsNotificationManager
 import com.sanha.moneytalk.core.util.CardNameNormalizer
 import com.sanha.moneytalk.core.util.CardVisibilityFilter
@@ -15,6 +16,7 @@ import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import com.sanha.moneytalk.core.util.StatsExclusionClassifier
 import com.sanha.moneytalk.feature.home.data.CategoryRepository
+import com.sanha.moneytalk.feature.home.data.ExpenseMerchantRules
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.home.data.StoreRuleRepository
@@ -295,24 +297,14 @@ class SmsInstantProcessor @Inject constructor(
             return Result.Deferred
         }
 
-        // 로컬 카테고리 분류
-        val category = if (parsed.analysis.category.isNotBlank() &&
-            parsed.analysis.category != "미분류" &&
-            parsed.analysis.category != "기타"
-        ) {
-            parsed.analysis.category
-        } else {
-            SmsParser.inferCategory(parsed.analysis.storeName, body)
-        }
-
         val normalizedCard = CardNameNormalizer.normalizeWithFallback(
             parsed.analysis.cardName, body
         )
 
-        var entity = ExpenseEntity(
+        val entity = ExpenseEntity(
             amount = parsed.analysis.amount,
             storeName = parsed.analysis.storeName,
-            category = category,
+            category = parsedExpenseCategory(parsed),
             cardName = normalizedCard,
             dateTime = DateUtils.parseDateTime(parsed.analysis.dateTime),
             originalSms = body,
@@ -320,21 +312,7 @@ class SmsInstantProcessor @Inject constructor(
             senderAddress = SmsFilter.normalizeAddress(address)
         )
 
-        entity = applyStoreRules(entity)
-        val saveResult = expenseRepository.insertIngested(entity)
-        if (saveResult == ExpenseIngestionResult.Skipped) return Result.Skipped
-        markPendingReconciliation(smsId)
-        MoneyTalkLogger.i("[InstantSMS] 지출 저장: ${entity.storeName} ${entity.amount}원 [${entity.category}]")
-
-        if (showUserNotification && saveResult is ExpenseIngestionResult.Inserted) {
-            notifyInsertedExpense(entity, saveResult.expenseId, timestamp)
-        }
-
-        return Result.Expense(entity.copy(id = when (saveResult) {
-            is ExpenseIngestionResult.Inserted -> saveResult.expenseId
-            is ExpenseIngestionResult.Updated -> saveResult.expenseId
-            ExpenseIngestionResult.Skipped -> return Result.Skipped
-        }))
+        return saveExpense(entity, timestamp, showUserNotification, needsReconciliation = true)
     }
 
     /** 카드사 안내를 그대로 전달한 푸시는 문자와 같은 상호·승인시각을 사용한다. 저장 출처는 원래 앱이다. */
@@ -380,19 +358,10 @@ class SmsInstantProcessor @Inject constructor(
         val regexParsed = matchResult.matched.firstOrNull() ?: matchForwardedPayment(smsInput)
 
         val baseEntity = if (regexParsed != null) {
-            val category = if (regexParsed.analysis.category.isNotBlank() &&
-                regexParsed.analysis.category != "미분류" &&
-                regexParsed.analysis.category != "기타"
-            ) {
-                regexParsed.analysis.category
-            } else {
-                SmsParser.inferCategory(regexParsed.analysis.storeName, body)
-            }
-
             ExpenseEntity(
                 amount = regexParsed.analysis.amount,
                 storeName = regexParsed.analysis.storeName,
-                category = category,
+                category = parsedExpenseCategory(regexParsed),
                 cardName = CardNameNormalizer.normalizeWithFallback(
                     regexParsed.analysis.cardName.ifBlank { appLabel },
                     body
@@ -421,31 +390,7 @@ class SmsInstantProcessor @Inject constructor(
             )
         }
 
-        val entity = applyStoreRules(baseEntity)
-        val saveResult = expenseRepository.insertIngested(entity)
-        if (saveResult == ExpenseIngestionResult.Skipped) {
-            MoneyTalkLogger.i(
-                "[InstantAppNoti] 교차 소스 중복 스킵: " +
-                    "${entity.amount}원"
-            )
-            return Result.Skipped
-        }
-
-        markPendingReconciliation(smsId, needsReconciliation = false)
-        MoneyTalkLogger.i(
-            "[InstantAppNoti] 지출 저장: " +
-                "${entity.storeName} ${entity.amount}원 [${entity.category}]"
-        )
-
-        if (showUserNotification && saveResult is ExpenseIngestionResult.Inserted) {
-            notifyInsertedExpense(entity, saveResult.expenseId, timestamp)
-        }
-
-        return Result.Expense(entity.copy(id = when (saveResult) {
-            is ExpenseIngestionResult.Inserted -> saveResult.expenseId
-            is ExpenseIngestionResult.Updated -> saveResult.expenseId
-            ExpenseIngestionResult.Skipped -> return Result.Skipped
-        }))
+        return saveExpense(baseEntity, timestamp, showUserNotification, needsReconciliation = false)
     }
 
     private suspend fun notifyInsertedExpense(entity: ExpenseEntity, id: Long, receivedAt: Long) {
@@ -616,12 +561,16 @@ class SmsInstantProcessor @Inject constructor(
             }
     }
 
-    /** StoreRule 적용 (카테고리 + 고정지출 + 통계 제외) */
-    private suspend fun applyStoreRules(entity: ExpenseEntity): ExpenseEntity {
+    private suspend fun saveExpense(
+        entity: ExpenseEntity,
+        receivedAt: Long,
+        showUserNotification: Boolean,
+        needsReconciliation: Boolean
+    ): Result {
         val matchedRule = storeRuleRepository.findMatchingRule(entity.storeName)
-        val category = matchedRule?.category
-            ?: categoryRepository.getCategoryByStoreName(entity.storeName)
-            ?: entity.category
+        val savedCategory = matchedRule?.category ?: categoryRepository.getCategoryByStoreName(entity.storeName)
+        val category = savedCategory ?: ExpenseMerchantRules.completeReceiptCategory(entity.storeName, entity.category)
+        val usedMerchantHint = savedCategory == null && category != entity.category
         val updated = matchedRule?.let { rule ->
             entity.copy(
                 category = category,
@@ -634,11 +583,28 @@ class SmsInstantProcessor @Inject constructor(
             )
         } ?: entity.copy(category = category)
 
-        return updated.copy(
+        val row = updated.copy(
             isExcludedFromStats = matchedRule?.isExcludedFromStats
                 ?: StatsExclusionClassifier.shouldExcludeExpense(updated)
         ).withIngestedTransferDirection()
+        val result = expenseRepository.insertIngested(row, keepDuplicateCategory = usedMerchantHint)
+        val saved = when (result) {
+            ExpenseIngestionResult.Skipped -> return Result.Skipped
+            is ExpenseIngestionResult.Inserted -> row.copy(id = result.expenseId)
+            is ExpenseIngestionResult.Updated -> result.expense
+        }
+        markPendingReconciliation(saved.smsId, needsReconciliation)
+        if (showUserNotification && result is ExpenseIngestionResult.Inserted) {
+            notifyInsertedExpense(saved, saved.id, receivedAt)
+        }
+        return Result.Expense(saved)
     }
+
+    /** 정규식 힌트가 불확실하면 기존처럼 문자 키워드부터 확인한다. */
+    private fun parsedExpenseCategory(parsed: SmsParseResult): String =
+        parsed.analysis.category.takeUnless {
+            it.isBlank() || it == Category.UNCLASSIFIED.displayName || it == Category.ETC.displayName
+        } ?: SmsParser.inferCategory(parsed.analysis.storeName, parsed.input.body)
 
     /** 수입 type → category 초기 매핑 (MainViewModel.mapIncomeTypeToCategory와 동일) */
     private fun mapIncomeTypeToCategory(type: String): String {

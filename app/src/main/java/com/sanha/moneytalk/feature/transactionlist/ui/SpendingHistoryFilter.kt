@@ -1,6 +1,6 @@
 package com.sanha.moneytalk.feature.transactionlist.ui
 
-import android.content.Intent
+import android.os.Bundle
 import androidx.lifecycle.SavedStateHandle
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.feature.spendingalert.SpendingAlert
@@ -25,12 +25,13 @@ internal class SpendingHistoryFilter private constructor(
         private const val THROUGH = "spending_history_through"
         private const val SKIP_FIXED = "spending_history_skip_fixed"
 
-        fun applyTo(intent: Intent, alert: SpendingAlert): Intent = intent
-            .putExtra(GROUP, alert.group)
-            .putExtra(MERCHANT, alert.basis == SpendingBasis.MERCHANT)
-            .putExtra(START, alert.period.start)
-            .putExtra(THROUGH, alert.period.through)
-            .putExtra(SKIP_FIXED, alert.excludeFixed)
+        fun arguments(alert: SpendingAlert) = Bundle().apply {
+            putString(GROUP, alert.group)
+            putBoolean(MERCHANT, alert.basis == SpendingBasis.MERCHANT)
+            putLong(START, alert.period.start)
+            putLong(THROUGH, alert.period.through)
+            putBoolean(SKIP_FIXED, alert.excludeFixed)
+        }
 
         fun from(state: SavedStateHandle): SpendingHistoryFilter? {
             val group = state.get<String>(GROUP) ?: return null

@@ -225,7 +225,8 @@ class SpendingAlertInstrumentedTest {
         val monitor = instrumentation.addMonitor(TransactionDetailListActivity::class.java.name, null, false)
         try {
             tap(R.id.btn_spending_history)
-            val screen = requireNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 7_000))
+            // The monthly detail opens after the home Activity has resumed and selected its home tab.
+            val screen = requireNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 60_000))
             try {
                 val activity = screen as TransactionDetailListActivity
                 waitFor(8_000) {

@@ -84,11 +84,12 @@ class ExpenseRepository @Inject constructor(
     /** 자동 수집 전용. 수동 입력/백업 복원은 기존 insert 경로를 사용한다. */
     suspend fun insertIngested(
         expense: ExpenseEntity,
-        reconcileExisting: Boolean = false
+        reconcileExisting: Boolean = false,
+        keepDuplicateCategory: Boolean = false
     ): ExpenseIngestionResult {
         val rules = settings?.recurring?.rulesForIngestion().orEmpty()
         val row = expense.withIngestedTransferDirection().withRecurringRule(rules)
-        return expenseDao.insertIngested(row, reconcileExisting)
+        return expenseDao.insertIngested(row, reconcileExisting, keepDuplicateCategory)
     }
 
     suspend fun insertAllIngested(expenses: List<ExpenseEntity>): List<ExpenseIngestionResult> {

@@ -11,7 +11,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.theme.MoneyTalkTheme
 import com.sanha.moneytalk.core.theme.ThemeMode
-import com.sanha.moneytalk.feature.spendingalert.SpendingAlert
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -30,9 +29,6 @@ class TransactionDetailListActivity : ComponentActivity() {
 
         internal fun spendingIntent(context: Context, ids: LongArray): Intent =
             Intent(context, TransactionDetailListActivity::class.java).putExtra(EXTRA_SPENDING_IDS, ids)
-
-        internal fun monthlySpendingIntent(context: Context, alert: SpendingAlert): Intent =
-            SpendingHistoryFilter.applyTo(spendingIntent(context, alert.monthlyIds.toLongArray()), alert)
 
         fun open(context: Context, date: String, filter: TransactionDetailFilter? = null) {
             context.startActivity(

@@ -25,7 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +61,8 @@ import com.sanha.moneytalk.navigation.bottomNavItems
  */
 @Composable
 fun MoneyTalkApp(
+    alertRequest: Long?,
+    onAlertHomeShown: (Long) -> Unit,
     onRequestSmsPermission: (onGranted: () -> Unit) -> Unit,
     onExitApp: () -> Unit,
     snackbarBus: AppSnackbarBus,
@@ -69,6 +73,20 @@ fun MoneyTalkApp(
     val currentRoute = navBackStackEntry?.destination?.route
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(alertRequest, currentRoute) {
+        if (alertRequest != null && currentRoute != null) lifecycle.withResumed {
+            if (currentRoute == Screen.Home.route) {
+                onAlertHomeShown(alertRequest)
+            } else {
+                navController.navigate(Screen.Home.route) {
+                    popUpTo(Screen.Home.route) { saveState = true }
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 

@@ -82,7 +82,7 @@ status: draft
 
 | 경로 | 선언된 Composable | 책임 |
 |---|---|---|
-| `MoneyTalkApp.kt` | `MoneyTalkApp`, `BackPressHandler` | 표준 아이콘/label 탭, IME 시 하단바 숨김, 전역 UI와 앱 종료 뒤로가기 |
+| `MoneyTalkApp.kt` | `MoneyTalkApp`, `BackPressHandler` | 표준 아이콘/label 탭, IME 시 하단바 숨김, 전역 UI와 앱 종료 뒤로가기, 전면 팝업의 단건 상세·묶음 목록·월 누적 내역을 열기 전에 홈 탭 선택 |
 | `feature/intro/ui/PermissionScreen.kt` | `PermissionScreen` | SMS 접근 설명과 허용·거절 버튼을 함께 스크롤한다. Play의 OpenAI 동의는 별도 설정이다. |
 | `core/theme/Theme.kt` | `MoneyTalkTheme` | 라이트/다크 색상·Typography·확장 의미 색상 공급. 진녹색 시작 화면에서만 상태 표시줄 색상을 IntroActivity가 관리 |
 | `core/ui/component/transaction/card/TransactionCardCompose.kt` | `TransactionCardCompose`, `TransactionCardInfo.refundTag` | 큰 글자·좁은 폭·큰 금액 대응, 원결제의 반환액과 환불 연결 상태 |
