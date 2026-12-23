@@ -17,6 +17,7 @@
     <string name="split_bill_empty">Select a payment to split.</string>
     <string name="split_bill_receivable">Amount to receive</string>
     <string name="split_bill_totals">Total paid %1$s / Your share %2$s</string>
+    <string name="split_bill_adjusted_totals">Total to split %1$s / Your share of the split %2$s</string>
     <string name="split_bill_share_kakao">Share to KakaoTalk</string>
     <string name="split_bill_kakao_unavailable">KakaoTalk is unavailable</string>
     <string name="split_bill_fallback_choices">Copy the message or share it through another app.</string>

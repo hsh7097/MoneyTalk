@@ -78,8 +78,7 @@ fun SplitBillScreen(
     }
     val lines = remember(expenses, draft.amounts, draft.participants) {
         expenses.map { original ->
-            val expense = original.copy(amount = draft.amounts[original.id] ?: original.amount)
-            SplitBillLine(expense, draft.participants[original.id])
+            SplitBillLine(original, draft.participants[original.id], amountOverride = draft.amounts[original.id])
         }
     }
     val result = remember(members, lines) { calculateSplitBill(members, lines) }
@@ -187,7 +186,7 @@ private fun MemberCountSection(count: Int, onChange: (Int) -> Unit, onEditNames:
 private fun SplitBillExpenseRow(line: SplitBillLine, members: List<SplitBillMember>, onEditParticipants: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().testTag("split_bill_line_${line.expense.id}")) {
         Text(line.expense.merchant, style = MaterialTheme.typography.titleMedium)
-        Text(formatSplitWon(line.expense.amount), style = MaterialTheme.typography.bodyLarge)
+        Text(formatSplitWon(line.amountToSplit), style = MaterialTheme.typography.bodyLarge)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val ids = line.participantIds
             val participants = when {
@@ -209,7 +208,8 @@ private fun SplitBillSummary(result: SplitBillResult) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.split_bill_receivable), style = MaterialTheme.typography.labelLarge)
             Text(formatSplitWon(result.receivable), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.split_bill_totals, formatSplitWon(result.total), formatSplitWon(result.selfShare)),
+            val totalsLabel = if (result.hasAdjustedAmounts) R.string.split_bill_adjusted_totals else R.string.split_bill_totals
+            Text(stringResource(totalsLabel, formatSplitWon(result.total), formatSplitWon(result.selfShare)),
                 style = MaterialTheme.typography.bodyMedium)
         }
     }

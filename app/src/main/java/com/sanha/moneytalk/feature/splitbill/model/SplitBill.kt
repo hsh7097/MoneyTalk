@@ -12,14 +12,17 @@ data class SplitBillMember(val id: Int, val name: String = defaultSplitBillName(
 /** null은 공통 멤버 전체이며, 별명을 바꿔도 거래별 참여자 ID는 유지된다. */
 data class SplitBillLine(
     val expense: SplitBillExpense,
-    val participantIds: Set<Int>? = null
-) : Serializable
+    val participantIds: Set<Int>? = null,
+    val amountOverride: Long? = null
+) : Serializable {
+    val amountToSplit: Long get() = amountOverride ?: expense.amount
+}
 
 fun defaultSplitBillName(id: Int): String = if (id == 0) "나" else "친구 $id"
 
 fun formatSplitWon(amount: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 
-internal data class SplitBillCharge(val expense: SplitBillExpense, val participantCount: Int)
+internal data class SplitBillCharge(val line: SplitBillLine, val participantCount: Int)
 
 class SplitBillResult internal constructor(
     val total: Long,
@@ -27,16 +30,21 @@ class SplitBillResult internal constructor(
     private val members: List<SplitBillMember>,
     private val charges: List<SplitBillCharge>
 ) {
+    val hasAdjustedAmounts: Boolean = charges.any { it.line.amountToSplit != it.line.expense.amount }
     val selfShare: Long get() = shares.getValue(0)
     val receivable: Long get() = total - selfShare
 
     fun shareText(): String = buildString {
         appendLine("💰 오늘 정산")
-        charges.forEach { (expense, participantCount) ->
-            appendLine("${expense.merchant} ${formatSplitWon(expense.amount)} (${participantCount}명)")
+        charges.forEach { (line, participantCount) ->
+            appendLine("${line.expense.merchant} ${formatSplitWon(line.amountToSplit)} (${participantCount}명)")
         }
         appendLine()
-        appendLine("총 결제 ${formatSplitWon(total)} / 내 몫 ${formatSplitWon(selfShare)}")
+        if (hasAdjustedAmounts) {
+            appendLine("정산 대상 합계 ${formatSplitWon(total)} / 정산 내 몫 ${formatSplitWon(selfShare)}")
+        } else {
+            appendLine("총 결제 ${formatSplitWon(total)} / 내 몫 ${formatSplitWon(selfShare)}")
+        }
         appendLine()
         appendLine("보내줄 금액")
         for (member in members) {
@@ -58,19 +66,22 @@ fun calculateSplitBill(members: List<SplitBillMember>, lines: List<SplitBillLine
 
     val charges = mutableListOf<SplitBillCharge>()
     var total = 0L
-    for ((expense, selectedIds) in lines.distinctBy { it.expense.id }) {
-        if (expense.id <= 0 || expense.amount <= 0 || expense.amount > Long.MAX_VALUE - total) return null
+    for (line in lines.distinctBy { it.expense.id }) {
+        val expense = line.expense
+        val amount = line.amountToSplit
+        if (expense.id <= 0 || expense.amount <= 0 || amount <= 0 || amount > Long.MAX_VALUE - total) return null
+        val selectedIds = line.participantIds
         val participants = if (selectedIds == null) members else members.filter { it.id in selectedIds }
         if (participants.isEmpty() || (selectedIds != null && participants.size != selectedIds.size)) return null
 
-        val portion = expense.amount / participants.size
-        val remainder = expense.amount % participants.size
+        val portion = amount / participants.size
+        val remainder = amount % participants.size
         participants.forEachIndexed { index, member ->
             val share = portion + if (index < remainder) 1L else 0L
             shares[member.id] = shares.getValue(member.id) + share
         }
-        charges.add(SplitBillCharge(expense, participants.size))
-        total += expense.amount
+        charges.add(SplitBillCharge(line, participants.size))
+        total += amount
     }
     return SplitBillResult(total, shares, members.toList(), charges)
 }

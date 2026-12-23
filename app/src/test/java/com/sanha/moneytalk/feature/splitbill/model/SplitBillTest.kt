@@ -37,6 +37,34 @@ class SplitBillTest {
         )
     }
 
+    @Test fun partialAmountLabelsTheSplitAndKeepsTheOriginalPayment() {
+        val partial = dinner.copy(amountOverride = 20_000)
+        val split = calculateSplitBill(four.take(2), listOf(partial))!!
+        assertTrue(split.hasAdjustedAmounts)
+        assertTrue("1차 식사 20,000원 (2명)" in split.shareText())
+        assertTrue("정산 대상 합계 20,000원 / 정산 내 몫 10,000원" in split.shareText())
+        assertEquals(10_000L, split.receivable)
+        assertEquals(80_000L, partial.expense.amount)
+
+        val restored = partial.copy(amountOverride = dinner.expense.amount)
+        val full = calculateSplitBill(four.take(2), listOf(restored))!!
+        assertFalse(full.hasAdjustedAmounts)
+        assertTrue("총 결제 80,000원 / 내 몫 40,000원" in full.shareText())
+    }
+
+    @Test fun amountEditsAreDetectedPerCountedPaymentEvenWhenTheTotalStaysTheSame() {
+        val edited = listOf(dinner.copy(amountOverride = 70_000), cafe.copy(amountOverride = 70_000))
+        val adjusted = calculateSplitBill(four, edited)!!
+        assertEquals(140_000L, adjusted.total)
+        assertTrue(adjusted.hasAdjustedAmounts)
+        assertTrue("정산 대상 합계 140,000원 / 정산 내 몫 40,834원" in adjusted.shareText())
+
+        // Changes to participants or to an ignored duplicate do not change the amount basis.
+        val full = calculateSplitBill(four, listOf(dinner.copy(participantIds = setOf(0, 1)), cafe, edited[0]))!!
+        assertFalse(full.hasAdjustedAmounts)
+        assertTrue("총 결제 140,000원 / 내 몫 60,000원" in full.shareText())
+    }
+
     @Test fun remainderUsesMemberOrderEvenIfParticipantsWereCheckedInReverseOrder() {
         val three = four.take(3)
         val edit = dinner.copy(expense = dinner.expense.copy(amount = 10_000), participantIds = linkedSetOf(2, 1, 0))
@@ -79,7 +107,7 @@ class SplitBillTest {
 
     @Test fun editingAmountNameAndParticipantsRecalculatesWithoutMutatingThePurchase() {
         val names = four.map { if (it.id == 2) it.copy(name = "민지") else it }
-        val edit = cafe.copy(expense = cafe.expense.copy(amount = 12_001), participantIds = setOf(2, 3))
+        val edit = cafe.copy(amountOverride = 12_001, participantIds = setOf(2, 3))
         val newResult = calculateSplitBill(names, listOf(edit))!!
         assertEquals(6_001L, newResult.shares[2])
         assertTrue(newResult.shareText().contains("민지 6,001원"))

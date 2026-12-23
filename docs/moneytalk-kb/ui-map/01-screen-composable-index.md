@@ -34,7 +34,7 @@ status: draft
 |---|---|---|
 | Category Detail | `CategoryDetailActivity`, `CategoryDetailScreen`, `CategoryDetailHeroCard`, `CategorySpendingTrendInfo`, `CategoryTransactionRow` → `TransactionReviewSheet` | [category-detail](../category-detail/README.md) |
 | Transaction Edit | `TransactionEditActivity`, `TransactionEditScreen`, `TransactionEditDetailContent`, 기능별 `Transaction*Card`, `TransactionEditViewModel` | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
-| 더치페이 | `SplitBillListHost`와 `SelectablePaymentCard`에서 다중 선택, `TransactionDetailSplitBillHost`는 상세에서 단건 정산 진입. `SplitBillScreen`에서 인원·별명과 거래별 참여자를 변경하고, 미리보기에서 정산 금액을 편집한 뒤 `SplitBillShareButton`으로 텍스트 공유 | [history](../history/package-reference/03-rendering-action.md) |
+| 더치페이 | `SplitBillListHost`와 `SelectablePaymentCard`에서 다중 선택, `TransactionDetailSplitBillHost`는 상세에서 단건 정산 진입. `SplitBillScreen`에서 인원·별명과 거래별 참여자를 변경하고, 정산 금액을 수정하면 요약·미리보기에서 정산 대상 합계와 정산 내 몫을 표시. `SplitBillShareButton`에서 미리보기 문구 공유 | [history](../history/package-reference/03-rendering-action.md) |
 | Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력 조건과 원결제 필터, 전면 알림의 묶음 또는 월 누적 내역 표시. 월 누적 내역에서는 카테고리·가게명을 제목에 표시 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | `SmsSettingsActivity`, `SmsSettingsScreen`, `SmsSettingsMainContent`, `BlockedPhraseManageScreen`, `BlockedSenderManageScreen`, `ExcludedCardManageScreen` | [sms-settings](../sms-settings/README.md) |
 | AI Credit | `AiCreditActivity`, `AiCreditScreen`, AI credit repository state | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |

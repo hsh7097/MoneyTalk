@@ -75,20 +75,20 @@ internal fun SplitBillAmountsDialog(
     val changedLines = remember(lines, edits) {
         lines.map { line ->
             val input = edits[line.expense.id]
-            if (input == null) line else line.copy(expense = line.expense.copy(amount = input.toLongOrNull() ?: 0L))
+            if (input == null) line else line.copy(amountOverride = input.toLongOrNull() ?: 0L)
         }
     }
     val valid = remember(changedLines, members) { calculateSplitBill(members, changedLines) != null }
     SplitBillEditDialog(
         title = stringResource(R.string.split_bill_edit_amounts), onDismiss = onDismiss, enabled = valid,
-        onApply = { onApply(changedLines.associate { it.expense.id to it.expense.amount }) }
+        onApply = { onApply(changedLines.associate { it.expense.id to it.amountToSplit }) }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.split_bill_amount_note), style = MaterialTheme.typography.bodyMedium)
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(lines, key = { it.expense.id }) { line ->
                     val expense = line.expense
-                    val value = edits[expense.id] ?: expense.amount.toString()
+                    val value = edits[expense.id] ?: line.amountToSplit.toString()
                     OutlinedTextField(
                         value = value,
                         onValueChange = { input -> edits = HashMap(edits).apply { put(expense.id, input) } },

@@ -17,6 +17,7 @@
     <string name="split_bill_empty">정산할 결제를 선택하세요.</string>
     <string name="split_bill_receivable">받을 금액</string>
     <string name="split_bill_totals">총 결제 %1$s / 내 몫 %2$s</string>
+    <string name="split_bill_adjusted_totals">정산 대상 합계 %1$s / 정산 내 몫 %2$s</string>
     <string name="split_bill_share_kakao">카카오톡 공유</string>
     <string name="split_bill_kakao_unavailable">카카오톡을 열 수 없어요</string>
     <string name="split_bill_fallback_choices">정산 문구를 복사하거나 다른 앱에서 공유하세요.</string>
