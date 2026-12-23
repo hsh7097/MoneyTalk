@@ -28,9 +28,11 @@ interface GeminiCategoryRepository {
      */
     suspend fun classifySingleStore(storeName: String): String?
 
-    /** 실시간 지출은 현재 상호와 기본 업종만 전송한다. 요청 직전에도 원장 상태를 확인한다. */
-    suspend fun classifyReceiptStore(storeName: String, approved: suspend () -> Boolean): String? =
-        if (approved()) classifySingleStore(storeName) else null
+    /** 원격 설정을 한 번 확인한다. 준비되지 않았으면 요청권을 소비하지 않는다. */
+    suspend fun prepareReceiptClassifier(): ReceiptClassifier? =
+        prepareReceipt(::canAttemptClassification, { true }) { name, approved ->
+            if (approved()) classifySingleStore(name) else null
+        }
 
     /**
      * 수입 출처 목록을 수입 카테고리로 분류
@@ -39,4 +41,20 @@ interface GeminiCategoryRepository {
      * @return Map<묶음 ID, 수입카테고리>
      */
     suspend fun classifyIncomeSources(incomeDescriptions: Map<String, String>): Map<String, String>
+}
+
+fun interface ReceiptClassifier {
+    suspend fun classify(storeName: String, approved: suspend () -> Boolean): String?
+}
+
+/** 시도 한 건에만 유효하다. 대기 중에 바뀐 정책과 원장은 실제 요청 직전에도 확인한다. */
+internal suspend fun prepareReceipt(
+    checkAvailability: suspend () -> Boolean,
+    stillAllowed: suspend () -> Boolean,
+    send: ReceiptClassifier
+): ReceiptClassifier? {
+    if (!checkAvailability()) return null
+    return ReceiptClassifier { name, approved ->
+        send.classify(name) { stillAllowed() && approved() }
+    }
 }

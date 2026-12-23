@@ -87,10 +87,11 @@ class LunaCategoryRepository @Inject constructor(
     override suspend fun classifySingleStore(storeName: String): String? =
         classifyStoreNames(listOf(storeName))[storeName]
 
-    override suspend fun classifyReceiptStore(storeName: String, approved: suspend () -> Boolean): String? {
-        val batch = LunaCategoryBatch.create(false, mapOf(storeName to storeName), ReceiptCategoryPolicy.labels)
-        return classify(batch, approved)[storeName]
-    }
+    override suspend fun prepareReceiptClassifier() =
+        prepareReceipt(::canAttemptClassification, config::stillAvailableForReceipt) { name, approved ->
+            val batch = LunaCategoryBatch.create(false, mapOf(name to name), ReceiptCategoryPolicy.labels)
+            classifyReady(batch, approved)[name]
+        }
 
     override suspend fun classifyIncomeSources(incomeDescriptions: Map<String, String>): Map<String, String> =
         classify(LunaCategoryBatch.create(true, incomeDescriptions, categories.getIncomeDisplayNames()))
@@ -108,9 +109,17 @@ class LunaCategoryRepository @Inject constructor(
     private suspend fun classify(
         batches: List<LunaCategoryBatch>,
         approved: suspend () -> Boolean = { true }
+    ): Map<String, String> {
+        if (batches.isEmpty() || !canAttemptClassification()) return emptyMap()
+        return classifyReady(batches, approved)
+    }
+
+    private suspend fun classifyReady(
+        batches: List<LunaCategoryBatch>,
+        approved: suspend () -> Boolean
     ): Map<String, String> =
         withContext(Dispatchers.IO) {
-            if (batches.isEmpty() || !canAttemptClassification()) return@withContext emptyMap()
+            if (batches.isEmpty()) return@withContext emptyMap()
             mutex.withLock {
                 if (circuit.isBlocked()) return@withLock emptyMap()
                 val results = mutableMapOf<String, String>()

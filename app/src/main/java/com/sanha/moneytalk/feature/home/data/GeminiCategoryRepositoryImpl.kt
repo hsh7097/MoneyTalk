@@ -278,12 +278,12 @@ class GeminiCategoryRepositoryImpl @Inject constructor(
         return result[storeName]
     }
 
-    /**
-     * 수입 출처 목록을 수입 카테고리로 분류
-     */
-    override suspend fun classifyReceiptStore(storeName: String, approved: suspend () -> Boolean): String? =
+    override suspend fun prepareReceiptClassifier() =
+        prepareReceipt(::canAttemptClassification, configProvider::stillAvailableForReceipt, ::classifyReadyReceipt)
+
+    private suspend fun classifyReadyReceipt(storeName: String, approved: suspend () -> Boolean): String? =
         withContext(Dispatchers.IO) {
-            if (!canAttemptClassification()) return@withContext null
+            if (isAppCheckTemporarilyBlocked()) return@withContext null
             val config = configProvider.modelConfig
             if (generativeModel == null || config != cachedModelConfig) {
                 cachedModelConfig = config

@@ -14,6 +14,7 @@ import com.sanha.moneytalk.feature.home.data.GeminiCategoryRepository
 import com.sanha.moneytalk.feature.home.data.InstantExpenseCategoryProcessor
 import com.sanha.moneytalk.feature.home.data.InstantExpenseCategoryProcessor.Outcome
 import com.sanha.moneytalk.feature.home.data.ReceiptCategoryPolicy
+import com.sanha.moneytalk.feature.home.data.ReceiptClassifier
 import com.sanha.moneytalk.feature.home.data.StoreRuleRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -75,6 +76,7 @@ class InstantExpenseCategoryTest {
         assertEquals(Outcome.DONE, worker.classify(task))
         assertEquals(Outcome.APPLIED, worker.classify(checkNotNull(ReceiptCategoryPolicy.task(twin.copy(id = twinId)))))
         assertEquals(1, fake.requests.size)
+        assertEquals(1, fake.checks)
         assertEquals("식비", mappings.getCategoryByStoreName(row.storeName))
     }
 
@@ -116,13 +118,20 @@ class InstantExpenseCategoryTest {
         var answer: String? = "식비"
         val requests = mutableListOf<String>()
         var afterSend: suspend () -> Unit = {}
-        override suspend fun canAttemptClassification() = ready
+        var checks = 0
+        override suspend fun canAttemptClassification(): Boolean {
+            checks++
+            return ready
+        }
         override suspend fun hasApiKey() = error("unexpected general availability query")
-        override suspend fun classifyReceiptStore(storeName: String, approved: suspend () -> Boolean): String? {
-            if (!approved()) return null
-            requests += storeName
-            afterSend()
-            return answer
+        override suspend fun prepareReceiptClassifier(): ReceiptClassifier? {
+            if (!canAttemptClassification()) return null
+            return ReceiptClassifier { storeName, approved ->
+                if (!approved()) return@ReceiptClassifier null
+                requests += storeName
+                afterSend()
+                answer
+            }
         }
         override suspend fun classifySingleStore(storeName: String): String? = error("unexpected batch prompt")
         override suspend fun classifyStoreNames(storeNames: List<String>): Map<String,String> = error("unexpected batch")

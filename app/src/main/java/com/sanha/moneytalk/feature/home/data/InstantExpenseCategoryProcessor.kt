@@ -50,10 +50,10 @@ class InstantExpenseCategoryProcessor @Inject constructor(
 
         suspend fun stillNeeded() = provider === remote && candidate(task) == original && savedCategory(name) == null
         val answer = if (savedCategory(name) != null) null else {
-            if (!remote.canAttemptClassification()) return Outcome.RETRY
+            val classifier = remote.prepareReceiptClassifier() ?: return Outcome.RETRY
             // Persist consumption before the provider sees any payload. A killed process must not resend it.
             consumeRemoteAttempt()
-            remote.classifyReceiptStore(name, ::stillNeeded)?.takeIf { it in ReceiptCategoryPolicy.labels }
+            classifier.classify(name, ::stillNeeded)?.takeIf { it in ReceiptCategoryPolicy.labels }
         }
 
         return database.withTransaction {
