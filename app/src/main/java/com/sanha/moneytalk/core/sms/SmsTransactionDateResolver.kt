@@ -16,6 +16,7 @@ object SmsTransactionDateResolver {
 
     private val fullDateTimePattern = Regex("""\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}""")
     private val monthDayTimePattern = Regex("""(\d{1,2})[/.-](\d{1,2})\s+(\d{1,2}):(\d{2})""")
+    private val koreanDateTimePattern = Regex("""(\d{1,2})월(\d{1,2})일(\d{1,2})시(\d{2})분""")
     private val monthDayPattern = Regex("""(\d{1,2})[/.-](\d{1,2})""")
     private val koreanMonthDayPattern = Regex("""(\d{1,2})월\s*(\d{1,2})일""")
     private val timePattern = Regex("""(\d{1,2}):(\d{2})""")
@@ -37,9 +38,10 @@ object SmsTransactionDateResolver {
     }
 
     fun normalizeCapturedDateTime(raw: String, smsTimestamp: Long): String? {
-        val trimmed = raw.trim()
-        if (fullDateTimePattern.matches(trimmed)) {
-            return trimmed.replace(Regex("""\s+"""), " ")
+        val trimmed = raw.trim().replace(koreanDateTimePattern, "$1/$2 $3:$4")
+        val fullDate = trimmed.replace('/', '-')
+        if (fullDateTimePattern.matches(fullDate)) {
+            return fullDate.replace(Regex("""\s+"""), " ")
         }
 
         for (match in monthDayTimePattern.findAll(trimmed)) {

@@ -323,9 +323,16 @@ class SmsRegexRuleMatcher @Inject constructor(
 
             val rawStore = extractGroupValue(match, rule.storeGroup)?.trim().orEmpty()
             val transfer = rule.type == "debit" && rule.storeGroup == "recipient"
+            val missingStore = rule.storeGroup == "store" && ReceiptMerchant.lacksName(rawStore)
             val storeName = if (transfer) {
                 // 수취인 대신 계좌번호만 있는 경우 번호를 상호나 분류 키로 사용하지 않는다.
                 if (rawStore.any(Char::isDigit)) DEBIT_FALLBACK_STORE_NAME else rawStore
+            } else if (missingStore) {
+                // 상호 칸이 비어 있으면 다른 줄의 고객명이나 카드명으로 대체하지 않는다.
+                null
+            } else if (rule.storeGroup == "merchant") {
+                // 위치가 고정된 거래처가 비어 있거나 식별자뿐이면 헤더·계좌·잔액으로 대체하지 않는다.
+                rawStore.takeIf { ReceiptMerchant.isValid(it) }
             } else if (sender == "15881688" && normalizedBody.contains("\n고객명\n") &&
                 normalizedBody.contains("\n승인시각\n") && normalizedBody.contains("KB국민체크")
             ) {
@@ -339,7 +346,7 @@ class SmsRegexRuleMatcher @Inject constructor(
                     ?: extractStoreFallback(normalizedBody)
             }
             if (storeName.isNullOrBlank()) {
-                if (!preview) markRuleFailure(sender, rule)
+                if (!preview && !missingStore && rule.storeGroup != "merchant") markRuleFailure(sender, rule)
                 lastFailure = MatchAttemptResult(
                     failReason = "store_extract_failed",
                     matchedRuleKey = rule.ruleKey,

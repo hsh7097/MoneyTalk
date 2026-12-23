@@ -126,6 +126,9 @@ class SmsIncomeFilter @Inject constructor() {
     /** 금액 패턴 (사전 컴파일) */
     private val AMOUNT_PATTERN_WITH_WON = Regex("""[\d,]+\h*원""")
     private val debitAmount = Regex("""(?:^|\s)(?:승인|출금|결제)\s*[:：]?\s*\d[\d,]*\h*원(?=\s)""")
+    private val accountWithdrawal = Regex(
+        """^\s*(?:\[Web발신]\s*)?출금\s+\d{2}/\d{2}\h+\d{2}:\d{2}\s+[\d,]+\s+계좌\s+\d+\*+\d+\s+내용\s+"""
+    )
 
     // ===== 사용자 제외 키워드 =====
 
@@ -143,6 +146,9 @@ class SmsIncomeFilter @Inject constructor() {
         userExcludeKeywords = keywords
     }
 
+    internal fun excludedKeyword(bodyLower: String): String? =
+        userExcludeKeywords.firstOrNull { bodyLower.contains(it) }
+
     // ===== 분류 메소드 =====
 
     /**
@@ -151,7 +157,9 @@ class SmsIncomeFilter @Inject constructor() {
      * @param body SMS 본문 (SmsInput.body)
      * @return SmsType.PAYMENT, INCOME, or SKIP
      */
-    fun classify(body: String): Pair<SmsType, String> {
+    fun classify(body: String): Pair<SmsType, String> = classify(body, "")
+
+    fun classify(body: String, address: String): Pair<SmsType, String> {
         // 1. 기본 필터
         if (body.isBlank()) return SmsType.SKIP to "blank"
         if (body.length > MAX_SMS_LENGTH) return SmsType.SKIP to "tooLong(${body.length})"
@@ -162,7 +170,7 @@ class SmsIncomeFilter @Inject constructor() {
             return SmsType.SKIP to "nonTransactionNotice"
         }
 
-        val matchedUserExclude = userExcludeKeywords.firstOrNull { bodyLower.contains(it) }
+        val matchedUserExclude = excludedKeyword(bodyLower)
         if (matchedUserExclude != null) return SmsType.SKIP to "userExcludeKw[$matchedUserExclude]"
 
         if (PaymentAmountPolicy.hasForeignAmount(body) && PaymentAmountPolicy.confirmedWon(body) == null) {
@@ -185,7 +193,10 @@ class SmsIncomeFilter @Inject constructor() {
         if (matchedExclude != null) return SmsType.SKIP to "excludeKw[$matchedExclude]"
 
         // 2. 금융기관 키워드
-        if (financialKeywords.none { bodyLower.contains(it) }) return SmsType.SKIP to "noFinancialKw"
+        // 은행명이 없는 계좌·내용·메모 양식은 상호에 우연히 금융 키워드가 있는지에 의존하지 않는다.
+        if (financialKeywords.none { bodyLower.contains(it) } &&
+            !(SmsFilter.senderKey(address) == "15446200" && accountWithdrawal.containsMatchIn(body))
+        ) return SmsType.SKIP to "noFinancialKw"
 
         // 3. 금액 패턴
         val hasAmount = AMOUNT_PATTERN_WITH_WON.containsMatchIn(body) ||
@@ -243,7 +254,7 @@ class SmsIncomeFilter @Inject constructor() {
         val skipped = mutableListOf<SmsInput>()
 
         for (sms in smsList) {
-            val (type, _) = classify(sms.body)
+            val (type, _) = classify(sms.body, sms.address)
             when (type) {
                 SmsType.PAYMENT -> payments.add(sms)
                 SmsType.INCOME -> incomes.add(sms)

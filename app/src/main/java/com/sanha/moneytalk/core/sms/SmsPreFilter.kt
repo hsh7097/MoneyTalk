@@ -149,7 +149,10 @@ class SmsPreFilter @Inject constructor() {
      * @param smsList 전체 SMS 입력
      * @return 결제 가능성이 있는 SMS만 (비결제 제거됨)
      */
-    fun filter(smsList: List<SmsInput>): List<SmsInput> {
+    fun filter(
+        smsList: List<SmsInput>,
+        onNotice: ((SmsInput, SmsTransactionNotice) -> Unit)? = null
+    ): List<SmsInput> {
         return smsList.filter smsFilter@{ sms ->
             val body = sms.body
 
@@ -157,7 +160,12 @@ class SmsPreFilter @Inject constructor() {
             if (lacksPaymentRequirements(body)) return@smsFilter false
 
             // 키워드 필터
-            if (isObviouslyNonPayment(body)) return@smsFilter false
+            if (isObviouslyNonPayment(body)) {
+                if (onNotice != null) {
+                    SmsTransactionNotice.parse(sms)?.let { onNotice(sms, it) }
+                }
+                return@smsFilter false
+            }
 
             true
         }

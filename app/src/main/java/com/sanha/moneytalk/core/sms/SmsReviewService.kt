@@ -76,7 +76,7 @@ class SmsReviewService @Inject constructor(
         val known = snapshot.incomes.groupByTo(mutableMapOf()) { it.amount }
         for (sms in newItems) {
             currentCoroutineContext().ensureActive()
-            val (type, reason) = incomeFilter.classify(sms.body)
+            val (type, reason) = incomeFilter.classify(sms.body, sms.address)
             when (type) {
                 SmsType.PAYMENT -> payments += sms
                 SmsType.INCOME -> {

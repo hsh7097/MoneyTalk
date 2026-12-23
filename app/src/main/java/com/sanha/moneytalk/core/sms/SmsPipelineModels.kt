@@ -118,7 +118,9 @@ data class SyncResult(
     /** 수입으로 분류된 원본 SMS (파싱 전) */
     val incomes: List<SmsInput>,
     /** 처리 통계 (로깅/UI용) */
-    val stats: SyncStats = SyncStats()
+    val stats: SyncStats = SyncStats(),
+    /** 저장에서 제외한 문자 중 거래처와 금액을 확인한 개별 안내. SMS ID로 대조한다. */
+    val notices: Map<String, SmsTransactionNotice> = emptyMap()
 )
 
 /**

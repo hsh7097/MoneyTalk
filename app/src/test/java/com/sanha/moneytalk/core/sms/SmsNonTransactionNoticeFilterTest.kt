@@ -21,6 +21,19 @@ class SmsNonTransactionNoticeFilterTest {
     }
 
     @Test
+    fun plansRequestsAndTollSummariesStayOutsideTheLedger() {
+        listOf(
+            "[삼성카드]1234\n4월접수 후불하이패스\n사용합계\n9,800원",
+            "예시은행 45,000원 04월25일 출금됩니다.",
+            "[신한체크승인] 김*수(1234) 04/24 13:45 (금액)9,800원 예시사용요청건 테스트"
+        ).forEach { body ->
+            assertTrue(SmsNonTransactionNoticeFilter.isNonTransactionNotice(body))
+        }
+        assertFalse(SmsNonTransactionNoticeFilter.isNonTransactionNotice("예시은행 45,000원 04월25일 출금되었습니다."))
+        assertFalse(SmsNonTransactionNoticeFilter.isNonTransactionNotice("[삼성카드] 후불하이패스 9,800원 승인"))
+    }
+
+    @Test
     fun `completed card bill debit is a transaction`() {
         val body = "[롯데카드] 홍길동님, 4월 결제대금 120,000원 중 100,000원 04/24 출금되었습니다."
 
