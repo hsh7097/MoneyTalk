@@ -4,7 +4,7 @@ title: SMS Rule JSON Guide
 description: sms_rules_v1.json과 RTDB SMS 룰 overlay 갱신 기준, ruleKey, priority, 검증 절차를 정리한다.
 tags: [moneytalk, sms, regex, fast-path, rtdb]
 resource: app/src/main/assets/sms_rules_v1.json
-timestamp: 2026-12-22T02:06:00+09:00
+timestamp: 2026-12-24T00:30:00+09:00
 status: draft
 ---
 
@@ -28,6 +28,13 @@ status: draft
 - 수입 SMS는 asset regex 룰이 아니라 `SmsIncomeFilter -> SmsIncomeParser` 경로로 처리한다.
 - 취소/환불 SMS도 수입 분기에서 처리한다. `cancel` asset 룰은 과거 호환 데이터일 뿐 Fast Path 실행 대상이 아니다.
 - 정규식이 표본과 일치하는 것과 실제 런타임에서 해당 룰에 도달하는 것은 별도로 검증한다.
+
+### 거래처와 금액 검증
+
+- 상호 위치가 고정된 양식은 `storeGroup=merchant`로 지정한다. `ReceiptMerchant`가 빈 칸, 식별자, 잔액·누적·상태 문구를 거르면 다른 줄을 거래처로 쓰지 않는다. 기존 `store` 그룹도 상호가 비었거나 번호뿐일 때 고객명이나 카드 헤더로 대체하지 않는다. `debit/recipient`의 계좌 이체 표시는 유지한다.
+- `amount`는 승인액 또는 출금액 위치에서만 캡처한다. 잔액·누적액·가능액·남은금액은 대상에서 뺀다. 전액 지원과 부분 지원, 대금의 일부 출금처럼 두 금액이 우연히 같은 표본도 첫 거래액과 보조 금액을 서로 다르게 바꿔 검증한다.
+- 은행명이 없는 `출금 → 시각 → 금액 → 계좌 → 내용 → 메모 → 잔액` 양식은 발신자와 양식을 함께 확인한다. 기업은행 통신료 적요는 통신사 앞의 휴대폰 번호를 상호에 포함하지 않는다. 연도 있는 날짜와 한글 월·일·시·분 표기는 `SmsTransactionDateResolver`에서 정규화한다.
+- 미청구·미출금, 지원금, 단건 매출접수, 승인 오류, 포인트 사용 요청과 출금 예고는 지출 규칙으로 승격하지 않는다. 필드 추출 여부는 [수집 계약](../sms-parsing/06-ingestion-contract.md)의 `SyncResult.notices`에서 구분한다.
 
 ## 런타임 적용 순서
 
@@ -165,6 +172,16 @@ asset 초기값은 위 범위에서 시작한다.
 서비스 수수료처럼 실제 지출명이 흐름 키워드를 포함하는 예외는 별도 판단한다.
 예: `입출금알림수수료`는 수수료 지출명으로 허용할 수 있지만, 일반 store 캡처가 `출금` 또는 `교통카드`만 잡히는 것은 허용하지 않는다.
 
+## 중복 양식 작성과 검증
+
+`scripts/sms_rule_templates.py`에서 우리·신한은행의 이체 두 순서와 계좌 출금 양식 3쌍, `merchant` 양식 14개의 공통 표현을 관리한다. 금융사별 조건과 캡처 위치를 유지하고 앱에는 완성된 정규식이 담긴 `sms_rules_v1.json`을 넣는다. 이 스크립트는 원문 문자, RTDB, 앱 빌드에 접근하지 않는다.
+
+1. 해당 양식은 스크립트의 공통 표현 또는 금융사별 조합을 수정한다. 프로젝트 루트에서 `python scripts/sms_rule_templates.py`를 실행하면 바뀔 규칙을 보여 준다. 차이가 있으면 종료 코드 1을 반환한다.
+2. 변경이 의도한 범위인지 확인한 뒤 `python scripts/sms_rule_templates.py --write`로 로컬 JSON의 `bodyRegex`와 `ruleKey`를 갱신한다. 발신자·타입·우선순위·이름 있는 캡처 순서로 대상이 하나만 정해져야 한다. 캡처 구조나 우선순위 자체를 바꿀 때는 대상 규칙을 별도로 검토한다.
+3. 다시 검사해 차이가 0인지 확인하고 JSON diff와 아래 런타임 테스트를 함께 본다. 나머지 규칙은 기존 방식대로 개별 관리한다.
+
+앱에서는 `SmsMatchPatterns`가 금융사 태그, 숫자·구분 기호, 날짜·시각, 독립된 ‘출금’ 줄을 판별한다. 한 글자 상호 처리, 제외 단어와 거래처 보정 순서는 `SmsRegexRuleMatcher`와 `SmsPatternMatcher` 각각의 기준을 유지한다. 두 경로를 수정할 때는 `SmsMatchPatternsTest`와 발신자별 통합 테스트를 함께 실행한다.
+
 ## 업데이트 절차
 
 1. 입력 표본을 준비한다.
@@ -194,7 +211,7 @@ asset 초기값은 위 범위에서 시작한다.
 ```powershell
 python scripts/sms_origin_rule_audit.py --origin <sms_origin-export.json> --asset app/src/main/assets/sms_rules_v1.json
 python scripts/sms_origin_rule_audit.py --origin <sms_origin-export.json> --asset app/src/main/assets/sms_rules_v1.json --all-outcomes --min-pipeline-success-rate 92
-.\gradlew.bat :app:testDebugUnitTest --tests com.sanha.moneytalk.core.sms.SmsRegexRuleAssetTest --tests com.sanha.moneytalk.core.sms.SmsRegexRuleMatcherAssetIntegrationTest --tests com.sanha.moneytalk.core.sms.SmsNonTransactionNoticeFilterTest
+.\gradlew.bat :app:testDebugUnitTest --tests com.sanha.moneytalk.core.sms.SmsRegexRuleAssetTest --tests com.sanha.moneytalk.core.sms.SmsRegexRuleMatcherAssetIntegrationTest --tests com.sanha.moneytalk.core.sms.SmsMatchPatternsTest --tests com.sanha.moneytalk.core.sms.SmsNonTransactionNoticeFilterTest
 .\gradlew.bat :app:assembleDebug
 ```
 
