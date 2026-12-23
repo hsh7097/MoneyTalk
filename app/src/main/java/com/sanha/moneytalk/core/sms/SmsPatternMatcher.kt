@@ -427,38 +427,14 @@ class SmsPatternMatcher @Inject constructor(
     /** 문자열 정규식 컴파일 캐시 (재컴파일 비용 절감) */
     private val regexCache = ConcurrentHashMap<String, Regex>()
 
-    /** 가게명 검증: 숫자/기호만으로 구성된 값 제외 */
-    private val STORE_NUMBER_ONLY_PATTERN = Regex("""^[\d,.:/\-\s]+$""")
-
-    /** 가게명 검증: 날짜/시간 형태 제외 */
-    private val STORE_DATE_OR_TIME_PATTERN =
-        Regex("""^(?:\d{1,2}[/.-]\d{1,2}(?:\s+\d{1,2}:\d{2})?|\d{1,2}:\d{2})$""")
-
-    /** 출금 알림 본문 여부 판정 (라인 단위 '출금') */
-    private val DEBIT_LINE_PATTERN = Regex("""(?:^|\n)출금(?:\n|$)""")
-
     /** 가게명으로 부적절한 키워드 */
     private val STORE_INVALID_KEYWORDS = listOf(
         "승인", "결제", "출금", "입금", "누적", "잔액", "일시불", "할부", "이용", "카드"
     )
 
-    /** 카드명 검증: 숫자/기호만으로 구성된 값 제외 */
-    private val CARD_NUMBER_ONLY_PATTERN = Regex("""^[\d,.:/\-\s]+$""")
-
     /** 카드명으로 부적절한 키워드 */
     private val CARD_INVALID_KEYWORDS = listOf(
         "web발신", "국외발신", "국제발신", "해외발신", "광고", "안내", "알림"
-    )
-
-    /**
-     * SMS 본문에서 은행/카드사 태그 추출 패턴
-     *
-     * [KB], [신한카드] 등 대괄호 안의 은행/카드사 식별자.
-     * cardRegex 실패 시 fallbackCardName 전에 시도하는 중간 폴백.
-     * [Web발신], [국외발신] 등 비은행 태그는 제외.
-     */
-    private val BANK_TAG_PATTERN = Regex(
-        """\[(KB|신한카드|신한|우리|하나|삼성카드|삼성|현대카드|현대|스마일카드|스마일|롯데카드|롯데|IBK|NH|농협|BC|카카오뱅크|토스뱅크|토스|SC|씨티|수협|대구|부산|광주|전북|경남|제주)\]"""
     )
 
     /**
@@ -545,7 +521,7 @@ class SmsPatternMatcher @Inject constructor(
         val parsedCard = extractGroup1(cardPattern, normalizedBody)
             ?.trim()
             ?.takeIf(::isValidCardCandidate)
-            ?: extractBankTagFromBody(normalizedBody)
+            ?: SmsMatchPatterns.extractBankTag(normalizedBody)
             ?: fallbackCardName
 
         // --- 카테고리 ---
@@ -624,12 +600,12 @@ class SmsPatternMatcher @Inject constructor(
      */
     private fun normalizeDebitStoreCandidate(value: String, smsBody: String): String? {
         if (value.isBlank()) return null
-        if (!DEBIT_LINE_PATTERN.containsMatchIn(smsBody)) return null
+        if (!SmsMatchPatterns.hasDebitLine(smsBody)) return null
         if (value.contains("{")) return null
-        if (STORE_DATE_OR_TIME_PATTERN.matches(value)) return null
+        if (SmsMatchPatterns.isDateOrTime(value)) return null
 
         if (value.length == 1) return value
-        if (STORE_NUMBER_ONLY_PATTERN.matches(value)) return DEBIT_FALLBACK_STORE_NAME
+        if (SmsMatchPatterns.isNumberOnly(value)) return DEBIT_FALLBACK_STORE_NAME
         if (value.contains("입출통지")) return DEBIT_FALLBACK_STORE_NAME
         return value.take(20)
     }
@@ -648,8 +624,8 @@ class SmsPatternMatcher @Inject constructor(
         val trimmed = value.trim()
         if (trimmed.length < 2 || trimmed.length > 30) return false
         if (trimmed.contains("{")) return false
-        if (STORE_NUMBER_ONLY_PATTERN.matches(trimmed)) return false
-        if (STORE_DATE_OR_TIME_PATTERN.matches(trimmed)) return false
+        if (SmsMatchPatterns.isNumberOnly(trimmed)) return false
+        if (SmsMatchPatterns.isDateOrTime(trimmed)) return false
         if (STORE_INVALID_KEYWORDS.any { trimmed.contains(it, ignoreCase = true) }) return false
         return true
     }
@@ -665,25 +641,10 @@ class SmsPatternMatcher @Inject constructor(
     private fun isValidCardCandidate(value: String): Boolean {
         val trimmed = value.trim()
         if (trimmed.length < 2 || trimmed.length > 20) return false
-        if (CARD_NUMBER_ONLY_PATTERN.matches(trimmed)) return false
+        if (SmsMatchPatterns.isNumberOnly(trimmed)) return false
         val lower = trimmed.lowercase()
         if (CARD_INVALID_KEYWORDS.any { lower.contains(it) }) return false
         return true
-    }
-
-    /**
-     * SMS 본문에서 은행/카드사 태그 추출
-     *
-     * [KB], [신한카드] 등 대괄호 안의 은행/카드사 식별자를 추출.
-     * 은행 출금 SMS 등에서 cardRegex가 수취인명을 잘못 캡처하거나
-     * 빈 경우, 발신 은행 태그에서 정확한 식별자를 추출하는 중간 폴백.
-     *
-     * @param smsBody 원본 SMS 본문
-     * @return 은행/카드사 식별자 (예: "KB", "신한카드") 또는 null
-     */
-    private fun extractBankTagFromBody(smsBody: String): String? {
-        val match = BANK_TAG_PATTERN.find(smsBody) ?: return null
-        return match.groupValues[1].takeIf { it.isNotBlank() }
     }
 
     /**
