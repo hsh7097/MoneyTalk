@@ -302,6 +302,8 @@ class SpendingAlertNavigationTest {
         val until = SystemClock.elapsedRealtime() + 60_000
         while (SystemClock.elapsedRealtime() < until) {
             if (ready()) return
+            // Activity transitions triggered by a Compose effect need frames on the test clock.
+            compose.mainClock.advanceTimeByFrame()
             SystemClock.sleep(100)
         }
         throw AssertionError("Timed out waiting for $state")
