@@ -112,6 +112,17 @@ class SpendingAlertController @Inject constructor(
         flush(incoming = id)
     }
 
+    /** 분류 필터로 놓친 결제만 새로 알린다. 이미 표시한 결제는 같은 창 안에서만 갱신한다. */
+    suspend fun onReceiptClassified(id: Long, missedAt: Long): Boolean {
+        if (missedAt > 0L) return showIfEligible(id, missedAt)
+        return guarded(timeoutMillis = 7_000) {
+            if (id !in store.waitingIds()) return@guarded false
+            val shown = withContext(Dispatchers.Main.immediate) { window.invalidateCategory(id) }
+                ?: return@guarded false
+            flush(refreshing = shown)
+        }
+    }
+
     private fun listen() {
         if (listening) return
         val filter = IntentFilter(Intent.ACTION_USER_PRESENT).apply {
@@ -123,7 +134,11 @@ class SpendingAlertController @Inject constructor(
         listening = true
     }
 
-    private suspend fun flush(incoming: Long? = null, fromHome: Boolean = false): Boolean {
+    private suspend fun flush(
+        incoming: Long? = null,
+        fromHome: Boolean = false,
+        refreshing: SpendingAlertWindow.Content? = null
+    ): Boolean {
         val ids = store.waitingIds()
         if (ids.isEmpty()) {
             stopListening()
@@ -145,14 +160,14 @@ class SpendingAlertController @Inject constructor(
             val selected = visible.expenses(expenses.getExpensesByIds(ids)).filter {
                 SpendingAlertPolicy.group(it, options) != null
             }
-            prepare(selected, options, visible, fromLock = incoming == null)
+            prepare(selected, options, visible, fromLock = refreshing?.notice?.fromLock ?: (incoming == null))
         } else null
         if (waitIfBlocked()) return incoming != null && incoming in ids
         val eligible = content?.entries.orEmpty().map { it.expenseId }.toSet()
         if (eligible != ids) finishPending(ids - eligible)
         if (content == null) return false
-        val shown = present(content, options, bringForward = foregroundRequested)
-        if (shown) foregroundRequested = false
+        val shown = present(content, options, bringForward = foregroundRequested, refreshing = refreshing)
+        if (shown && refreshing == null) foregroundRequested = false
         return (shown || waitIfBlocked()) && (incoming == null || incoming in eligible)
     }
 
@@ -224,7 +239,8 @@ class SpendingAlertController @Inject constructor(
     private suspend fun present(
         content: SpendingNotice,
         options: SpendingAlertOptions,
-        bringForward: Boolean
+        bringForward: Boolean,
+        refreshing: SpendingAlertWindow.Content?
     ): Boolean {
         val art = SpendingArtwork.load(context, content.scene, options.animated)
         if (store.read() != options) return false
@@ -233,7 +249,7 @@ class SpendingAlertController @Inject constructor(
             if (unread.isEmpty()) return@withContext false
             // 이미지 준비 도중 수신된 전화도 창을 붙이기 직전에 한 번 더 검사한다.
             if (calls.shouldWait()) return@withContext false
-            window.show(content.copy(entries = unread), art, options.metrics, bringForward) {
+            window.show(content.copy(entries = unread), art, options.metrics, bringForward, refreshing) {
                 acknowledge(unread.map { it.expenseId }.toSet())
             }
         }

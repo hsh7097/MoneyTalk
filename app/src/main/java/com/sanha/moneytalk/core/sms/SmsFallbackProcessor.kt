@@ -125,7 +125,7 @@ class SmsFallbackProcessor @Inject constructor(
                 queue.completeCategory(task, generation)
                 if (outcome == InstantExpenseCategoryProcessor.Outcome.APPLIED) {
                     dataRefreshEvent.emit(DataRefreshEvent.RefreshType.CATEGORY_UPDATED)
-                    if (task.popupReceivedAt > 0) alerts.get().showIfEligible(task.rowId, task.popupReceivedAt)
+                    alerts.get().onReceiptClassified(task.rowId, task.popupReceivedAt)
                 }
             } catch (e: CancellationException) {
                 throw e

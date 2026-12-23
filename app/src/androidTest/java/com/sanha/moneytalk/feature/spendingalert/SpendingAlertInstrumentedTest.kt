@@ -113,7 +113,7 @@ class SpendingAlertInstrumentedTest {
         waitFor { find(R.id.tv_spending_group) == null }
     }
 
-    @Test fun classifiedReceiptRechecksOnlyMissedCategoryPopup() = runBlocking {
+    @Test fun classifiedReceiptOpensMissedPopupOrRefreshesOnlyThePendingWindow() = runBlocking {
         assumeTrue(Settings.canDrawOverlays(context))
         val controller = (context.applicationContext as MoneyTalkApplication).spendingAlerts
         val now = System.currentTimeMillis()
@@ -128,7 +128,7 @@ class SpendingAlertInstrumentedTest {
         assertTrue(settings.spendingAlerts.waitingIds().isEmpty())
         // Simulate the committed, fake model result. Use the production post-classification popup check.
         dao.updateCategoryById(id, "식비")
-        assertTrue(controller.showIfEligible(id, now) { missed++ })
+        assertTrue(controller.onReceiptClassified(id, missedAt = now))
         waitFor { (find(R.id.tv_spending_group) as? TextView)?.text?.contains("식비") == true }
         tap(R.id.btn_spending_close)
         awaitAcknowledgement()
@@ -138,9 +138,23 @@ class SpendingAlertInstrumentedTest {
         inserted += second
         settings.spendingAlerts.save(SpendingAlertOptions(enabled = true, animated = false))
         assertTrue(controller.showIfEligible(second, now) { missed++ })
-        waitFor { find(R.id.tv_spending_group) != null }
-        tap(R.id.btn_spending_close)
+        waitFor { (find(R.id.tv_spending_category) as? TextView)?.text?.toString() == "미분류" }
+        lateinit var initialWindow: View
+        instrumentation.runOnMainSync { initialWindow = requireNotNull(find(R.id.tv_spending_group)).rootView }
+        dao.updateCategoryById(second, "식비")
+        assertTrue(controller.onReceiptClassified(second, missedAt = 0L))
+        waitFor {
+            val heading = find(R.id.tv_spending_group) as? TextView
+            heading != null && heading.rootView === initialWindow && heading.text.contains("식비") &&
+                (find(R.id.tv_spending_category) as? TextView)?.text?.toString() == "식비" &&
+                (find(R.id.tv_spending_total) as? TextView)?.text?.contains("37,442") == true
+        }
+        tap(R.id.btn_spending_confirm)
         awaitAcknowledgement()
+        assertEquals("식비", dao.getExpenseById(second)?.category)
+        assertFalse(controller.onReceiptClassified(second, missedAt = 0L))
+        assertTrue(settings.spendingAlerts.waitingIds().isEmpty())
+        waitFor { find(R.id.tv_spending_group) == null }
         assertEquals(1, missed)
     }
 

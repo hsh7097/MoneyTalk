@@ -32,6 +32,7 @@ internal class SpendingAlertWindow(private val app: Context, private val calls: 
         val onHandled: () -> Unit
     ) {
         val ids = notice.entries.map { it.expenseId }.toSet()
+        var stale = false
     }
 
     private var content: Content? = null
@@ -43,7 +44,12 @@ internal class SpendingAlertWindow(private val app: Context, private val calls: 
     fun isShowing() = activity != null || launch != null
 
     @MainThread
-    fun matches(ids: Set<Long>) = activity != null && content?.ids == ids
+    fun matches(ids: Set<Long>) = activity != null && content?.let { !it.stale && it.ids == ids } == true
+
+    // 통화 중에 갱신이 보류돼도 다음 표시 때 같은 ID로 이전 분류를 재사용하지 않는다.
+    @MainThread
+    fun invalidateCategory(id: Long): Content? =
+        content?.takeIf { id in it.ids }?.also { it.stale = true }
 
     fun locked() = !app.getSystemService(PowerManager::class.java).isInteractive ||
         app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -75,16 +81,17 @@ internal class SpendingAlertWindow(private val app: Context, private val calls: 
         artwork: SpendingArtwork,
         metrics: SpendingMetrics,
         requestFocus: Boolean,
+        refreshing: Content? = null,
         onHandled: () -> Unit
     ): Boolean {
         if (locked() || !allowed() || calls.shouldWait()) return false
+        // 집계나 이미지 준비 중 닫힌 창을 다시 띄우거나 다른 결제의 창을 바꾸지 않는다.
+        if (refreshing != null && refreshing !== content) return false
         val next = Content(notice, artwork, metrics, onHandled)
         content = next
         val current = activity
-        if (current != null) {
-            current.display(next)
-            if (!requestFocus) return true
-        }
+        current?.display(next)
+        if (refreshing != null || (current != null && !requestFocus)) return true
         return bringForward()
     }
 
