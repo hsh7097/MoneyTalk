@@ -37,6 +37,7 @@ feature/home/
 │   ├── theme/HomeTheme.kt
 │   ├── theme/HomeColors.kt
 │   ├── coachmark/HomeCoachMark.kt
+│   ├── component/HomeTrendSection.kt
 │   ├── component/SpendingTrendSection.kt
 │   ├── component/MonthlyOverviewSection.kt
 │   ├── component/HomeTransactionCard.kt
@@ -71,12 +72,12 @@ feature/home/
 | `theme/HomeTheme.kt`, `HomeColors.kt` | rendering | 홈에만 원래 색상·Typography·카드/CTA 색상 제공 | 공용 `Theme.kt`, `component/Home*` |
 | `component/HomeTransactionCard.kt`, `HomeImportDataCta.kt`, `HomeFullSyncCta.kt` | rendering/action | 원래 홈 표현과 기존 Info/콜백·권한/수집/광고 안내 계약 | `HomePageContent.kt`, 공용 카드/CTA |
 | `component/MonthlyOverviewSection.kt`, `CategoryExpenseSection.kt` | rendering | 월 요약, 카테고리 순위의 독립 렌더링 | `HomePageContent.kt` |
-| `briefing/**` | calculation/rendering | 예산 잔여·일수·주간 비교 계산 유지. UI는 주간 비교가 있을 때 기록 안내와 최근 소비 비교만 표시 | `HomePageData`, `HomeViewModel.kt` |
+| `briefing/**` | calculation/rendering | 이전 주간 비교 구성 요소. 홈에서는 호출하지 않음 |
 | `recurring/**` | calculation/rendering | 반복 근거 판정과 다음 고정 결제 예상, 실제 거래 연결 | `HomeViewModel.kt`, `TransactionEditActivity` |
 | `component/AiInsightCard.kt` | rendering | 기존 선언 유지, 현재 홈에서 미호출 | 다시 연결 시 AI 비용 정책 확인 |
 | `model/HomeCategoryExpenseInfo.kt` | mapper | 순위/미분류 병합, 예산 사용률, 경고/초과 표시 값 | `CategoryExpenseSection.kt` |
 | `HomeViewModel.kt` | data/action | 월별 page cache, 확장 조회/필터, 로컬 계산 연결, 미분류 분류, refresh/date 수집 | `ExpenseRepository.kt`, `IncomeRepository.kt`, `SettingsDataStore.kt` |
-| `component/SpendingTrendSection.kt` | rendering | 공통 차트 연결. 홈만 카드 없이 표시하고 오늘까지·켜진 곡선으로 Y축 조정 | `HomeSpendingTrendInfo.kt`, `core/ui/component/chart/**` |
+| `component/HomeTrendSection.kt` | rendering | 홈 누적선, 오늘 위치, 전월 실적, 날짜 확인. 카테고리 상세는 기존 `SpendingTrendSection` 유지 |
 | `model/HomeSpendingTrendInfo.kt`, `HomeSpendingComparison.kt` | mapper/calculation | 동일 경과일/과거 전체·수집 상태·실제 0원 비교를 누적 차트 정보로 변환 | `SpendingTrendSection.kt`, `HomeScreen.kt` |
 | `coachmark/HomeCoachMark.kt` | onboarding | Home 화면 코치마크 step 정의 | `core/ui/coachmark/**`, `HomeScreen.kt` |
 | `ExpenseRepository.kt` | data | 지출 조회/집계/수정/삭제 repository | `ExpenseDao.kt`, `finance-data/README.md` |

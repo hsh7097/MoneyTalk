@@ -13,7 +13,7 @@ status: draft
 > 상태: draft
 > 기준: 2026-07-08 현재 `feature/smssettings/ui/**`, SMS 제외/차단 repository 확인
 
-SMS Settings는 SMS 파싱 전에 제외할 키워드와 발신자 차단 설정을 관리하는 화면이다.
+문자 설정은 동기화, 현재 회계월과 수집 완료 월의 문자 누락·이체 대조, 제외 키워드와 발신자·카드 관리를 담당한다. 설정 첫 화면의 위치와 메뉴는 유지한다.
 
 ## 먼저 볼 파일
 
@@ -44,7 +44,7 @@ SMS Settings는 SMS 파싱 전에 제외할 키워드와 발신자 차단 설정
 | 파일 | 책임 |
 |---|---|
 | `SmsSettingsScreen.kt` | 내부 route, toolbar title/back, ViewModel 상태와 callback 연결 |
-| `SmsSettingsMainContent.kt` | 동기화 상태/요청, 세 관리 화면 진입 메뉴 |
+| `SmsSettingsMainContent.kt` | 문자 분석 → 문자분석 업데이트 아래 문자·이체 확인. 기간 이동 시 기존 수집 범위를 적용하고, 권한 버튼을 눌렀을 때만 읽기 권한 요청. 기존 세 관리 화면 진입 유지 |
 | `BlockedPhraseManageScreen.kt` | 기본/사용자 제외 문구 목록과 사용자 문구 추가/삭제 |
 | `BlockedSenderManageScreen.kt` | 차단 발신자 목록과 추가/삭제 |
 | `ExcludedCardManageScreen.kt` | 제외 카드 수동 등록과 소유/제외 toggle |

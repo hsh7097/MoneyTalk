@@ -25,7 +25,7 @@ status: draft
 
 ## 액션 연결
 
-- `AnalysisDashboard`에서 요약을 누르면 근거 행을 확인한다. 원결제와 환불은 각 거래의 상세 화면으로 연결한다.
+- `AnalysisDashboard`에서 요약을 누르면 근거 행을 확인한다. 거래는 해당 상세 화면으로 연결한다.
 - `ChatViewModel.sendMessage()`가 기기 조회와 온라인 전송을 구분한다. `confirmOnlineRequest()`까지 원격 요청을 보류한다. `ChatChangeDialog`는 각 변경을 기본 미선택으로 표시한다.
 - retry는 마지막 실패 질문과 `RetryButton` action을 확인한다.
 - 세션 삭제/선택은 `ChatRoomListView`와 `ChatRepository`를 같이 본다.

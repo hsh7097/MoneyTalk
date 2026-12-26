@@ -35,7 +35,7 @@ Play Store 설치 앱은 `run-as`가 막힐 수 있으므로 App Functions 또�
 |---|---|
 | 1 | `getDatabaseSnapshot`으로 `duplicateExpenseCount`, 수입/지출 총 건수를 확인한다. |
 | 2 | 지출 중복은 `getDuplicateExpenses`로 후보를 확인한다. |
-| 3 | 수입/환불 중복은 별도 App Function이 없으므로 `getIncomes`로 기간을 좁히거나 debug 앱이면 DB를 직접 조회한다. |
+| 3 | 수입 중복은 별도 App Function이 없으므로 `getIncomes`로 기간을 좁히거나 debug 앱이면 DB를 직접 조회한다. |
 | 4 | 정리는 앱 설정의 중복 삭제 액션 또는 repository의 `deleteDuplicates()` 경로를 확인한다. App Functions 삭제 함수는 기본 비활성이다. |
 
 ## 카드 숨김/제외 확인

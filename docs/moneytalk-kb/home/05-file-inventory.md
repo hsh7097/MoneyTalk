@@ -26,15 +26,15 @@ status: draft
 | `feature/home/ui/HomeViewModel.kt` | 홈 state/cache/data/action | 월별 합계, cache, 로컬 계산, refresh | 핵심 | `ExpenseRepository.kt`, `IncomeRepository.kt` |
 | `feature/home/briefing/SpendingBriefing.kt` | 필터 적용된 지출 입력과 계산 결과 | 브리핑 데이터 계약 | 핵심 | `SpendingBriefingCalculator.kt` |
 | `feature/home/briefing/SpendingBriefingCalculator.kt` | 예산·오늘 포함 일수·두 주 비교 | 회계월/시간대/금액 경계 | 핵심 | 대응 JVM 테스트 |
-| `feature/home/briefing/SpendingBriefingCard.kt`, `BriefingWeeklySection.kt` | 주간 비교가 있을 때 기록 안내·최근 소비 비교만 표시, 예산 UI 제거 | 브리핑 UI/카테고리 진입 | 핵심 | `HomePageContent.kt` |
+| `feature/home/briefing/SpendingBriefingCard.kt`, `BriefingWeeklySection.kt` | 이전 주간 화면. 홈 미사용 | 브리핑 UI/카테고리 진입 | 핵심 | `HomePageContent.kt` |
 | `feature/home/recurring/RecurringExpenseForecast.kt` | 예상 날짜/금액과 실제 근거 ID | 예상 데이터 계약 | 핵심 | `RecurringExpenseForecastCalculator.kt` |
 | `feature/home/recurring/RecurringExpenseForecastCalculator.kt` | 연속 관측 월 판정·월말 보정 | 고정 지출 예상 정확성 | 핵심 | 대응 JVM 테스트 |
 | `feature/home/recurring/RecurringExpenseForecastCard.kt` | 최대 3개와 전체 시트·실제 거래 진입 | 예상 UI | 핵심 | `HomePageContent.kt` |
 | `feature/home/ui/coachmark/HomeCoachMark.kt` | 홈 코치마크 step | 온보딩 target 변경 | 핵심 후보 | `core/ui/coachmark/**` |
-| `feature/home/ui/component/SpendingTrendSection.kt` | 누적 차트 연결, 홈만 `showCard = false`/`scaleToVisibleLines = true`와 실제 `inspectionPeriodStart` 전달 | 차트 UI/데이터 mapper 변경, CategoryDetail 기본 null 경계 | 핵심 후보 | `HomeSpendingTrendInfo.kt`, `CumulativeTrendSection.kt` |
-| `feature/home/ui/model/HomeSpendingTrendInfo.kt` | 비교 조건·월 범례·전월/평균/예산 토글을 공통 차트 정보로 변환, 연도 경계 계산 유지 | 차트 계산/표시 변경 | 보조 | `SpendingTrendSection.kt` |
+| `feature/home/ui/component/HomeTrendSection.kt` | 고정 월 범위·실제 오늘까지와 전월 실적 | 그래프·날짜 선택·큰 글씨 | 핵심 | `HomeSpendingTrendInfo` |
+| `feature/home/ui/model/HomeSpendingTrendInfo.kt` | 비교 조건·월 범례·전월/평균/예산 토글을 공통 차트 정보로 변환, 연도 경계 계산 유지 | 차트 계산/표시 변경 | 보조 | `HomeTrendSection.kt` |
 | `feature/home/ui/model/HomeSpendingComparison.kt` | 당월 같은 경과일·과거 전체·실제 0원·수집 상태의 순수 비교 | 미래 날짜·짧은 전월·미수집 경계 | 핵심 | `HomeSpendingTrendInfo.kt`, 대응 JVM 테스트 |
-| `core/ui/component/chart/CumulativeTrendSection.kt` | 공통 차트·토글 조합, Home 선택 날짜 상태와 원본 표시 곡선으로 조회 패널 구성 | 날짜 선택/닫기·기간 변경 초기화, 기존 Canvas 경계 | 공통 | `SpendingTrendSection.kt`, `CumulativeInspectionReadout.kt` |
+| `core/ui/component/chart/CumulativeTrendSection.kt` | 카테고리 상세의 공통 차트와 비교선 선택 | 날짜 선택/닫기·기간 변경 초기화, 기존 Canvas 경계 | 공통 | `SpendingTrendSection.kt`, `CumulativeInspectionReadout.kt` |
 | `core/ui/component/chart/VicoCumulativeChart.kt` | 기존 Vico 렌더링에 선택 가이드·점과 opt-in 터치 연결 | plot 좌표와 원본 금액 표시 일치 | 공통 | `CumulativeInspectionDecoration.kt`, `CumulativeInspectionGesture.kt` |
 | `core/ui/component/chart/CumulativeChartInspection.kt` | 실제 날짜·선택 범위·곡선별 원본 Long 계산, plot 좌표→경과일 변환 | 당월 미래 생략, 비교선 조회, 짧은 전월·실제 0원·회계 시작일 | 공통 | `CumulativeChartInspectionTest.kt` |
 | `core/ui/component/chart/CumulativeInspectionGesture.kt` | 탭 선택과 롱프레스 뒤 드래그, 그 전 부모 이동 보존 | 홈 세로 스크롤/가로 월 pager 충돌 | 공통 | `VicoCumulativeChart.kt` |

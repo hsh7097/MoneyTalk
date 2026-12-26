@@ -55,7 +55,7 @@ core/util/
 | 파일 | 분류 | 역할 | 함께 볼 파일 |
 |---|---|---|---|
 | `ChatScreen.kt` | entry/rendering/action | 분석 진입, 지난 대화/방 전환, 온라인 전송 및 오류 확인 | `ChatViewModel.kt`, `ChatRoomView.kt` |
-| `AnalysisDashboard.kt`, `AnalysisEvidence.kt` | rendering | 기기에서 계산한 기간별 순지출, 비교 및 거래 근거 | `AnalysisViewModel.kt`, `SpendingAnalysis.kt` |
+| `AnalysisDashboard.kt`, `AnalysisEvidence.kt` | rendering | 기기에서 계산한 기간별 지출, 비교 및 거래 근거 | `AnalysisViewModel.kt`, `SpendingAnalysis.kt` |
 | `ChatChangeDialog.kt` | rendering/action | 전후 내용 미리보기, 미선택 상태에서 명시한 항목만 적용 | `ChatActionExecutor.kt` |
 | `ChatRoomView.kt` | rendering/action | 메시지 목록과 입력창, 가이드/광고 기능 조합 | `ChatUiState.kt` |
 | `ChatRoomListView.kt` | rendering/action | 채팅 세션 목록, 세션 선택/삭제/제목 UI | `ChatRepositoryImpl.kt` |

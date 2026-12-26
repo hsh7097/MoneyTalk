@@ -14,7 +14,7 @@ status: draft
 
 ```text
 sendMessage() → LocalChatQueryRouter.tryRoute()
-  기기 조회 → ChatQueryExecutor.execute() 또는 refundSummary() → saveLocalExchange()
+  기기 조회 → ChatQueryExecutor.execute() → saveLocalExchange()
   추가 조건 필요 → 기기에서 조건 재확인
   원격 질문 → onlineRequest → confirmOnlineRequest() → sendConfirmed()
     비용 확인 및 차감 → sendMessageAndBuildContext() → GeminiRepository.analyzeQueryNeeds()

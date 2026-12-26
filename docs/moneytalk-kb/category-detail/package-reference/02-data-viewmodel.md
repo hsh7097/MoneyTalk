@@ -29,7 +29,7 @@ SavedStateHandle extras
 -> loadCurrentAndAdjacentPages()
 -> loadPageData(year, month)
 -> ExpenseRepository / IncomeRepository / BudgetDao / SmsExclusionRepository / OwnedCardRepository
--> VisibleTransactions / RefundLedger / CategoryDetailExpenseFilters
+-> VisibleTransactions / CategoryDetailExpenseFilters
 -> CategoryDetailPageData
 -> CategoryDetailScreen
 ```
@@ -47,7 +47,7 @@ SavedStateHandle extras
 | `CategoryClassifierService` | 동일 거래처 카테고리 일괄 수정 | [../../category-classification/README.md](../../category-classification/README.md) |
 | `RewardAdManager` | banner ad 노출 flow | [../../budget-credit-monetization/README.md](../../budget-credit-monetization/README.md) |
 
-`CategoryDetailViewModel`은 해당 기간 환불의 원결제와 전체 연결액을 검증하고 원결제 카테고리가 현재 필터에 맞을 때만 `RefundLedger.adjustments()`를 통계에 더한다. 직접 수정할 수 있는 지출 행과 환불 행은 섞어 저장하지 않는다. `CategoryTransactionListMapper.sort`는 날짜/금액순 전환 시 연결 상태를 유지한다. 전월과 평균 계산에서 조회한 기간은 같은 페이지를 로드하는 동안만 재사용한다.
+`CategoryDetailViewModel`은 해당 기간 가시성·통계 필터를 통과한 거래의 `spendingAmount`를 사용한다.
 
 ## 캐시 정책
 

@@ -15,14 +15,12 @@ status: draft
 | 상태 | 의미 |
 |---|---|
 | `isLoading` | 날짜 파싱/조회 중 표시 상태 |
-| `fromSpendingAlert` | 전면 소비 알림의 ID 목록이 있을 때 날짜 파싱을 건너뛰고 해당 지출만 재조회한다. 제외 카드·문구와 연결 환불을 적용한다. |
-| `spendingGroup` | 카테고리 또는 가게별 월 누적 내역의 제목. 해당 조건과 기간에서 벗어났거나 전액 환불된 거래는 다시 조회할 때 제외한다. 미확인 묶음 전체를 연 경우에는 값이 없다. |
+| `fromSpendingAlert` | 전면 소비 알림의 ID 목록이 있을 때 날짜 파싱을 건너뛰고 해당 지출만 재조회한다. 제외 카드·문구를 적용한다. |
+| `spendingGroup` | 카테고리 또는 가게별 월 누적 내역의 제목. 해당 조건과 기간에서 벗어난 거래는 다시 조회할 때 제외한다. 미확인 묶음 전체를 연 경우에는 값이 없다. |
 | `dateString` | Activity extra로 받은 원본 날짜 문자열 |
 | `monthStr`, `dayNum` | title 표시용 월/일 |
 | `items` | 필터 및 정렬이 적용된 `TransactionDetailListItem.Expense/Income` 목록 |
 | `reviewPeriod` | 이 날짜의 시작/끝과 직접 연결 확인을 위한 범위 |
-| `linkedRefundIds` | 다른 날짜 원결제까지 확인한 유효한 연결 |
-| `returnedByPurchase` | 원결제에 연결된 환불액. 표시용이며 결제 금액은 유지 |
 
 ## 데이터 흐름
 
