@@ -233,7 +233,17 @@ internal fun RecurringPaymentRow(payment: RecurringPayment, onTransactionClick: 
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(stringResource(label, recurringDate(payment.date)), style = MaterialTheme.typography.labelMedium, color = color)
+        val paid = payment.status == PaymentStatus.PAID
+        Text(
+            stringResource(label, recurringDate(payment.date)),
+            modifier = if (paid) {
+                Modifier.background(FriendlyMoneyColors.mintTint, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            } else Modifier,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (paid) FontWeight.Bold else null,
+            color = color
+        )
         Text(
             payment.storeName.ifBlank { stringResource(R.string.home_fixed_unnamed) },
             style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold
