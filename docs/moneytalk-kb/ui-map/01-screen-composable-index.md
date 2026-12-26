@@ -71,7 +71,7 @@ status: draft
 
 색상·간격·큰 글자 규칙은 [금융 UI 디자인 기준](../project-context/05-finance-ui-design-system-20260908.md), 화면 위계와 독립 리뷰는 [금융 UI 사용성 감사](../project-context/06-finance-ux-plan-20260908.md)를 본다. `MoneyTalkTheme`의 `9b4b4bf` 팔레트와 역할을 공통으로 사용한다. 이번 색상 복원 결과는 아래 후속 검증 링크를 따르며, 과거 검사 통과 여부는 [통합 검증 기록](../project-context/07-finance-ui-validation-20260908.md)과 로그로 확인한다.
 
-- 홈은 상단 6dp·좌우 16dp·목록 간격 16dp다. 기존 녹색 카드의 지출·수입, 월 전체 추이, 상위 3개 카테고리, 남은 고정지출 요약, 오늘 합계·거래별 카드 순으로 표시한다. 차트는 현재 회계월의 오늘 지점까지, 과거 기간은 월 전체를 비교한다.
+- 홈은 상단 6dp·좌우 16dp·목록 간격 16dp다. 기존 녹색 카드의 지출·수입, 월 전체 추이, 상위 3개 카테고리, 고정지출 현황과 예정 최대 3건, 오늘 합계·거래별 카드 순으로 표시한다. 차트는 현재 회계월의 오늘 지점까지, 과거 기간은 월 전체를 비교한다.
 - 내역은 검색·추가를 제목에 두고 제목·기간 요약을 스크롤에 따라 접는다. 목록·달력·필터는 한 줄에 남는다. 달력은 큰 글자에서 셀 높이를 늘리고 월 전체를 세로로 스크롤한다.
 - App root의 `NavigationBarItem`은 24dp 기본 아이콘과 `label` 슬롯을 사용한다. 선택 아이콘/글자는 `onSurface`, 비선택은 `onSurface` 50%, indicator는 `surface`를 사용한다. 아이콘 설명은 null로 두어 탭 이름을 중복 낭독하지 않는다.
 - 채팅은 새 질문 버튼, 기존 대화 목록, 카테고리별 질문 행을 구분한다. 설정은 섹션/코치마크 순서를 유지하며 공통 행을 사용한다. 관리 화면은 복원한 테마를 사용하며 편집 유형색은 지출 `FriendlyMoneyColors.Coral`, 수입 `FriendlyMoneyColors.Mint`, 이체 `FriendlyMoneyColors.Sky`를 따른다.
@@ -96,7 +96,7 @@ status: draft
 | `SmsSyncDialogs.kt` | `SmsSyncProgressDialog`, `SmsEngineSummaryDialog`, `SyncStepIndicator` | 동기화 진행 및 신규 지출·수입 건수 표시 |
 | `feature/categoryreview/ui/CategoryReviewScreen.kt` | `CategoryReviewScreen`, `CategoryReviewContent`, `CategoryReviewList`, `CategoryReviewMessage` | 전체 기간 미분류 목록, 날짜 그룹·건수, 로딩/오류/빈 상태, 기존 거래 편집 및 복귀 갱신 |
 | `feature/home/ui/HomeScreen.kt` | `HomeScreen` | 탭 수명주기, pager, dialog/coachmark. 이전 페이지 연·월의 완료/부분 수집 상태 전달 |
-| `feature/home/ui/HomePageContent.kt` | `HomePageContent`, `HomeSectionCard` | 월 지출·수입, 월 누적, 카테고리, 남은 고정지출, 오늘 전체 거래. 고정 관리·가져오기는 아래 배치 |
+| `feature/home/ui/HomePageContent.kt` | `HomePageContent`, `HomeSectionCard` | 월 지출·수입, 월 누적, 카테고리, 고정지출 현황, 오늘 전체 거래. 고정 관리·가져오기는 아래 배치 |
 | `feature/home/ui/theme/HomeTheme.kt` | `HomeTheme` | 홈 범위의 기존 MaterialTheme·확장 색상·숫자 Typography 공급, 앱의 테마 선택·구조 유지 |
 | `feature/home/ui/theme/HomeColors.kt` | `HomeColors`의 `isDark`, `elevatedCardBackground`, `textPrimary`, `textSecondary`, `border`, `mintTint`, `mintTintContent` (`@Composable` getter) | 홈 거래 카드·CTA·카테고리에 600996a 색상 제공 |
 | `feature/home/ui/component/HomeTransactionCard.kt` | `HomeTransactionCard` | 22dp 모서리와 테두리의 오늘 거래별 카드, 긴 금액 별도 행, 상세 편집과 빠른 작업 |
@@ -105,9 +105,9 @@ status: draft
 | `feature/home/briefing/SpendingBriefingCard.kt` | `SpendingBriefingCard` | 기존 주간 근거 구성 요소. 홈에서 호출하지 않음 |
 | `feature/home/briefing/BriefingWeeklySection.kt` | `BriefingWeeklySection`, `BriefingPeriodAmount` | 주간 근거용 기간별 금액. 홈에서 호출하지 않음 |
 | `feature/weeklyevidence/ui/WeeklyEvidenceScreen.kt` | `WeeklyEvidenceScreen`, `WeeklyEvidenceContent` | 동일 날짜·시간대·기준 시각의 두 기간 전환, 합계/목록 및 기존 편집/롱클릭 |
-| `feature/home/recurring/RecurringExpenseForecastCard.kt` | `RecurringExpenseForecastCard`, `RecurringExpenseRow`, `recurringDate`, `recurringAmount` | 이번 회계월 남은 고정지출 예상 한 줄에서 상세 시트로 진입 |
+| `feature/home/recurring/RecurringExpenseForecastCard.kt` | `RecurringExpenseForecastCard`, `RecurringExpenseHeader`, `RecurringSummaryLine`, `UpcomingPayments`, `RecurringExpenseRow`, `RecurringExpenseContent`, `recurringDate`, `recurringAmount` | 회계월 전체·납부 완료·남은 금액과 가까운 예정 3건. 카드와 전체 보기에서 상세 시트로 진입 |
 | `feature/home/recurring/RecurringPeriodSheet.kt` | `RecurringPeriodSheet` | 고정지출 현황 전용 창. 손잡이만 아래로 끌어 닫고 본문은 목록에서 스크롤 |
-| `feature/home/recurring/RecurringPeriodDetails.kt` | `RecurringPeriodDetails`, `RecurringPeriodSummary`, `RecurringPaymentRow` | 월 시작일 기준 3개 합계와 상태별 거래, 납부 진행률, 다음 기간 예상 펼치기 |
+| `feature/home/recurring/RecurringPeriodDetails.kt` | `RecurringPeriodDetails`, `RecurringPeriodSummary`, `RecurringPaymentRow` | 회계월 합계 3개, 상태별 거래, 납부 완료 표시, 납부 진행률, 다음 기간 예상 펼치기 |
 | `feature/home/recurring/RecurringComparison.kt` | `RecurringComparison`, `PaidBar` | 지난달·이번 달 같은 일수의 고정비 납부액 비교. 전체 보기에서만 표시 |
 | `feature/home/recurring/InsurancePayments.kt` | `InsurancePayments` | 보험사·카드별 합계, 전월 금액 일치 건수, 원거래 펼치기 |
 | `feature/home/recurring/FixedSuggestionEntry.kt` | `FixedSuggestionEntry`, `FixedSuggestionList`, `FixedPhraseHeader` | 고정지출 추천 목록·문구 관리·AI 확인 동의 |
@@ -184,7 +184,7 @@ status: draft
 
 - 홈 누적 추이의 현재/이전 월 범례는 월만 표시한다. 상단 월 선택과 실제 비교 기간은 연도를 유지한다.
 
-- 현재 회계월 홈 최하단에 다가올 고정 지출을 최대 3건 표시한다. 전체 보기에서 월 시작일 기준 납부 현황을 연다. 미리보기 없이 이번 기간 내역만 있으면 전체 보기 버튼을 유지한다. 둘 다 없으면 숨긴다. 근거 거래 진입과 80dp 하단 여백은 유지한다.
+- 현재 회계월 카테고리와 오늘 내역 사이에 고정지출 카드를 둔다. 예정이 없어도 납부·미확인 또는 다음 기간 예상이 있으면 상세 진입을 유지한다. 모두 없거나 과거 월이면 숨긴다. 전체 보기에서 근거 거래를 열며 홈 하단 여백은 80dp다.
 
 - 최신 색상은 `9b4b4bf`의 팔레트를 따른다. 공통 수입은 라이트 `#137FEC`·다크 `#3AC977`, 지출은 공통 `#EF4444`다. 홈 그라데이션의 큰 금액은 흰색, 수입은 흰색 80%, 점은 흰색 50%다. 통계 제외 금액은 보조색과 태그로 구분하고 고정 태그는 Coral을 사용한다. 편집은 지출 `FriendlyMoneyColors.Coral`, 수입 `FriendlyMoneyColors.Mint`, 이체 `FriendlyMoneyColors.Sky`를 사용한다. 기능·배치·차트 비교선은 유지한다. 이번 색상 복원의 실행 결과는 [후속 통합 검증 기록](../project-context/08-home-ledger-ux-validation-20260909.md)의 색상 복원 절을 따른다.
 

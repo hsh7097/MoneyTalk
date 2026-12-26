@@ -13,7 +13,7 @@ status: draft
 > 상태: draft
 > 기준: 2026-09-08 현재 `feature/home/ui/**`, `briefing/**`, `recurring/**`, `data/**` 확인
 
-첫 번째 탭에서 회계월 현황과 직전 기간 대비 지출, 카테고리, 남은 고정지출, 오늘 거래를 차례로 확인한다.
+첫 번째 탭에서 회계월 현황과 직전 기간 대비 지출, 카테고리, 고정지출 현황과 다가오는 납부 일정, 오늘 거래를 차례로 확인한다.
 
 ## 먼저 볼 파일
 
@@ -47,7 +47,7 @@ NavGraph -> HomeScreen
    -> MonthlyOverviewSection (회계월 지출과 수입)
    -> HomeTrendSection (월 전체 축, 진행 중이면 오늘까지만)
    -> CategoryExpenseSection (상위 3개, 전체 펼치기)
-   -> RecurringExpenseForecastCard (남은 고정지출) → RecurringPeriodDetails
+   -> RecurringExpenseForecastCard (전체·납부 완료·남은 금액과 예정 최대 3건) → RecurringPeriodDetails
    -> 오늘 지출 합계와 전체 내역 (수입 포함)
 -> CategoryDetailActivity / TransactionEditActivity / TransactionQuickActionDialog
 ```
@@ -66,4 +66,4 @@ NavGraph -> HomeScreen
 - 오늘 거래 롱클릭의 단건 수정/삭제는 [transaction-mutation/01-feature-flow.md](../transaction-mutation/01-feature-flow.md)를 본다.
 - 기능 선택 근거와 미검증 제품 효과는 [제품 개선 검토](../project-context/04-product-improvements-20260908.md)에 둔다.
 
-- 현재 회계월 홈 최하단에 다가올 고정 지출을 최대 3건 표시한다. 전체 보기에서 월 시작일 기준 납부 현황을 연다. 미리보기 없이 이번 기간 내역만 있으면 전체 보기 버튼을 유지한다. 둘 다 없으면 숨긴다. 근거 거래 진입과 80dp 하단 여백은 유지한다.
+- 현재 회계월 카테고리와 오늘 내역 사이에 고정지출 카드를 둔다. 예정이 없어도 납부·미확인 또는 다음 기간 예상이 있으면 상세 진입을 유지한다. 모두 없거나 과거 월이면 숨긴다. 전체 보기에서 근거 거래를 열며 홈 하단 여백은 80dp다.

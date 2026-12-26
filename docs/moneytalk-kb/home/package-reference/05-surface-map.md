@@ -22,7 +22,7 @@ status: draft
 | 누적 그래프 | 기록이 있을 때 | 이전 회계월 대비 지출 차이와 실제 누적선 | 전월/평균/예산 선택, 날짜 탭·길게 눌러 이동 | `HomeTrendSection`, `HomeSpendingTrendInfo`, `CumulativeChartDataBuilder` |
 | 선택 날짜 누적 금액 | 활성 홈 페이지에서 유효한 차트 날짜를 선택했을 때, 차트 아래 | 실제 회계 시작일로 계산한 날짜/경과일, 표시 곡선의 원본 `Long` 누적 금액과 당월 표시 범위 안내 | 닫기로 선택 해제 | `CumulativeInspectionReadout`, `CumulativeChartInspection` |
 | 카테고리 | 월 기록이 있을 때 | 통계 대상 상위 3개와 금액 | 전체 펼침·접기, 상세 | `CategoryExpenseSection` |
-| 고정지출 | 진행 월에 예상 또는 납부 내역이 있을 때 | 회계월 말까지 남은 예상액 | 납부·예상 내역과 근거, 이전 기간 비교, 거래 열기 | `RecurringExpenseForecastCard`, `RecurringPeriodSheet`, `RecurringPeriodDetails` |
+| 고정지출 | 진행 월에 예상 또는 납부 내역이 있을 때 | 회계월 전체·납부 완료·남은 예상액, 예정일이 가까운 3건 | 납부·예상 내역과 근거, 이전 기간 비교, 거래 열기 | `RecurringExpenseForecastCard`, `RecurringPeriodSheet`, `RecurringPeriodDetails` |
 | 오늘 내역 | 현재 회계월에 기록이 있을 때 | 오늘 지출과 결제·수입 전체, 최근순 | 탭으로 상세, 길게 눌러 빠른 작업 | `HomeTransactionCard`, `TransactionQuickActionDialog` |
 | Scroll to top FAB | 리스트가 스크롤된 뒤 표시 | `LazyListState` | 최상단으로 스크롤 | `HomePageContent` |
 
@@ -73,7 +73,7 @@ Hero는 `monthlyExpense`와 `monthlyIncome`의 월 전체 기록을 표시한다
 
 ## 보조 화면 연결
 
-현재 월의 고정지출 미리보기 위에서 추천 또는 자동 문구 관리로 진입한다. 후보가 없어도 장부 기록이나 활성 문구가 있으면 관리할 수 있다. AI 업종 확인을 켜거나 꺼도 거래 등록은 사용자가 선택한 시점에만 일어난다.
+현재 월의 오늘 내역 아래에서 추천 또는 자동 문구 관리로 진입한다. 후보가 없어도 장부 기록이나 활성 문구가 있으면 관리할 수 있다. AI 업종 확인을 켜거나 꺼도 거래 등록은 사용자가 선택한 시점에만 일어난다.
 
 | 홈 액션 | 진입 대상 | 전달 값 | 주의 |
 |---|---|---|---|
@@ -95,6 +95,6 @@ Hero는 `monthlyExpense`와 `monthlyIncome`의 월 전체 기록을 표시한다
 6. 홈 전용 테마·누적 차트이 다른 화면의 기능·배치/공통 차트 기본값에 영향을 주지 않는가?
 7. 날짜 선택이 실제 회계 시작일·표시 곡선의 원본 금액과 맞고, 당월 미래/짧은 전월/꺼진 선·실제 0원을 구분하는가? 닫기·기간/페이지 변경 시 초기화와 기존 부모 스크롤을 보존하는가?
 
-- 카테고리 다음에 이번 회계월 말까지 남은 고정지출 예상액을 표시한다. 요약을 누르면 납부 및 예정 내역과 거래 근거를 확인한다.
+- 이번 회계월의 전체·납부 완료·남은 예상액 아래에 오늘부터 기간 말까지 예정된 첫 3건을 표시한다. 4건 이상이면 전체 예정 건수와 표시 건수를 함께 적는다. 카드와 전체 보기 버튼은 같은 상세 창을 연다.
 
 - 최신 색상은 `9b4b4bf`의 팔레트를 따른다. 공통 수입은 라이트 `#137FEC`·다크 `#3AC977`, 지출은 공통 `#EF4444`다. 홈 그라데이션의 큰 금액은 흰색, 수입은 흰색 80%, 점은 흰색 50%다. 통계 제외 금액은 보조색과 태그로 구분하고 고정 태그는 Coral을 사용한다. 편집은 지출 `FriendlyMoneyColors.Coral`, 수입 `FriendlyMoneyColors.Mint`, 이체 `FriendlyMoneyColors.Sky`를 사용한다. 기능·배치·차트 비교선은 유지한다. 이번 색상 복원의 실행 결과는 [후속 통합 검증 기록](../../project-context/08-home-ledger-ux-validation-20260909.md)의 색상 복원 절을 따른다.
