@@ -58,10 +58,9 @@ class HomeComparisonInteractionTest {
         showHome(mutableStateOf(fixture()))
 
         overviewAmount(520_000).assertIsDisplayed()
-        scrollTo(hasText(won(20_000)) and outsideOverview()).assertIsDisplayed()
-        scrollTo(text(R.string.finance_comparison_current_less, "10,000")).assertIsDisplayed()
-        scrollTo(legendMatcher(currentMonth)).assertIsDisplayed()
-        scrollTo(legendMatcher(currentMonth.minusMonths(1))).assertIsDisplayed()
+        scrollTo(text(R.string.home_vs_previous)).assertIsDisplayed()
+        scrollTo(text(R.string.home_less, "10,000")).assertIsDisplayed()
+        scrollTo(text(R.string.home_previous_actual)).assertIsDisplayed()
     }
 
     @Test
@@ -75,23 +74,21 @@ class HomeComparisonInteractionTest {
         showHome(state)
 
         scrollTo(text(R.string.finance_comparison_previous_incomplete)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.finance_comparison_current_more, "20,000")).assertDoesNotExist()
-        scrollTo(legendMatcher(currentMonth)).assertIsDisplayed()
-        compose.onNode(legendMatcher(currentMonth.minusMonths(1))).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.home_more, "20,000")).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.home_previous_actual)).assertDoesNotExist()
 
         compose.runOnIdle {
             state.value = state.value.copy(previousMonthSynced = true, currentPartiallyCovered = true)
         }
         scrollTo(text(R.string.finance_comparison_current_incomplete)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.finance_comparison_previous_incomplete)).assertDoesNotExist()
-        compose.onNodeWithText(text(R.string.finance_comparison_current_more, "20,000")).assertDoesNotExist()
-        scrollTo(legendMatcher(currentMonth.minusMonths(1))).assertIsDisplayed()
-        scrollTo(hasText(won(20_000)) and outsideOverview()).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_more, "20,000")).assertDoesNotExist()
+        scrollTo(text(R.string.home_previous_actual)).assertIsDisplayed()
 
         compose.runOnIdle { state.value = state.value.copy(currentPartiallyCovered = false) }
         compose.onNodeWithText(text(R.string.finance_comparison_current_incomplete)).assertDoesNotExist()
-        scrollTo(text(R.string.finance_comparison_current_more, "20,000")).assertIsDisplayed()
-        scrollTo(legendMatcher(currentMonth.minusMonths(1))).assertIsDisplayed()
+        scrollTo(text(R.string.home_more, "20,000")).assertIsDisplayed()
+        scrollTo(text(R.string.home_previous_actual)).assertIsDisplayed()
     }
 
     @Test
@@ -112,12 +109,10 @@ class HomeComparisonInteractionTest {
         showHome(mutableStateOf(state))
 
         overviewAmount(90_000).assertIsDisplayed()
-        scrollTo(hasText(won(90_000)) and outsideOverview()).assertIsDisplayed()
-        scrollTo(text(R.string.finance_comparison_past_more, "40,000")).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.finance_comparison_current_more, "40,000")).assertDoesNotExist()
-        scrollTo(legendMatcher(pastJanuary)).assertIsDisplayed()
-        scrollTo(legendMatcher(pastJanuary.minusMonths(1))).assertIsDisplayed()
-        scrollTo(text(R.string.home_expense_top4)).assertIsDisplayed()
+        scrollTo(text(R.string.home_more, "40,000")).assertIsDisplayed()
+        scrollTo(text(R.string.home_vs_full)).assertIsDisplayed()
+        scrollTo(text(R.string.home_previous_actual)).assertIsDisplayed()
+        scrollTo(text(R.string.home_top_categories)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.home_today_transactions)).assertDoesNotExist()
     }
 
@@ -150,7 +145,7 @@ class HomeComparisonInteractionTest {
             compose.runOnIdle {
                 state.value = state.value.copy(
                     pageData = currentPage().copy(
-                        monthlyExpense = amount,
+                        monthlyExpense = amount.toLong(),
                         dailyCumulativeExpenses = listOf(0L, amount.toLong()),
                         todayDayIndex = 1
                     )
@@ -239,12 +234,6 @@ class HomeComparisonInteractionTest {
     private fun overviewAmount(amount: Int) = compose.onNode(
         hasText(won(amount)) and hasAnyAncestor(hasTestTag(overviewTag))
     )
-
-    private fun outsideOverview() = !hasAnyAncestor(hasTestTag(overviewTag))
-
-    private fun legendMatcher(month: YearMonth) =
-        hasText(text(R.string.finance_comparison_month_label, month.monthValue)) and
-            outsideOverview()
 
     private fun scrollTo(label: String) = scrollTo(hasText(label))
 

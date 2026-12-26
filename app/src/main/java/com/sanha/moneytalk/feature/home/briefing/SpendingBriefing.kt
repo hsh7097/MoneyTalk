@@ -4,7 +4,7 @@ import java.time.LocalDate
 
 /**
  * 호출자가 카드 숨김, SMS 제외와 통계 포함 정책을 적용한 지출이다.
- * 계산기는 필터를 다시 적용하거나 수입/환불을 임의로 차감하지 않는다.
+ * 계산기는 필터를 다시 적용하거나 수입을 임의로 차감하지 않는다.
  */
 data class BriefingExpense(
     val amount: Long,

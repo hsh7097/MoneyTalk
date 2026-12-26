@@ -14,7 +14,7 @@ class HomeCategoryExpenseMapperTest {
                 CategorySum("교통", 300), CategorySum("미분류", 400)), emptyMap()
         )
         assertEquals(listOf("교통", "식비", "미분류"), result.map { it.category })
-        assertEquals(listOf(300, 100, 600), result.map { it.total })
+        assertEquals(listOf(300L, 100L, 600L), result.map { it.total })
         assertEquals(listOf(30, 10, 60), result.map { it.percentage })
     }
 
@@ -31,6 +31,14 @@ class HomeCategoryExpenseMapperTest {
         assertFalse(result.getValue("C").isWarningBudget)
         assertEquals(150, result.getValue("C").percentage)
         assertEquals(1f, result.getValue("C").progress, 0f)
+    }
+
+    @Test
+    fun categoriesAndDenominatorStayPositiveBeyondIntRange() {
+        val result = HomeCategoryExpenseMapper.build(
+            listOf(CategorySum("식비", 3_000_000_000L), CategorySum("미분류", 1_000_000_000L)), emptyMap()
+        )
+        assertEquals(listOf(75, 25), result.map { it.percentage })
     }
 
     @Test

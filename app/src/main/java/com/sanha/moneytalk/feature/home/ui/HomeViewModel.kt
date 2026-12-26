@@ -1,7 +1,5 @@
 package com.sanha.moneytalk.feature.home.ui
 
-import com.sanha.moneytalk.core.transfer.OwnTransferMatcher
-import com.sanha.moneytalk.core.transfer.OwnTransferService
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,8 +16,8 @@ import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
 import com.sanha.moneytalk.core.util.CumulativeChartDataBuilder
 import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
-import com.sanha.moneytalk.core.refund.VisibleTransactions
-import com.sanha.moneytalk.core.refund.earnedIncome
+import com.sanha.moneytalk.core.util.VisibleTransactions
+import com.sanha.moneytalk.core.database.entity.isEarnedIncome
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import com.sanha.moneytalk.core.util.DataRefreshEvent
@@ -43,8 +41,6 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import java.time.Instant
 import java.time.ZoneId
-import com.sanha.moneytalk.feature.home.briefing.BriefingExpense
-import com.sanha.moneytalk.feature.home.briefing.SpendingBriefingCalculator
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecastCalculator
 import com.sanha.moneytalk.feature.home.recurring.RecurringSuggestionRepository
 import com.sanha.moneytalk.feature.home.recurring.FixedReviewController
@@ -69,7 +65,6 @@ class HomeViewModel @Inject constructor(
     private val incomeRepository: IncomeRepository,
     private val recurringRepository: RecurringSuggestionRepository,
     val fixedReview: FixedReviewController,
-    private val transfers: OwnTransferService,
     private val categoryClassifierService: CategoryClassifierService,
     private val classificationState: ClassificationState,
     private val settingsDataStore: SettingsDataStore,
@@ -289,46 +284,29 @@ class HomeViewModel @Inject constructor(
                 }
                 val todayStart = DateUtils.getTodayStartTimestamp()
                 val todayEnd = DateUtils.getTodayEndTimestamp()
-                // 비교 기간에도 해당 환불일에 연결된 금액만 차감한다.
                 val loadFilteredExpenses: suspend (Long, Long) -> List<ExpenseEntity> = { start, end ->
                     val rows = expenseRepository.getExpensesByDateRangeOnce(start, end)
-                    val refunds = visible.incomes(incomeRepository.refundsInPeriod(start, end))
-                    visible.expenses(rows).filter { it.isIncludedInExpenseStats() } +
-                        incomeRepository.refundLedger(refunds, visible::expenses).adjustments()
+                    visible.expenses(rows).filter { it.isIncludedInExpenseStats() }
                 }
 
                 // 전월 동일 기간 지출 조회
                 val now = System.currentTimeMillis()
-                val referencePoint = if (now in monthStart..monthEnd) now else monthEnd
-                val elapsedDays = ((referencePoint - monthStart) / (24L * 60 * 60 * 1000)).toInt()
                 val prevYear = if (month == 1) year - 1 else year
                 val prevMonth = if (month == 1) 12 else month - 1
                 val (lastMonthStart, lastMonthEnd) = DateUtils.getCustomMonthPeriod(
                     prevYear, prevMonth, state.monthStartDay
                 )
-                val lastMonthSamePoint = HomeComparisonPeriod.endOfElapsedDay(
-                    periodStart = lastMonthStart,
-                    periodEnd = lastMonthEnd,
-                    elapsedDays = elapsedDays
-                )
                 val fullLastMonthExpenses = withContext(Dispatchers.IO) {
                     loadFilteredExpenses(lastMonthStart, lastMonthEnd)
                 }
-                val filteredLastMonthExpense = fullLastMonthExpenses
-                    .filter { it.dateTime <= lastMonthSamePoint }.sumOf { it.spendingAmount }
-
-                // 비교 기간 레이블 생성
-                val dateFormat = java.text.SimpleDateFormat("M/d", java.util.Locale.KOREA)
-                val comparisonLabel = "${dateFormat.format(java.util.Date(lastMonthStart))} ~ ${dateFormat.format(java.util.Date(lastMonthSamePoint))}"
-
-                // ── 누적 지출 차트 데이터 (1회성) ──
-                val daysInMonth = ((monthEnd - monthStart) / (24L * 60 * 60 * 1000)).toInt() + 1
-                // +1: points[0]=0원 시작점이므로 1일=index1, 2일=index2, ...
-                val todayDayIndex = if (now in monthStart..monthEnd) {
-                    ((now - monthStart) / (24L * 60 * 60 * 1000)).toInt() + 1
-                } else -1
-
-                val lastMonthDaysInMonth = ((lastMonthEnd - lastMonthStart) / (24L * 60 * 60 * 1000)).toInt() + 1
+                val zoneId = ZoneId.systemDefault()
+                fun localDate(timestamp: Long) = Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDate()
+                val periodStartDate = localDate(monthStart)
+                val periodEndDate = localDate(monthEnd)
+                val previousStartDate = localDate(lastMonthStart)
+                val daysInMonth = HomeComparisonPeriod.days(periodStartDate, periodEndDate)
+                val todayDayIndex = HomeComparisonPeriod.dayIndex(periodStartDate, periodEndDate, localDate(now))
+                val lastMonthDaysInMonth = HomeComparisonPeriod.days(previousStartDate, localDate(lastMonthEnd))
                 val lastMonthCumulative = CumulativeChartDataBuilder.buildDailyCumulative(
                     fullLastMonthExpenses,
                     lastMonthStart,
@@ -361,11 +339,7 @@ class HomeViewModel @Inject constructor(
                 val existingData = _uiState.value.pageCache[key]
                 val basePage = (existingData ?: HomePageData()).copy(
                     periodLabel = periodLabel,
-                    lastMonthExpense = filteredLastMonthExpense,
-                    comparisonPeriodLabel = comparisonLabel,
-                    lastMonthDailyCumulative = lastMonthCumulative.takeIf {
-                        fullLastMonthExpenses.any { it.dateTime <= lastMonthSamePoint }
-                    }.orEmpty(),
+                    lastMonthDailyCumulative = lastMonthCumulative.takeIf { fullLastMonthExpenses.isNotEmpty() }.orEmpty(),
                     avgThreeMonthDailyCumulative = avgThreeMonthCumulative,
                     avgSixMonthDailyCumulative = avgSixMonthCumulative,
                     monthlyBudget = monthlyBudgetValue,
@@ -375,37 +349,22 @@ class HomeViewModel @Inject constructor(
                 )
                 updatePageCache(key, basePage)
 
-                // 지출과 수입을 함께 관찰해 환불 연결과 오늘의 거래를 즉시 갱신한다.
-                val zoneId = ZoneId.systemDefault()
-                val periodStartDate = Instant.ofEpochMilli(monthStart).atZone(zoneId).toLocalDate()
-                val periodEndDate = Instant.ofEpochMilli(monthEnd).atZone(zoneId).toLocalDate()
-                val isCurrentPeriod = now in monthStart..monthEnd
-                // 현재 월은 과거 반복 결제와 월 경계를 넘는 7일 비교도 같은 Room Flow로 갱신한다.
-                val previousStartDate = Instant.ofEpochMilli(lastMonthStart).atZone(zoneId).toLocalDate()
+                val isCurrentPeriod = todayDayIndex > 0
                 val observationStart = if (isCurrentPeriod) {
                     // 지난 회계월 첫 결제도 앞선 고정 내역과 같은 조건으로 대조한다.
                     previousStartDate.withDayOfMonth(1).minusMonths(3)
                         .atStartOfDay(zoneId).toInstant().toEpochMilli()
                 } else monthStart
 
-                val margin = OwnTransferMatcher.DATE_MARGIN_MS
-                val period = monthStart..monthEnd
-                val window = monthStart - margin..monthEnd + margin
                 combine(
-                    expenseRepository.getExpensesByDateRange(minOf(observationStart, window.first), window.last),
-                    incomeRepository.getIncomesByDateRange(window.first, window.last),
-                    transfers.observeDismissed()
-                ) { allExpenses, allIncomes, dismissed ->
-                    val rows = visible.expenses(allExpenses)
-                    val deposits = visible.incomes(allIncomes)
-                    val review = transfers.review(rows.filter { it.dateTime in window }, deposits, period, dismissed)
-                    val visibleHistory = rows.filter { it.dateTime in observationStart..monthEnd }
-                    val expenses = visibleHistory.filter { it.dateTime in period }
-                    val incomes = deposits.filter { it.dateTime in period }
-                    val ledger = incomeRepository.refundLedger(incomes, visible::expenses)
-                    val grossExpenses = expenses.filter { it.isIncludedInExpenseStats() }
-                    val statsExpenses = grossExpenses + ledger.adjustments()
-                    val totalExpense = statsExpenses.sumOf { it.spendingAmount }
+                    expenseRepository.getExpensesByDateRange(observationStart, monthEnd),
+                    incomeRepository.getIncomesByDateRange(monthStart, monthEnd)
+                ) { allExpenses, allIncomes ->
+                    val visibleHistory = visible.expenses(allExpenses)
+                    val expenses = visibleHistory.filter { it.dateTime in monthStart..monthEnd }
+                    val incomes = visible.incomes(allIncomes)
+                    val statsExpenses = expenses.filter { it.isIncludedInExpenseStats() }
+                    val totalExpense = statsExpenses.sumOf { it.spendingAmount.toLong() }
                     val todayExpenses = expenses.filter { it.dateTime in todayStart..todayEnd }
                     val todayIncomes = incomes.filter { it.dateTime in todayStart..todayEnd }
                     val categories = statsExpenses
@@ -419,7 +378,7 @@ class HomeViewModel @Inject constructor(
                             }
                         }
                         .map { (category, items) ->
-                            CategorySum(category = category, total = items.sumOf { it.spendingAmount })
+                            CategorySum(category = category, total = items.sumOf { it.spendingAmount.toLong() })
                         }
                         .sortedByDescending { it.total }
 
@@ -443,31 +402,15 @@ class HomeViewModel @Inject constructor(
                     basePage.copy(
                         isLoading = false,
                         monthlyExpense = totalExpense,
-                        grossExpense = grossExpenses.sumOf { it.amount },
-                        refundLedger = ledger,
-                        transferCandidates = review.pendingCount,
-                        linkedTransfers = review.linked.size,
-                        hasTransferReview = !review.isEmpty,
-                        returnedByPurchase = incomeRepository.returnedByPurchase(todayExpenses, visible::incomes),
-                        monthlyIncome = incomes.earnedIncome() +
-                            expenses.filter { it.isIncludedInTransferIncomeStats() }.sumOf { it.amount },
-                        todayExpense = statsExpenses.filter { it.dateTime in todayStart..todayEnd }.sumOf { it.spendingAmount },
-                        todayExpenseCount = todayExpenses.size + todayIncomes.size,
+                        monthlyIncome = incomes.filter { it.isEarnedIncome }.sumOf { it.amount.toLong() } +
+                            expenses.filter { it.isIncludedInTransferIncomeStats() }.sumOf { it.amount.toLong() },
+                        todayExpense = statsExpenses.filter { it.dateTime in todayStart..todayEnd }
+                            .sumOf { it.spendingAmount.toLong() },
                         todayExpenses = todayExpenses.sortedByDescending { it.dateTime },
                         todayIncomes = todayIncomes.sortedByDescending { it.dateTime },
                         categoryExpenses = categories,
                         recentExpenses = expenses.sortedByDescending { e -> e.dateTime },
                         dailyCumulativeExpenses = dailyCumulative,
-                        spendingBriefing = SpendingBriefingCalculator.calculate(
-                            expenses = visibleHistory.filter { it.isIncludedInExpenseStats() }.map {
-                                BriefingExpense(it.spendingAmount.toLong(), it.category, it.dateTime, isFixed = it.isFixed)
-                            },
-                            periodStart = periodStartDate,
-                            periodEndInclusive = periodEndDate,
-                            now = Instant.now(),
-                            zoneId = zoneId,
-                            monthlyBudget = monthlyBudgetValue?.toLong()
-                        ),
                         recurringSuggestions = suggestions,
                         recurringForecast = forecast
                     )

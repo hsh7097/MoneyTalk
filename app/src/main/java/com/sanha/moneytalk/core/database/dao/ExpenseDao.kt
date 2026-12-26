@@ -630,7 +630,7 @@ interface ExpenseDao {
 
 data class CategorySum(
     val category: String,
-    val total: Int
+    val total: Long
 )
 
 data class DailySum(

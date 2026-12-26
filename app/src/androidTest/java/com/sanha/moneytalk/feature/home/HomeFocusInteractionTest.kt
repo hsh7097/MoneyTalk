@@ -26,7 +26,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -43,10 +42,6 @@ import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.theme.MoneyTalkTheme
 import com.sanha.moneytalk.core.theme.ThemeMode
 import com.sanha.moneytalk.core.util.DateUtils
-import com.sanha.moneytalk.feature.home.briefing.BriefingSpendingWindow
-import com.sanha.moneytalk.feature.home.briefing.BriefingCategoryIncrease
-import com.sanha.moneytalk.feature.home.briefing.BriefingWeeklyComparison
-import com.sanha.moneytalk.feature.home.briefing.SpendingBriefing
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecast
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecastItem
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpensePeriod
@@ -54,7 +49,6 @@ import com.sanha.moneytalk.feature.home.ui.HomePageContent
 import com.sanha.moneytalk.feature.home.ui.HomePageData
 import com.sanha.moneytalk.feature.home.ui.theme.HomeTheme
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
-import com.sanha.moneytalk.feature.weeklyevidence.WeeklyEvidenceRequest
 import java.text.NumberFormat
 import java.io.File
 import java.time.LocalDate
@@ -74,31 +68,6 @@ class HomeFocusInteractionTest {
     private val currentPeriod = DateUtils.getEffectiveCurrentMonth(1)
     private val numberFormat = NumberFormat.getNumberInstance(Locale.KOREA)
 
-    @Test fun weeklyEvidenceReceivesTheDisplayedDatesAndCategoryScope() {
-        val page = richPage()
-        val briefing = requireNotNull(page.spendingBriefing)
-        val comparison = requireNotNull(briefing.weeklyComparison).copy(
-            largestCategoryIncrease = BriefingCategoryIncrease(Category.FOOD.displayName, 25_000, 10_000)
-        )
-        val requests = mutableListOf<WeeklyEvidenceRequest>()
-        showHome(
-            mutableStateOf(fixture(page.copy(spendingBriefing = briefing.copy(weeklyComparison = comparison)))),
-            onWeeklyEvidence = { weekly, category, recent -> requests.add(WeeklyEvidenceRequest.from(weekly, category, recent)) }
-        )
-        scrollTo(text(R.string.home_briefing_recent_week))
-        compose.onNodeWithTag("briefing-recent-evidence").performClick()
-        scrollTo(text(R.string.weekly_evidence_previous))
-        compose.onNodeWithTag("briefing-previous-evidence").performClick()
-        tap(text(R.string.weekly_evidence_open, Category.FOOD.displayName))
-        compose.runOnIdle {
-            assertEquals(listOf(null, null, Category.FOOD.displayName), requests.map { it.category })
-            assertEquals(listOf(true, false, true), requests.map { it.initiallyRecent })
-            assertEquals(listOf(comparison.recent.startDate), requests.map { it.recentStart }.distinct())
-            assertEquals(listOf(comparison.previous.startDate), requests.map { it.previousStart }.distinct())
-            assertEquals(listOf(comparison.asOfMillis), requests.map { it.asOfMillis }.distinct())
-        }
-    }
-
     @Test fun monthlyOverviewAndEveryHomeSectionRemainReachable() {
         showHome(mutableStateOf(fixture(pageData = richPage())))
 
@@ -106,28 +75,27 @@ class HomeFocusInteractionTest {
             hasText(won(62_500)) and hasAnyAncestor(hasTestTag("home-monthly-overview"))
         ).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.home_income_badge, "2,600,000")).assertIsDisplayed()
-        scrollTo(text(R.string.home_cumulative_spending)).assertIsDisplayed()
-        scrollTo(text(R.string.home_briefing_recent_week)).assertIsDisplayed()
+        scrollTo(text(R.string.home_previous_actual)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_briefing_recent_week)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.home_briefing_budget_title)).assertDoesNotExist()
-        scrollTo(text(R.string.home_expense_top4)).assertIsDisplayed()
+        scrollTo(text(R.string.home_top_categories)).assertIsDisplayed()
         scrollTo(text(R.string.home_today_transactions)).assertIsDisplayed()
-        scrollTo(text(R.string.home_recurring_title)).assertIsDisplayed()
+        scrollTo(text(R.string.home_remaining_fixed)).assertIsDisplayed()
     }
 
-    @Test fun recurringForecastAppearsAfterTheLastTodayTransaction() {
+    @Test fun recurringForecastPrecedesTheTodayList() {
         showHome(mutableStateOf(fixture(richPage(withToday = true))))
-        scrollTo("home-fixture subscription").assertIsDisplayed()
-        val lastTransaction = compose.onNodeWithText("home-fixture oldest expense").fetchSemanticsNode().boundsInRoot
-        val forecastTitle = compose.onNodeWithText(text(R.string.home_recurring_title)).fetchSemanticsNode().boundsInRoot
-        assertTrue("Forecast must follow today's final transaction", forecastTitle.top >= lastTransaction.bottom)
+        scrollTo(text(R.string.home_remaining_fixed)).assertIsDisplayed()
+        val first = compose.onNodeWithText(text(R.string.home_today_transactions)).fetchSemanticsNode().boundsInRoot
+        val fixed = compose.onNodeWithText(text(R.string.home_remaining_fixed)).fetchSemanticsNode().boundsInRoot
+        assertTrue("Forecast must precede today", fixed.bottom <= first.top)
     }
 
     @Test fun aLinkedDepositFromLastMonthStillAppearsWhenBothTotalsAreZero() {
         val receipt = richPage(withToday = true).todayIncomes.single()
             .copy(smsId = "deposit", transferPeerSmsId = "previous-month")
         val page = HomePageData(
-            isLoading = false, todayIncomes = listOf(receipt), todayExpenseCount = 1,
-            hasTransferReview = true, linkedTransfers = 1
+            isLoading = false, todayIncomes = listOf(receipt)
         )
         showHome(mutableStateOf(fixture(page)))
         scrollTo(receipt.description).assertIsDisplayed()
@@ -194,52 +162,15 @@ class HomeFocusInteractionTest {
         compose.runOnIdle {
             state.value = state.value.copy(year = past.year, month = past.monthValue)
         }
-        scrollTo(text(R.string.home_expense_top4)).assertIsDisplayed()
+        scrollTo(text(R.string.home_top_categories)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.home_today_transactions)).assertDoesNotExist()
         compose.onNodeWithText("home-fixture newest expense").assertDoesNotExist()
-        compose.onNodeWithText(text(R.string.home_recurring_title)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.home_remaining_fixed)).assertDoesNotExist()
 
         compose.runOnIdle {
             state.value = state.value.copy(year = shiftedPeriod.first, month = shiftedPeriod.second)
         }
         scrollTo("home-fixture oldest expense").assertIsDisplayed()
-    }
-
-    @Test fun briefingShowsWeeklyComparisonWithoutBudgetAndHidesWhenComparisonIsMissing() {
-        val page = richPage()
-        val briefing = requireNotNull(page.spendingBriefing)
-        val state = mutableStateOf(fixture(page))
-        showHome(state)
-
-        listOf(0L, -12_500L, null).forEach { remaining ->
-            compose.runOnIdle {
-                state.value = state.value.copy(pageData = page.copy(
-                    monthlyBudget = if (remaining == null) null else page.monthlyBudget,
-                    spendingBriefing = briefing.copy(
-                        monthlyBudget = if (remaining == null) null else briefing.monthlyBudget,
-                        budgetRemaining = remaining
-                    )
-                ))
-            }
-            scrollTo(text(R.string.home_briefing_recent_week)).assertIsDisplayed()
-            scrollTo(text(R.string.home_briefing_amount, "25,000")).assertIsDisplayed()
-            scrollTo(text(R.string.home_briefing_week_increased, "15,000")).assertIsDisplayed()
-            listOf(
-                text(R.string.home_briefing_budget_title),
-                text(R.string.home_briefing_budget_remaining, "0"),
-                text(R.string.home_briefing_budget_over, "12,500"),
-                text(R.string.home_briefing_budget_missing_settings)
-            ).forEach { label -> compose.onNodeWithText(label).assertDoesNotExist() }
-        }
-
-        compose.runOnIdle {
-            state.value = state.value.copy(pageData = page.copy(
-                spendingBriefing = briefing.copy(weeklyComparison = null)
-            ))
-        }
-        compose.onNodeWithText(text(R.string.home_briefing_title)).assertDoesNotExist()
-        compose.onNodeWithText(text(R.string.home_briefing_recent_week)).assertDoesNotExist()
-        scrollTo(text(R.string.home_recurring_title)).assertIsDisplayed()
     }
 
     private fun scrollTo(label: String) = compose.onNodeWithText(label).also {
@@ -262,7 +193,6 @@ class HomeFocusInteractionTest {
         onExpense: (ExpenseEntity) -> Unit = {},
         onIncome: (IncomeEntity) -> Unit = {},
         onLongClick: (TransactionTarget) -> Unit = {},
-        onWeeklyEvidence: (BriefingWeeklyComparison, String?, Boolean) -> Unit = { _, _, _ -> }
     ) {
         compose.setContent {
             val scope = rememberCoroutineScope()
@@ -298,7 +228,6 @@ class HomeFocusInteractionTest {
                                     isCurrentPage = fixture.isCurrentPage,
                                     coroutineScope = scope,
                                     onTransactionLongClick = onLongClick,
-                                    onWeeklyEvidenceSelected = onWeeklyEvidence
                                 )
                             }
                         }
@@ -341,8 +270,7 @@ class HomeFocusInteractionTest {
             categoryExpenses = listOf(CategorySum(Category.FOOD.displayName, 62_500)),
             todayExpenses = expenses,
             todayIncomes = incomes,
-            todayExpense = expenses.sumOf { it.amount },
-            todayExpenseCount = expenses.size,
+            todayExpense = expenses.sumOf { it.amount.toLong() },
             dailyCumulativeExpenses = listOf(0L) + (1..today.lengthOfMonth()).map {
                 (62_500L * it / today.dayOfMonth).coerceAtMost(62_500L)
             },
@@ -351,23 +279,6 @@ class HomeFocusInteractionTest {
             },
             daysInMonth = today.lengthOfMonth(),
             todayDayIndex = today.dayOfMonth,
-            spendingBriefing = SpendingBriefing(
-                periodStart = today.withDayOfMonth(1),
-                periodEndInclusive = today.withDayOfMonth(today.lengthOfMonth()),
-                isCurrentPeriod = true,
-                recordedExpense = 62_500L,
-                monthlyBudget = 1_000_000L,
-                budgetRemaining = 937_500L,
-                remainingDays = 5,
-                dailyReference = 187_500L,
-                weeklyComparison = BriefingWeeklyComparison(
-                    recent = BriefingSpendingWindow(today.minusDays(6), today, 25_000L, 3),
-                    previous = BriefingSpendingWindow(today.minusDays(13), today.minusDays(7), 10_000L, 2),
-                    largestCategoryIncrease = null,
-                    asOfMillis = now,
-                    timeZoneId = java.time.ZoneId.systemDefault().id
-                )
-            ),
             recurringForecast = RecurringExpenseForecast(
                 asOfDate = today,
                 untilDate = today.plusDays(7),

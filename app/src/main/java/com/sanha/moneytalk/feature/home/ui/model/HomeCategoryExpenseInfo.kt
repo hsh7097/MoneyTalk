@@ -6,7 +6,7 @@ import com.sanha.moneytalk.core.model.Category
 /** 카테고리 순위 행의 표시 값. 예산과 지출 비중 계산은 렌더링 전에 끝낸다. */
 data class HomeCategoryExpenseInfo(
     val category: String,
-    val total: Int,
+    val total: Long,
     val percentage: Int,
     val progress: Float,
     val hasBudget: Boolean,
@@ -23,7 +23,7 @@ internal object HomeCategoryExpenseMapper {
         val ranked = expenses.filter { it.category != unclassified }
             .sortedByDescending { it.total }
         val unclassifiedTotal = expenses.filter { it.category == unclassified }.sumOf { it.total }
-        val merged = if (unclassifiedTotal != 0) {
+        val merged = if (unclassifiedTotal != 0L) {
             ranked + CategorySum(unclassified, unclassifiedTotal)
         } else {
             ranked

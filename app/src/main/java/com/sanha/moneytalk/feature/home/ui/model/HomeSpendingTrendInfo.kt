@@ -138,14 +138,21 @@ data class HomeSpendingTrendInfo(
             val difference = comparison.difference
 
             return HomeSpendingTrendInfo(
-                title = stringResource(R.string.home_cumulative_spending),
+                title = stringResource(
+                    when {
+                        !comparison.isAvailable -> R.string.home_cumulative_spending
+                        pageData.todayDayIndex < 0 || pageData.todayDayIndex > pageData.lastMonthDailyCumulative.lastIndex ->
+                            R.string.home_vs_full
+                        else -> R.string.home_vs_previous
+                    }
+                ),
                 primaryLine = primaryLine,
                 toggleableLines = toggleableLines,
                 daysInMonth = pageData.daysInMonth,
                 todayDayIndex = pageData.todayDayIndex,
                 currentAmount = comparison.currentAmount,
                 lastMonthAmount = comparison.previousAmount,
-                comparisonText = buildComparisonText(comparison, pageData.todayDayIndex >= 0),
+                comparisonText = buildComparisonText(comparison),
                 isOverSpending = when {
                     difference == null || difference == 0L -> null
                     else -> difference > 0L
@@ -156,8 +163,7 @@ data class HomeSpendingTrendInfo(
         /** 실제 0원도 금액 차이로 비교하고, 수집 범위가 미완료면 평가 대신 안내한다. */
         @Composable
         private fun buildComparisonText(
-            comparison: HomeSpendingComparison,
-            isCurrentPeriod: Boolean
+            comparison: HomeSpendingComparison
         ): String {
             comparison.unavailableReason?.let { reason ->
                 return stringResource(
@@ -173,12 +179,9 @@ data class HomeSpendingTrendInfo(
             }
             val difference = comparison.difference ?: return stringResource(R.string.finance_comparison_missing_data)
             val message = when {
-                isCurrentPeriod && difference > 0L -> R.string.finance_comparison_current_more
-                isCurrentPeriod && difference < 0L -> R.string.finance_comparison_current_less
-                isCurrentPeriod -> R.string.finance_comparison_current_same
-                difference > 0L -> R.string.finance_comparison_past_more
-                difference < 0L -> R.string.finance_comparison_past_less
-                else -> R.string.finance_comparison_past_same
+                difference > 0L -> R.string.home_more
+                difference < 0L -> R.string.home_less
+                else -> R.string.home_same
             }
             return if (difference == 0L) stringResource(message)
             else stringResource(message, NumberFormat.getNumberInstance(Locale.KOREA).format(abs(difference)))

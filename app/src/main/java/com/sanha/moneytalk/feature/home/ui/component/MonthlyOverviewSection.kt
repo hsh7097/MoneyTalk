@@ -1,13 +1,6 @@
 package com.sanha.moneytalk.feature.home.ui.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -27,8 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,24 +34,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.ui.component.FittedText
-import com.sanha.moneytalk.feature.home.ui.theme.HomeColors
 import com.sanha.moneytalk.core.util.DateUtils
+import com.sanha.moneytalk.feature.home.ui.theme.HomeColors
 import java.text.NumberFormat
 import java.util.Locale
 
-/** 월 이동과 순지출, 결제·연결 환불·수입 내역. */
+/** 월 이동과 해당 회계월의 지출·수입. */
 @Composable
 fun MonthlyOverviewSection(
     year: Int,
     month: Int,
     monthStartDay: Int,
     periodLabel: String,
-    income: Int,
-    expense: Int,
+    income: Long,
+    expense: Long,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    grossExpense: Int = expense,
-    linkedAmount: Int = 0
 ) {
     val (effYear, effMonth) = DateUtils.getEffectiveCurrentMonth(monthStartDay)
     val isCurrentMonth = year > effYear || (year == effYear && month >= effMonth)
@@ -116,14 +112,15 @@ fun MonthlyOverviewSection(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        NetSpendingSummary(expense, income, grossExpense, linkedAmount)
+        MonthlySummary(expense, income)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NetSpendingSummary(expense: Int, income: Int, grossExpense: Int, linkedAmount: Int) {
+private fun MonthlySummary(expense: Long, income: Long) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
+    val incomeText = stringResource(R.string.home_income_badge, numberFormat.format(income))
+    val detailStyle = MaterialTheme.typography.bodyMedium
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -145,7 +142,7 @@ private fun NetSpendingSummary(expense: Int, income: Int, grossExpense: Int, lin
             .padding(horizontal = 22.dp, vertical = 20.dp)
     ) {
         Text(
-            stringResource(R.string.home_net_spending),
+            stringResource(R.string.home_expense),
             color = HomeColors.Lime, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(4.dp))
@@ -154,31 +151,11 @@ private fun NetSpendingSummary(expense: Int, income: Int, grossExpense: Int, lin
             style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold, color = Color.White),
             align = TextAlign.Start
         )
-        Spacer(Modifier.height(12.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                stringResource(R.string.home_paid_amount, numberFormat.format(grossExpense)),
-                color = Color.White, style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                stringResource(R.string.home_linked_amount, numberFormat.format(linkedAmount)),
-                color = HomeColors.Lime, style = MaterialTheme.typography.bodyMedium
-            )
-            val splitDiscount = grossExpense.toLong() - linkedAmount - expense
-            if (splitDiscount > 0) {
-                Text(
-                    stringResource(R.string.split_home_deduction, numberFormat.format(splitDiscount)),
-                    color = HomeColors.Lime, style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
         Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.home_income_badge, numberFormat.format(income)),
-            color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium
+        FittedText(
+            text = incomeText,
+            style = detailStyle.copy(color = Color.White.copy(alpha = 0.8f)),
+            align = TextAlign.Start
         )
     }
 }

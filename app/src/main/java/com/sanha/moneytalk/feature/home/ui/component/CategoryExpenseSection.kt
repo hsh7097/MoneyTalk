@@ -2,8 +2,6 @@ package com.sanha.moneytalk.feature.home.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,16 +32,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.dao.CategorySum
-import com.sanha.moneytalk.feature.home.ui.model.HomeCategoryExpenseInfo
-import com.sanha.moneytalk.feature.home.ui.model.HomeCategoryExpenseMapper
 import com.sanha.moneytalk.core.model.Category
+import com.sanha.moneytalk.core.theme.moneyTalkColors
 import com.sanha.moneytalk.core.ui.component.CategoryIcon
+import com.sanha.moneytalk.core.ui.component.FittedText
+import com.sanha.moneytalk.core.ui.component.getCategoryChartColor
 import com.sanha.moneytalk.core.ui.component.getCustomCategoryBackgroundColor
 import com.sanha.moneytalk.core.ui.component.getCustomCategoryChartColor
-import com.sanha.moneytalk.core.ui.component.getCategoryChartColor
 import com.sanha.moneytalk.core.ui.component.rememberCategoryEmoji
+import com.sanha.moneytalk.feature.home.ui.model.HomeCategoryExpenseInfo
+import com.sanha.moneytalk.feature.home.ui.model.HomeCategoryExpenseMapper
 import com.sanha.moneytalk.feature.home.ui.theme.HomeColors as FriendlyMoneyColors
-import com.sanha.moneytalk.core.theme.moneyTalkColors
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -58,30 +60,31 @@ fun CategoryExpenseSection(
         HomeCategoryExpenseMapper.build(categoryExpenses, categoryBudgets)
     }
 
-    // TOP 4 또는 전체 표시
+    // TOP 3 또는 전체 표시
     val displayList = remember(mergedExpenses, showAll) {
-        if (showAll) mergedExpenses else mergedExpenses.take(4)
+        if (showAll) mergedExpenses else mergedExpenses.take(3)
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 헤더: "카테고리 TOP 4" + "전체보기/접기"
+        // 헤더: "카테고리 TOP 3" + "전체보기/접기"
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(R.string.home_expense_top4),
+                text = stringResource(R.string.home_top_categories),
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = FriendlyMoneyColors.textPrimary
             )
-            if (mergedExpenses.size > 4) {
+            if (mergedExpenses.size > 3) {
                 Text(
                     text = if (showAll) stringResource(R.string.home_category_view_collapse)
                     else stringResource(R.string.home_category_view_more),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FriendlyMoneyColors.Mint,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { showAll = !showAll }
                 )
             }
@@ -92,6 +95,7 @@ fun CategoryExpenseSection(
         if (displayList.isEmpty()) {
             Text(
                 text = stringResource(R.string.home_no_expense),
+                modifier = Modifier.padding(horizontal = 14.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
@@ -176,32 +180,27 @@ private fun CategoryRankingExpenseRow(
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            val stacked = LocalDensity.current.fontScale > 1.3f || amountText.length > 12
+            val amountStyle = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                color = if (item.isOverBudget) MaterialTheme.colorScheme.error else FriendlyMoneyColors.textPrimary
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.category,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = FriendlyMoneyColors.textPrimary,
-                    maxLines = 1,
+                    maxLines = if (stacked) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = amountText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (item.isOverBudget) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        FriendlyMoneyColors.textPrimary
-                    },
-                    maxLines = 1
-                )
+                if (!stacked) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(amountText, style = amountStyle, maxLines = 1)
+                }
             }
+            if (stacked) FittedText(amountText, amountStyle, TextAlign.Start)
             Spacer(modifier = Modifier.height(7.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -226,7 +225,7 @@ private fun CategoryRankingExpenseRow(
                         color = when {
                             item.isOverBudget -> MaterialTheme.colorScheme.error
                             item.isWarningBudget -> warningColor
-                            else -> FriendlyMoneyColors.Mint
+                            else -> MaterialTheme.colorScheme.primary
                         }
                     )
                 }

@@ -77,7 +77,6 @@ fun VicoCumulativeChart(
 
     // index 0은 기간 시작의 0원, index N은 N일차 누적이므로 말일까지 포함한다.
     val xAxisMax = daysInMonth.coerceAtLeast(1)
-    // 이전 달 결제가 이달에 환불되면 누적 순지출이 음수가 될 수 있다.
     val visiblePoints = remember(primaryLine.points, todayDayIndex) {
         if (todayDayIndex >= 0) primaryLine.points.take(todayDayIndex + 1) else primaryLine.points
     }

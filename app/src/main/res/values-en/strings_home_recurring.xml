@@ -1,11 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_recurring_title">Upcoming fixed expenses</string>
-    <string name="home_recurring_period">Estimated for %1$s – %2$s</string>
-    <string name="home_recurring_total">Estimated total %1$s</string>
-    <string name="home_recurring_regular_total">Fixed amounts (%1$d) · %2$s</string>
-    <string name="home_recurring_variable_total">Variable bills (%1$d) · About %2$s based on the last payments</string>
-    <string name="home_recurring_note">Actual payment dates and amounts may differ. Tap an item to view its supporting transaction.</string>
     <string name="home_recurring_date">%1$d/%2$d</string>
     <string name="home_recurring_amount">₩%1$s</string>
     <string name="home_recurring_expected_date">Expected %1$s</string>
@@ -21,7 +15,7 @@
     <string name="home_fixed_remaining">Remaining</string>
     <string name="home_fixed_count">%1$s · %2$d</string>
     <string name="home_fixed_paid_percent">%1$d%% of the total paid</string>
-    <string name="home_fixed_note">Payments are shown before refunds. Remaining amounts are estimates from today through the end of this period. Tap an item for the source transaction.</string>
+    <string name="home_fixed_note">Remaining costs are estimated from today to the end of this period.</string>
     <string name="home_fixed_compare">Fixed payments over the same number of days</string>
     <string name="home_fixed_compare_range">%1$s · %2$d/%3$d–%4$d/%5$d</string>
     <string name="home_fixed_compare_less">You paid %1$s less than last month</string>

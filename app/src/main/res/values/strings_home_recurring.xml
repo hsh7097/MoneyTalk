@@ -1,11 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_recurring_title">다가올 고정 지출</string>
-    <string name="home_recurring_period">%1$s ~ %2$s 예상</string>
-    <string name="home_recurring_total">예상 합계 %1$s</string>
-    <string name="home_recurring_regular_total">정액 %1$d건 · %2$s</string>
-    <string name="home_recurring_variable_total">변동 요금 %1$d건 · %2$s 추정 (최근 납부액 기준)</string>
-    <string name="home_recurring_note">실제 결제일·금액은 달라질 수 있어요. 항목을 누르면 근거 거래를 볼 수 있어요.</string>
     <string name="home_recurring_date">%1$d월 %2$d일</string>
     <string name="home_recurring_amount">%1$s원</string>
     <string name="home_recurring_expected_date">%1$s 예상</string>
@@ -21,7 +15,7 @@
     <string name="home_fixed_remaining">남은 고정지출</string>
     <string name="home_fixed_count">%1$s · %2$d건</string>
     <string name="home_fixed_paid_percent">전체 금액의 %1$d%% 납부 완료</string>
-    <string name="home_fixed_note">납부액은 환불 전 결제액이고, 남은 금액은 오늘부터 이번 기간 말까지의 예상액이에요. 항목을 누르면 근거 거래가 열려요.</string>
+    <string name="home_fixed_note">남은 금액은 오늘부터 이번 기간 말까지의 예상액이에요.</string>
     <string name="home_fixed_compare">같은 기간 고정비 납부액</string>
     <string name="home_fixed_compare_range">%1$s · %2$d/%3$d~%4$d/%5$d</string>
     <string name="home_fixed_compare_less">지난달보다 %1$s 덜 냈어요</string>

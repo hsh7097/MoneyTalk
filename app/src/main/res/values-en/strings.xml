@@ -177,7 +177,7 @@
     <string name="history_delete_message">Delete %s expense?</string>
     <string name="history_no_spend_month">No-spend %d</string>
     <string name="history_no_spend_total">%d days total</string>
-    <string name="history_search_hint">Store, amount, card, refund</string>
+    <string name="history_search_hint">Search merchant, amount or card</string>
     <string name="history_add_expense_title">Add Expense</string>
     <string name="history_amount">Amount</string>
     <string name="history_store_name">Store Name</string>
@@ -362,7 +362,6 @@
     <string name="history_filter_fixed_only">Fixed Only</string>
     <string name="history_filter_fixed_exclude">Exclude</string>
     <string name="home_expense_top3">Top 3 Expenses</string>
-    <string name="home_expense_top4">Top 4 Categories</string>
     <string name="home_category_share_percent">%d%%</string>
     <string name="home_category_budget_remaining">%s left</string>
     <string name="home_category_budget_over">%s over</string>
@@ -403,11 +402,9 @@
     <string name="engine_summary_sms_analyzed">Messages checked over two months (%d)</string>
     <string name="engine_summary_patterns_learned">Card formats identified (%d)</string>
     <string name="engine_summary_expense_count">Expenses (%d)</string>
-    <string name="engine_summary_refund_count">Refunds (%d)</string>
     <string name="engine_summary_income_count">Income (%d)</string>
     <string name="engine_summary_registered">%s added</string>
     <string name="home_this_month_expense">This Month Expense</string>
-    <string name="home_today_count">%d items</string>
     <string name="home_insight_diff_more">vs Last Month +₩%s</string>
     <string name="home_insight_diff_less">vs Last Month -₩%s</string>
     <string name="home_today_expense">Today Expense</string>
@@ -527,8 +524,7 @@
     <string name="sms_regex_reason_card_compile_failed">cardRegex is not a valid regex. Check JSON escaping.</string>
 
     <!-- Category detail sort -->
-    <string name="category_detail_monthly_summary">%s net spending this period</string>
-    <string name="category_refund_summary">Payments ₩%1$s · Linked refunds ₩%2$s</string>
+    <string name="category_detail_monthly_summary">%s spending this period</string>
     <string name="category_detail_budget_remaining">%s won left</string>
     <string name="category_detail_budget_over">%s won over</string>
     <string name="category_detail_budget_not_set">Budget not set</string>
@@ -674,7 +670,7 @@
     <string name="home_trend_avg_six_month">6-Month Average</string>
     <string name="home_trend_budget">Budget</string>
     <string name="home_trend_this_month">This Month</string>
-    <string name="home_cumulative_spending">Cumulative net spending</string>
+    <string name="home_cumulative_spending">Cumulative spending</string>
     <string name="home_settlement_title">Month %d Summary</string>
     <string name="home_settlement_card_expense">Spending by Card</string>
     <string name="home_settlement_budget">Budget Progress</string>
@@ -741,11 +737,11 @@
     <string name="coach_mark_finish">Done</string>
     <string name="coach_mark_step_format">%1$d / %2$d</string>
     <string name="coach_mark_home_sync_alt_title">Monthly Overview</string>
-    <string name="coach_mark_home_sync_alt_desc">Net spending is what you paid minus linked refunds. Review missing transactions and refunds below.</string>
+    <string name="coach_mark_home_sync_alt_desc">Check spending and income for each period.</string>
     <string name="coach_mark_home_trend_title">Spending Trend</string>
-    <string name="coach_mark_home_trend_desc">Tap a date to see net spending up to that day. Compare with last month when records are available.</string>
+    <string name="coach_mark_home_trend_desc">Tap a date to inspect spending. The faint line shows later spending from last month.</string>
     <string name="coach_mark_history_period_title">Period Selection</string>
-    <string name="coach_mark_history_period_desc">Choose a month to see net spending and income. Linked refunds count on the date you received them.</string>
+    <string name="coach_mark_history_period_desc">Switch months to check spending and income.</string>
     <string name="coach_mark_history_view_mode_title">View Mode and Filters</string>
     <string name="coach_mark_history_view_mode_desc">Switch between the list and calendar, filter entries, or search by store, bank or amount.</string>
     <string name="coach_mark_chat_start_title">New question</string>
@@ -766,4 +762,21 @@
     <string name="coach_mark_store_rule_add_desc">Create rules to apply categories and fixed settings automatically by store keyword.</string>
     <string name="settings_reset_guide">Reset Screen Guides</string>
     <string name="settings_reset_guide_subtitle">Show onboarding guides again</string>
+    <string name="home_top_categories">Top categories</string>
+    <string name="home_remaining_fixed">Fixed costs left</string>
+    <string name="home_expected_total">Est. %s</string>
+    <string name="home_today_total">Spent %s won</string>
+    <string name="home_vs_previous">Versus last month to date</string>
+    <string name="home_vs_full">Versus all of last month</string>
+    <string name="home_previous_actual">Last month</string>
+    <string name="home_axis_today">Today %s</string>
+    <string name="home_more">%s won more</string>
+    <string name="home_less">%s won less</string>
+    <string name="home_same">Same spending</string>
+    <string name="home_chart_lines">Comparison lines</string>
+    <string name="sms_review_transactions">Review messages and transfers</string>
+    <string name="home_axis_ten_thousand">×10k</string>
+    <string name="home_axis_hundred_million">×100M</string>
+    <string name="home_chart_total">%1$s cumulative %2$s won</string>
+    <string name="home_chart_summary">%1$s, %2$s</string>
 </resources>

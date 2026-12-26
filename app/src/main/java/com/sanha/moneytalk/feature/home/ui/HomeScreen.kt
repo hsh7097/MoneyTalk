@@ -24,11 +24,7 @@ import com.sanha.moneytalk.feature.home.recurring.FixedReviewState
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.sanha.moneytalk.core.refund.isRefund
-import com.sanha.moneytalk.feature.review.ReviewPeriod
-import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -60,8 +56,6 @@ import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.feature.home.ui.coachmark.homeCoachMarkSteps
 import com.sanha.moneytalk.feature.home.ui.theme.HomeTheme
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
-import com.sanha.moneytalk.feature.weeklyevidence.WeeklyEvidenceRequest
-import com.sanha.moneytalk.feature.weeklyevidence.ui.WeeklyEvidenceActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -75,14 +69,6 @@ fun HomeScreen(
 ) {
     HomeTheme {
     val context = LocalContext.current
-    var reviewPeriod by remember(context) { mutableStateOf<ReviewPeriod?>(null) }
-    reviewPeriod?.let { range ->
-        TransactionReviewSheet(
-            period = range,
-            onRequestSmsPermission = onRequestSmsPermission,
-            onDismiss = { reviewPeriod = null }
-        )
-    }
     val quickActions: TransactionQuickActionViewModel = hiltViewModel(key = "HomeQuickActions")
     TransactionQuickActionDialog(quickActions)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshForDateChange() }
@@ -155,9 +141,8 @@ fun HomeScreen(
     val currentMonthKey = MonthKey(uiState.selectedYear, uiState.selectedMonth)
     val currentPageData = uiState.pageCache[currentMonthKey]
     val isCurrentPageLoading = currentPageData?.isLoading ?: true
-    val hasData = (currentPageData?.grossExpense ?: 0) > 0 ||
-        !currentPageData?.refundLedger?.records.isNullOrEmpty() ||
-        (currentPageData?.monthlyIncome ?: 0) > 0
+    val hasData = (currentPageData?.monthlyExpense ?: 0L) > 0 ||
+        (currentPageData?.monthlyIncome ?: 0L) > 0
 
     val showingClassifyDialog = uiState.showClassifyDialog || uiState.isClassifying
     LaunchedEffect(hasSeenHomeOnboarding, isCurrentPageLoading, hasData, showingClassifyDialog) {
@@ -198,13 +183,6 @@ fun HomeScreen(
                 MonthPagerUtils.pageToYearMonth(page - 1)
             }
 
-            val openReview: (Long?) -> Unit = { focus ->
-                val current = DateUtils.getEffectiveCurrentMonth(uiState.monthStartDay)
-                val canScan = current == (pageYear to pageMonth) ||
-                    (mainViewModel.isMonthSynced(pageYear, pageMonth) &&
-                        !mainViewModel.isPagePartiallyCovered(pageYear, pageMonth))
-                reviewPeriod = ReviewPeriod.month(pageYear, pageMonth, uiState.monthStartDay, canScan, focus)
-            }
             HomePageContent(
                 pageData = pageData,
                 year = pageYear,
@@ -270,14 +248,9 @@ fun HomeScreen(
                     TransactionEditActivity.open(context, expenseId = expense.id)
                 },
                 onIncomeSelected = { income ->
-                    if (income.isRefund) openReview(income.id)
-                    else TransactionEditActivity.open(context, incomeId = income.id)
+                    TransactionEditActivity.open(context, incomeId = income.id)
                 },
-                onReview = { openReview(null) },
                 onTransactionLongClick = quickActions::open,
-                onWeeklyEvidenceSelected = { comparison, category, initiallyRecent ->
-                    WeeklyEvidenceActivity.open(context, WeeklyEvidenceRequest.from(comparison, category, initiallyRecent))
-                },
                 onForecastTransactionClick = { TransactionEditActivity.open(context, expenseId = it) },
                 fixedState = fixedState,
                 onFixedReview = viewModel::reviewFixed,

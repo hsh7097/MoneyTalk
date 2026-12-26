@@ -4,11 +4,9 @@ import com.sanha.moneytalk.core.database.dao.CategorySum
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.recurring.RecurringSuggestion
-import com.sanha.moneytalk.core.refund.RefundLedger
 import com.sanha.moneytalk.core.ui.component.MonthKey
 import com.sanha.moneytalk.core.util.DateUtils
 import androidx.compose.runtime.Stable
-import com.sanha.moneytalk.feature.home.briefing.SpendingBriefing
 import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecast
 
 /**
@@ -18,25 +16,14 @@ import com.sanha.moneytalk.feature.home.recurring.RecurringExpenseForecast
 @Stable
 data class HomePageData(
     val isLoading: Boolean = true,
-    val monthlyIncome: Int = 0,
-    /** 결제액에서 이 기간에 연결한 환불을 차감한 금액. */
-    val monthlyExpense: Int = 0,
-    val grossExpense: Int = monthlyExpense,
-    val refundLedger: RefundLedger = RefundLedger(),
-    val transferCandidates: Int = 0,
-    val linkedTransfers: Int = 0,
-    val hasTransferReview: Boolean = false,
-    val returnedByPurchase: Map<String, Int> = emptyMap(),
+    val monthlyIncome: Long = 0,
+    val monthlyExpense: Long = 0,
     val categoryExpenses: List<CategorySum> = emptyList(),
     val recentExpenses: List<ExpenseEntity> = emptyList(),
     val todayExpenses: List<ExpenseEntity> = emptyList(),
     val todayIncomes: List<IncomeEntity> = emptyList(),
-    val todayExpense: Int = 0,
-    val todayExpenseCount: Int = 0,
-    val lastMonthExpense: Int = 0,
-    val comparisonPeriodLabel: String = "",
+    val todayExpense: Long = 0,
     val periodLabel: String = "",
-    val spendingBriefing: SpendingBriefing? = null,
     val recurringForecast: RecurringExpenseForecast? = null,
     val recurringSuggestions: List<RecurringSuggestion> = emptyList(),
     /** 이번 달 일별 누적 지출 (index = dayOffset, value = 누적 금액) */
@@ -53,7 +40,7 @@ data class HomePageData(
     val categoryBudgets: Map<String, Int> = emptyMap(),
     /** 해당 월의 총 일수 */
     val daysInMonth: Int = 30,
-    /** 오늘이 해당 월의 몇번째 날인지 (0-based, -1이면 과거 월) */
+    /** 오늘이 해당 월의 몇번째 날인지 (1-based, -1이면 해당 월 밖) */
     val todayDayIndex: Int = -1
 )
 

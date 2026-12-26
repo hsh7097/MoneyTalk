@@ -400,7 +400,6 @@ class MainViewModel @Inject constructor(
     private data class SyncResult(
         val expenseCount: Int,
         val incomeCount: Int,
-        val refundCount: Int = 0,
         val reconciledExpenseCount: Int = 0,
         val reconciledIncomeCount: Int = 0,
         val repairedIncomeSourceCount: Int = 0,
@@ -570,15 +569,11 @@ class MainViewModel @Inject constructor(
         )
     }
 
-    /** 초기 안내와 이후 동기화 알림은 환불과 일반 수입을 구분한다. */
     private fun buildResultMessage(result: SyncResult): String {
-        val income = result.incomeCount - result.refundCount
+        val income = result.incomeCount
         val parts = buildList {
             if (result.expenseCount > 0) {
                 add(appContext.getString(R.string.engine_summary_expense_count, result.expenseCount))
-            }
-            if (result.refundCount > 0) {
-                add(appContext.getString(R.string.engine_summary_refund_count, result.refundCount))
             }
             if (income > 0) add(appContext.getString(R.string.engine_summary_income_count, income))
         }
@@ -866,7 +861,6 @@ class MainViewModel @Inject constructor(
         return SyncResult(
             expenseCount = expenseSaveResult.newCount,
             incomeCount = incomeSaveResult.newCount,
-            refundCount = incomeSaveResult.newRefundCount,
             reconciledExpenseCount = expenseSaveResult.reconciledCount,
             reconciledIncomeCount = incomeSaveResult.reconciledCount,
             repairedIncomeSourceCount = repairedIncomeSourceCount,
@@ -1431,7 +1425,6 @@ class MainViewModel @Inject constructor(
                 hasRunLocalOnlyResumeClassification.set(true)
             }
 
-
             if (phase1Count > 0) {
                 withContext(Dispatchers.Main) {
                     dataRefreshEvent.emit(DataRefreshEvent.RefreshType.CATEGORY_UPDATED)
@@ -1448,7 +1441,6 @@ class MainViewModel @Inject constructor(
                     onStepProgress = null,
                     maxRounds = MAX_CLASSIFICATION_ROUNDS
                 )
-
 
                 if (phase2Classified > 0) {
                     val finalRemaining = categoryClassifierService.getUnclassifiedCount()

@@ -114,8 +114,7 @@ class RecurringPeriodInteractionTest {
                 RecurringExpenseForecastCard(forecast, onTransactionClick = { clicked = it })
             }
         }
-        compose.onNodeWithText(context.getString(R.string.home_recurring_title)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.home_recurring_show_all)).performClick()
+        compose.onNodeWithText(context.getString(R.string.home_remaining_fixed)).assertIsDisplayed().performClick()
         compose.onNodeWithText(context.getString(R.string.home_fixed_title)).assertIsDisplayed()
         selectTab(R.string.home_fixed_remaining, 1)
         compose.onNodeWithText(check.storeName).assertDoesNotExist()
@@ -127,7 +126,7 @@ class RecurringPeriodInteractionTest {
     }
 
     @Test
-    fun regularAndVariablePreviewTotalsStaySeparateAndOnlyTheCurrentBillIsRemaining() {
+    fun summaryShowsOnlyRemainingBillsForThisPeriodAndDetailKeepsVariableLabel() {
         val bill = due.copy(storeName = "예시 관리비", category = "주거", isVariableAmount = true)
         val variable = RecurringExpenseForecastItem(
             bill.sourceExpenseId, bill.storeName, bill.cardName, bill.category, bill.date, bill.amount,
@@ -143,10 +142,8 @@ class RecurringPeriodInteractionTest {
         fun amount(value: Long) = context.getString(
             R.string.home_recurring_amount, NumberFormat.getNumberInstance().format(value)
         )
-        compose.onNodeWithText(context.getString(R.string.home_recurring_total, amount(118_000))).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.home_recurring_regular_total, 1, amount(105_000))).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.home_recurring_variable_total, 1, amount(13_000))).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.home_recurring_show_all)).performClick()
+        compose.onNodeWithText(context.getString(R.string.home_expected_total, amount(13_000))).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_remaining_fixed)).performClick()
         selectTab(R.string.home_fixed_remaining, 1)
         show(context.getString(R.string.home_fixed_variable_estimate))
         val inDetails = hasAnyAncestor(hasTestTag("fixed-period-list"))
@@ -243,8 +240,7 @@ class RecurringPeriodInteractionTest {
                 }
             }
         }
-        compose.onNodeWithText(context.getString(R.string.home_recurring_title)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.home_recurring_show_all)).performClick()
+        compose.onNodeWithText(context.getString(R.string.home_remaining_fixed)).performClick()
         selectTab(R.string.home_fixed_remaining, 0)
         show(context.getString(R.string.home_fixed_empty_remaining))
         compose.onNodeWithText(context.getString(R.string.common_close)).performClick()

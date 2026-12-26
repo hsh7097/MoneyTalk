@@ -177,7 +177,6 @@
     <string name="home_remaining_budget">남은 예산: %s원</string>
     <string name="home_category_expense">카테고리별 지출</string>
     <string name="home_expense_top3">지출 TOP 3</string>
-    <string name="home_expense_top4">카테고리 TOP 4</string>
     <string name="home_category_share_percent">%d%%</string>
     <string name="home_category_budget_remaining">%s 남음</string>
     <string name="home_category_budget_over">%s 초과</string>
@@ -192,7 +191,6 @@
     <string name="home_insight_diff_more">전월 대비 +₩%s</string>
     <string name="home_insight_diff_less">전월 대비 -₩%s</string>
     <string name="home_today_expense">오늘의 지출</string>
-    <string name="home_today_count">%d건</string>
     <string name="home_vs_last_month">전월 동기간</string>
     <string name="home_vs_last_month_more">같은 기간 %s원 더 썼어요</string>
     <string name="home_vs_last_month_less">같은 기간 %s원 절약했어요</string>
@@ -210,7 +208,7 @@
     <string name="home_trend_avg_six_month">지난 6개월 평균</string>
     <string name="home_trend_budget">예산</string>
     <string name="home_trend_this_month">이번 달</string>
-    <string name="home_cumulative_spending">누적 순지출</string>
+    <string name="home_cumulative_spending">누적 지출</string>
     <!-- 월간 결산 카드 -->
     <string name="home_settlement_title">%d월 결산</string>
     <string name="home_settlement_card_expense">카드별 지출</string>
@@ -249,7 +247,6 @@
     <string name="engine_summary_sms_analyzed">최근 2개월간 문자 %d건 확인</string>
     <string name="engine_summary_patterns_learned">카드 문자 형식 %d개 확인</string>
     <string name="engine_summary_expense_count">지출 %d건</string>
-    <string name="engine_summary_refund_count">환불 %d건</string>
     <string name="engine_summary_income_count">수입 %d건</string>
     <string name="engine_summary_registered">%s 등록</string>
 
@@ -319,7 +316,7 @@
     <string name="history_delete_message">%s 지출 내역을 삭제할까요?</string>
     <string name="history_no_spend_month">%d월 무지출</string>
     <string name="history_no_spend_total">총 %d일</string>
-    <string name="history_search_hint">가게·금액·카드·환불 검색</string>
+    <string name="history_search_hint">가게·금액·카드 검색</string>
     <string name="history_add_expense_title">지출 추가</string>
     <string name="history_amount">금액</string>
     <string name="history_store_name">가게명</string>
@@ -666,8 +663,7 @@
 
     <!-- 카테고리 상세 -->
     <string name="action_back">뒤로가기</string>
-    <string name="category_detail_monthly_summary">%s 이 기간 순지출</string>
-    <string name="category_refund_summary">결제 %1$s원 · 연결한 환불 %2$s원</string>
+    <string name="category_detail_monthly_summary">%s 이 기간 지출</string>
     <string name="category_detail_budget_remaining">%s원 남음</string>
     <string name="category_detail_budget_over">%s원 초과</string>
     <string name="category_detail_budget_not_set">예산 미설정</string>
@@ -798,13 +794,13 @@
 
     <!-- Coach Mark — 홈 -->
     <string name="coach_mark_home_sync_alt_title">월간 현황</string>
-    <string name="coach_mark_home_sync_alt_desc">결제한 금액에서 연결한 환불을 뺀 순지출이에요. 아래에서 빠진 문자와 환불을 확인해 보세요.</string>
+    <string name="coach_mark_home_sync_alt_desc">이 기간의 지출과 수입이에요. 월을 바꿔 다른 기간도 확인해 보세요.</string>
     <string name="coach_mark_home_trend_title">소비 추이</string>
-    <string name="coach_mark_home_trend_desc">날짜를 누르면 그날까지 쓴 금액을 볼 수 있어요. 지난달 기록이 있으면 함께 비교해요.</string>
+    <string name="coach_mark_home_trend_desc">날짜를 누르면 그날까지의 지출을 볼 수 있어요. 흐린 선은 지난달의 이후 지출이에요.</string>
 
     <!-- Coach Mark — 내역 -->
     <string name="coach_mark_history_period_title">기간 탐색</string>
-    <string name="coach_mark_history_period_desc">월을 바꿔 순지출과 수입을 확인하세요. 연결한 환불은 돌려받은 날에 반영돼요.</string>
+    <string name="coach_mark_history_period_desc">월을 바꿔 해당 기간의 지출과 수입을 확인하세요.</string>
     <string name="coach_mark_history_view_mode_title">보기 전환</string>
     <string name="coach_mark_history_view_mode_desc">목록과 달력을 바꿔 볼 수 있어요. 가게 이름이나 은행, 금액으로 검색해 보세요.</string>
 
@@ -844,4 +840,21 @@
     <string name="settings_reset_guide">가이드 초기화</string>
     <string name="settings_reset_guide_subtitle">앱 사용 가이드를 다시 볼 수 있어요</string>
     <string name="settings_reset_guide_done">가이드가 초기화되었습니다</string>
+    <string name="home_top_categories">많이 쓴 카테고리</string>
+    <string name="home_remaining_fixed">남은 고정지출</string>
+    <string name="home_expected_total">예상 %s</string>
+    <string name="home_today_total">지출 %s원</string>
+    <string name="home_vs_previous">지난달 같은 시점보다</string>
+    <string name="home_vs_full">지난달 전체보다</string>
+    <string name="home_previous_actual">지난달 실적</string>
+    <string name="home_axis_today">오늘 %s</string>
+    <string name="home_more">%s원 더 썼어요</string>
+    <string name="home_less">%s원 덜 썼어요</string>
+    <string name="home_same">같은 금액을 썼어요</string>
+    <string name="home_chart_lines">비교선 선택</string>
+    <string name="sms_review_transactions">문자·이체 확인</string>
+    <string name="home_axis_ten_thousand">만</string>
+    <string name="home_axis_hundred_million">억</string>
+    <string name="home_chart_total">%1$s 누적 %2$s원</string>
+    <string name="home_chart_summary">%1$s, %2$s</string>
 </resources>
