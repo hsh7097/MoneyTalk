@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -114,6 +115,56 @@ class HomeComparisonInteractionTest {
         scrollTo(text(R.string.home_previous_actual)).assertIsDisplayed()
         scrollTo(text(R.string.home_top_categories)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.home_today_transactions)).assertDoesNotExist()
+    }
+
+    @Test
+    fun standardTrendHeaderFitsOnOneLine() {
+        showHome(mutableStateOf(fixture()), width = 360.dp)
+        assertTrendHeader(singleLine = true)
+    }
+
+    @Test
+    fun narrowTrendHeaderKeepsSpaceBetweenComparisonAndSelector() {
+        showHome(mutableStateOf(fixture()), width = 360.dp, fontScale = 1.35f)
+        assertTrendHeader()
+    }
+
+    @Test
+    fun doubleFontTrendHeaderShowsBothLabelsAndTheDifference() {
+        showHome(mutableStateOf(fixture()), width = 360.dp, fontScale = 2f)
+        assertTrendHeader()
+    }
+
+    private fun assertTrendHeader(singleLine: Boolean = false) {
+        val title = text(R.string.home_vs_previous)
+        val selector = text(R.string.home_previous_actual)
+        val difference = text(R.string.home_less, "10,000")
+        scrollTo(title)
+        val bounds = listOf(title, selector, difference).map { label ->
+            val node = compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val rect = node.fetchSemanticsNode().boundsInRoot
+            // FlowRow의 문단 폭은 가용 폭일 수 있으므로 실제 줄의 좌우 끝을 표시 영역과 대조한다.
+            for (line in 0 until layout.lineCount) {
+                assertFalse(label, layout.isLineEllipsized(line))
+                assertTrue(label, layout.getLineLeft(line) >= 0f && layout.getLineRight(line) <= rect.width)
+            }
+            val last = layout.lineCount - 1
+            assertTrue(label, layout.getLineBottom(last) <= rect.height)
+            assertEquals(label.length, layout.getLineEnd(last, visibleEnd = true))
+            rect
+        }
+        val (heading, choice, amount) = bounds
+        if (choice.top >= heading.bottom) {
+            assertFalse("Normal text should fit on one row", singleLine)
+            assertTrue(choice.top - heading.bottom >= with(compose.density) { 4.dp.roundToPx() })
+        } else {
+            assertTrue(choice.left - heading.right >= with(compose.density) { 12.dp.roundToPx() })
+        }
+        assertTrue(amount.top >= maxOf(heading.bottom, choice.bottom))
+        compose.onNodeWithText(selector).assertHasClickAction()
     }
 
     @Test

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Checkbox
@@ -77,10 +78,14 @@ internal fun HomeTrendSection(info: SpendingTrendInfo, start: LocalDate, active:
     Column(Modifier.fillMaxWidth()) {
         FlowRow(
             Modifier.fillMaxWidth().heightIn(min = 32.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                info.title, Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium,
+                info.title,
+                // SpaceBetween만 쓰면 두 항목이 간신히 들어가는 폭에서 여백이 사라진다.
+                Modifier.align(Alignment.CenterVertically).padding(end = if (options.isEmpty()) 0.dp else 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (options.isNotEmpty()) {

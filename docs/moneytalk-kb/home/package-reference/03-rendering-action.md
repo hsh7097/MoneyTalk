@@ -56,7 +56,7 @@ status: draft
 
 ## 누적 차트 날짜 선택
 
-- `HomePageContent`는 `DateUtils.getCustomMonthPeriod()`의 실제 회계 기간 시작일을 `LocalDate`로 변환해 활성 페이지의 `SpendingTrendSection`에만 전달한다. `inspectionPeriodStart` 기본값은 null이므로 CategoryDetail과 기존 Canvas 오버로드의 동작은 유지한다.
+- `HomePageContent`는 `DateUtils.getCustomMonthPeriod()`의 실제 회계 기간 시작일을 `LocalDate`로 변환해 홈의 `HomeTrendSection`에 전달한다. 날짜 선택은 활성 페이지에서만 가능하며 카테고리 상세는 공통 누적 차트를 유지한다.
 - 차트를 짧게 누르면 해당 날짜를 선택하고, 길게 누른 뒤 좌우로 움직이면 선택 날짜를 바꾼다. 롱프레스가 성립하기 전 이동은 소비하지 않아 홈 세로 스크롤과 가로 월 pager를 보존한다. 손을 떼어도 선택을 유지하며 `닫기`, 선택 월/회계 시작일 변경, 페이지 비활성화 시 초기화한다.
 - 선택선과 곡선별 점은 실제 plot 좌표에 표시한다. 금액 패널은 차트 아래에 두어 선택 중 차트 위치를 유지한다. 날짜는 `기간 시작일 + (dayIndex - 1)`이며 `M월 d일 · 기간 N일차 누적`으로 표시한다. 시작 0원인 index 0과 plot 밖은 날짜 내역으로 선택하지 않는다.
 - `CumulativeChartInspection`은 주 곡선과 켜진 전월·3/6개월 평균·예산선의 원본 `Long`만 읽는다. 렌더링 애니메이션용 0원 배열이나 꺼진 선은 금액 근거로 사용하지 않고 실제 0원은 그대로 표시한다. 선택 범위는 선택 회계 기간과 표시 곡선의 실제 길이 안으로 제한한다.
@@ -78,7 +78,7 @@ status: draft
 
 공통 표현 기준은 [금융 UI 디자인](../../project-context/05-finance-ui-design-system-20260908.md), 선택 이유는 [사용성 감사](../../project-context/06-finance-ux-plan-20260908.md)를 따른다.
 
-- 기본 범례는 지난달 실적을 나타낸다. 비교선 메뉴에서 기간·평균·예산을 선택한다.
+- 기본 범례는 지난달 실적을 나타낸다. 비교선 메뉴에서 기간·평균·예산을 선택한다. 비교 기준과 버튼(화살표 포함)이 12dp 간격으로 들어갈 때만 한 줄에 놓는다. 공간이 부족하면 글자 크기를 유지하고 버튼을 4dp 아래의 다음 줄에 둔다.
 
 - 카테고리 다음에 이번 회계월 말까지 남은 고정지출 예상액을 표시한다. 요약을 누르면 납부 및 예정 내역과 거래 근거를 확인한다.
 
