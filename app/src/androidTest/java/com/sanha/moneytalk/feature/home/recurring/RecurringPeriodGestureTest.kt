@@ -3,6 +3,9 @@ package com.sanha.moneytalk.feature.home.recurring
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -37,8 +40,11 @@ class RecurringPeriodGestureTest {
         compose.setContent {
             MoneyTalkTheme(ThemeMode.LIGHT) { RecurringExpenseForecastCard(forecast, {}) }
         }
-        compose.onNodeWithText(context.getString(R.string.home_recurring_show_all)).performClick()
-        list.assertIsDisplayed()
+        compose.onNode(hasText(context.getString(R.string.home_remaining_fixed)) and hasClickAction())
+            .assertIsDisplayed()
+            .performClick()
+        compose.waitUntil { list.isDisplayed() }
+        handle.assertIsDisplayed()
     }
 
     @Test
