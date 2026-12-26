@@ -17,10 +17,11 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -119,6 +120,8 @@ class SpendingAlertNavigationTest {
         waitForTag("split_bill_message")
         compose.onNodeWithText(context.getString(R.string.split_bill_edit_amounts)).performClick()
         compose.onNodeWithTag("split_bill_amount_$id").performTextReplacement("30000")
+        // 금액 창을 닫기 전에 IME를 내려 편집 화면의 뒤로 가기를 키보드가 가로채지 않게 한다.
+        Espresso.closeSoftKeyboard()
         compose.onNodeWithText(context.getString(R.string.common_apply)).performClick()
         val message = compose.onNodeWithTag("split_bill_message").fetchSemanticsNode()
             .config[SemanticsProperties.Text].single().text
