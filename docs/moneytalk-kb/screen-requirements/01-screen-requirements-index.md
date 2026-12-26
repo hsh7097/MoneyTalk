@@ -25,7 +25,7 @@ status: draft
 | 화면 | 핵심 요구 | 담당 KB |
 |---|---|---|
 | Home | 월 이동과 순지출·결제·연결 환불·수입, 누락 확인, 누적 추이와 기간 비교, 오늘 전체 내역, 주간 소비, 카테고리, 고정 예상, 월 수집과 FAB | [home](../home/README.md), [home surface map](../home/package-reference/05-surface-map.md) |
-| History | 월·날짜별 순지출, 목록·달력/필터·정렬, 전체 기간 상호·금액·은행·환불 검색, 원결제 상태, 환불 연결, 직접 추가와 롱클릭 수정·삭제. `선택`에서 표시 거래 전체 선택·해제, 카테고리·고정·통계 일괄 변경 및 삭제 확인, 적격 지출의 더치페이 계산·공유 미리보기와 거래별 내 몫 반영 | [history](../history/README.md), [filtering](../filtering/README.md) |
+| History | 월·날짜별 순지출, 목록·달력/필터·정렬, 전체 기간 상호·금액·은행·환불 검색, 원결제 상태, 환불 연결, 직접 추가와 롱클릭 수정·삭제. `선택`에서 표시 거래 전체 선택·해제, 카테고리·고정·통계 일괄 변경 및 삭제 확인, 적격 지출의 인원별 내 지출 확인과 직접 반영, 선택적 공유 미리보기 | [history](../history/README.md), [filtering](../filtering/README.md) |
 | Chat | 소비 분석 먼저 표시. 같은 카테고리의 기간별 증감과 환불 반영 선택, 미분류·중복 후보·환불 확인 및 복원, 선택형 질문과 지난 대화, 무료 기기 조회, AI 전송 확인·변경 미리보기, 광고와 크레딧 | [chat](../chat/README.md), [chat contract](../chat/05-system-contract.md) |
 | Settings | 화면 설정, 월 시작일/예산, AI 크레딧, 데이터 관리, 카테고리/거래처/SMS 설정, 백업/복원, 앱 정보 | [settings](../settings/README.md), [settings menu map](../settings/package-reference/05-menu-map.md) |
 
@@ -34,7 +34,7 @@ status: draft
 | 화면 | 핵심 요구 | 담당 KB |
 |---|---|---|
 | Category Detail | 홈 카테고리 행에서 진입, 월간 추이, 해당 카테고리 목록, 클릭 상세 편집·롱클릭 단건 수정/삭제 | [category-detail](../category-detail/README.md) |
-| Transaction Edit | 신규/기존 지출/수입 편집, 금액/가게/카테고리/메모/고정/통계 제외, 동일 거래처 적용. 저장된 적격 지출의 상세 본문 하단 `1/N 정산`은 미저장 수정이 없는 경우 한 건 정산으로 진입한다. 반영 후 내 지출과 원결제액·인원을 함께 표시하고 하단에서 재정산·정산 취소를 제공한다. 기존 false 규칙도 보존·해제 가능하며 전체 적용 상태의 스위치 OFF는 false 값 적용 | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
+| Transaction Edit | 신규/기존 지출/수입 편집, 금액/가게/카테고리/메모/고정/통계 제외, 동일 거래처 적용. 저장된 적격 지출의 상세 본문 하단 `1/N 정산`은 미저장 수정이 없는 경우 한 건 정산으로 진입한다. 인원 선택 후 부분 정산 잔여액을 포함한 내 지출을 확인하고 공유 없이 반영할 수 있다. 반영 후 내 지출과 원결제액·인원을 함께 표시하고 하단에서 재정산·정산 취소를 제공한다. 기존 false 규칙도 보존·해제 가능하며 전체 적용 상태의 스위치 OFF는 false 값 적용 | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
 | Transaction Detail List | 날짜별 거래, 전면 알림의 미확인 결제 묶음 또는 카테고리·가게별 월 누적 내역. 지출/수입 카드, 상세 편집·롱클릭 단건 수정/삭제 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | 제외 키워드, 차단 발신자, 신규 파싱 입력 제외 | [sms-settings](../sms-settings/README.md), [filtering](../filtering/README.md) |
 | AI Credit | 잔액, 최근 원장, 광고 충전 진입, feature gate | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |

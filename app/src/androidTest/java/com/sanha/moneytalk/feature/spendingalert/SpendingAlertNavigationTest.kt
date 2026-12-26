@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -112,7 +113,7 @@ class SpendingAlertNavigationTest {
             compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
         waitForTag("detail_split_bill")
-        compose.onNodeWithTag("detail_split_bill").performClick()
+        compose.onNodeWithTag("detail_split_bill").performScrollTo().performClick()
         waitForTag("split_bill_editor")
         compose.onNodeWithText(context.getString(R.string.split_bill_preview)).performClick()
         waitForTag("split_bill_message")

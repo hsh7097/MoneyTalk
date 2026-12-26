@@ -7,7 +7,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -90,9 +92,11 @@ class SplitBillDetailFlowTest {
         assertEquals(row, runBlocking { db.expenseDao().getExpenseById(row.id) })
     }
 
-    @Test fun previewCanBeCancelledThenAppliedReopenedAndUndoneWithoutChangingThePurchase() {
+    @Test fun directApplyCanBeCancelledThenConfirmedReopenedAndUndoneWithoutChangingThePurchase() {
         fun read() = runBlocking { db.expenseDao().getExpenseById(row.id) }
-        openPreview()
+        openEditor()
+        compose.onNode(hasText("10,000원") and hasAnyAncestor(hasTestTag("split_spending"))).assertIsDisplayed()
+        compose.onNodeWithTag("split_bill_message").assertDoesNotExist()
         compose.onNodeWithTag("split_apply").performClick()
         compose.onNodeWithText(context.getString(R.string.common_cancel)).performClick()
         assertEquals(row, read())
@@ -122,6 +126,34 @@ class SplitBillDetailFlowTest {
         assertEquals(row, read())
     }
 
+    @Test fun partialSplitShowsUnsplitRemainderAndSavesWithoutSharing() {
+        scenario?.close()
+        row = row.copy(amount = 50_000)
+        runBlocking { db.expenseDao().update(row) }
+        scenario = ActivityScenario.launch(TransactionEditActivity.createIntent(context, expenseId = row.id))
+        awaitTag("detail_split_bill")
+        openEditor()
+        compose.onNodeWithContentDescription(context.getString(R.string.split_bill_more)).performClick()
+        compose.onNodeWithText(context.getString(R.string.split_options)).performClick()
+        compose.onNodeWithText(context.getString(R.string.split_bill_edit_amounts)).performClick()
+        val amount = compose.onNodeWithTag("split_bill_amount_${row.id}")
+        amount.performTextReplacement("60000")
+        compose.onNodeWithText(context.getString(R.string.common_apply)).performClick()
+        compose.onNodeWithTag("split_apply").assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.split_bill_edit_amounts)).performClick()
+        amount.performTextReplacement("30000")
+        compose.onNodeWithText(context.getString(R.string.common_apply)).performClick()
+        compose.onNode(hasText("30,000원") and hasAnyAncestor(hasTestTag("split_spending"))).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.split_partial_cost, "20,000원", "10,000원")).assertIsDisplayed()
+        compose.onNodeWithTag("split_apply").performClick()
+        assertEquals(row, runBlocking { db.expenseDao().getExpenseById(row.id) })
+        compose.onNodeWithTag("split_confirm").performClick()
+        awaitTag("detail_split_undo")
+        val saved = requireNotNull(runBlocking { db.expenseDao().getExpenseById(row.id) })
+        assertEquals(30_000, saved.spendingAmount)
+        assertEquals(50_000, saved.amount)
+    }
+
     @Test fun changedSourceAtPreviewCannotSendOrOverwriteTheNewAmount() {
         openPreview()
         val changed = row.copy(amount = 70_000)
@@ -145,10 +177,15 @@ class SplitBillDetailFlowTest {
         }
     }
 
-    private fun openPreview() {
+    private fun openEditor() {
         compose.onNodeWithTag("detail_split_bill").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         awaitTag("split_bill_editor")
+    }
+
+    private fun openPreview() {
+        openEditor()
         compose.onNodeWithText(context.getString(R.string.split_bill_preview)).performClick()
+        compose.onNodeWithTag("split_apply").assertDoesNotExist()
         awaitTag("split_bill_message")
     }
 

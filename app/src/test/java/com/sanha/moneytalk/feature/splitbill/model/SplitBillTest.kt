@@ -14,6 +14,24 @@ class SplitBillTest {
     private val dinner = SplitBillLine(SplitBillExpense(1, "1차 식사", 80_000))
     private val cafe = SplitBillLine(SplitBillExpense(2, "2차 카페", 60_000), setOf(0, 1, 2))
 
+    @Test fun spendingIncludesTheUnsplitPartAndUsesEachPaymentsOwnParticipants() {
+        val members = four.take(3)
+        val first = SplitBillLine(SplitBillExpense(1, "식사", 50_000), amountOverride = 30_000)
+        val partial = requireNotNull(calculateSplitBill(members, listOf(first)))
+        assertEquals(10_000L, partial.selfShare)
+        assertEquals(30_000L, partial.spendingAfterSplit)
+        assertEquals(20_000L, partial.receivable)
+
+        val twoPayments = listOf(
+            SplitBillLine(SplitBillExpense(2, "점심", 12_000)),
+            SplitBillLine(SplitBillExpense(3, "저녁", 18_000), setOf(0, 2))
+        )
+        val multiple = requireNotNull(calculateSplitBill(members, twoPayments))
+        assertEquals(13_000L, multiple.spendingAfterSplit)
+        assertEquals(17_000L, multiple.receivable)
+        assertTrue(multiple.canApply)
+    }
+
     @Test fun dinnerAndCafeProduceTheChatPreviewAndOmitThePayerFromRequests() {
         val result = calculateSplitBill(four, listOf(dinner, cafe))!!
         assertEquals(mapOf(0 to 40_000L, 1 to 40_000L, 2 to 40_000L, 3 to 20_000L), result.shares)

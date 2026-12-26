@@ -143,6 +143,7 @@ class SplitBillHistoryFlowTest {
         compose.onNodeWithText(context.getString(R.string.split_selection_summary, 2, "140,000")).assertIsDisplayed()
         click(R.string.split_bill_title)
         repeat(2) { compose.onNodeWithContentDescription(label(R.string.split_bill_more)).performClick() }
+        click(R.string.split_options)
         click(R.string.split_bill_edit_names)
         compose.onNodeWithTag("split_bill_name_1").performTextReplacement("A")
         click(R.string.common_apply)
@@ -166,9 +167,10 @@ class SplitBillHistoryFlowTest {
         shareAndDismissChooser(message)
 
         compose.onNodeWithContentDescription(label(R.string.action_back)).performClick()
-        val totals = context.getString(R.string.split_bill_adjusted_totals, "110,000원", "30,000원")
+        val totals = context.getString(R.string.split_partial_cost, "30,000원", "30,000원")
         compose.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("split_bill_editor"))).performScrollToNode(hasText(totals))
         compose.onNodeWithText(totals).assertIsDisplayed()
+        compose.onNode(hasText("60,000원") and hasAnyAncestor(hasTestTag("split_spending"))).assertExists()
         compose.onNodeWithContentDescription(label(R.string.action_back)).performClick()
         compose.onNodeWithContentDescription(label(R.string.common_cancel)).performClick()
         compose.onNodeWithText(label(R.string.split_bill_title)).assertDoesNotExist()
@@ -184,9 +186,9 @@ class SplitBillHistoryFlowTest {
         selectFromMenu(rows.first().storeName)
         click(R.string.bulk_select_all)
         click(R.string.split_bill_title)
-        click(R.string.split_bill_preview)
-        assertTrue(previewText().endsWith("각 70,000원"))
-        compose.onNodeWithTag("split_apply").performClick()
+        compose.onNodeWithTag("split_bill_preview").assertDoesNotExist()
+        compose.onNode(hasText("70,000원") and hasAnyAncestor(hasTestTag("split_spending"))).assertIsDisplayed()
+        compose.onNodeWithTag("split_apply").assertIsEnabled().performClick()
         assertEquals(rows, runBlocking { database.expenseDao().getAllExpensesOnce().sortedBy { it.id } })
         compose.onNodeWithTag("split_confirm").performClick()
         compose.waitUntil(15_000) { !selection.isActive }
@@ -202,6 +204,20 @@ class SplitBillHistoryFlowTest {
         click(R.string.split_bill_title)
         click(R.string.split_bill_preview)
         assertTrue(previewText().endsWith("각 70,000원"))
+    }
+
+    @Test fun changingAPaymentWhileConfirmingDoesNotApplyAnySplit() {
+        selectFromMenu(rows.first().storeName)
+        click(R.string.bulk_select_all)
+        click(R.string.split_bill_title)
+        compose.onNodeWithTag("split_apply").performClick()
+        val changed = rows.last().copy(amount = 12_000)
+        runBlocking { database.expenseDao().update(changed) }
+        compose.onNodeWithTag("split_confirm").performClick()
+        waitForText(R.string.split_selection_changed)
+        assertEquals(listOf(rows.first(), changed), runBlocking {
+            database.expenseDao().getAllExpensesOnce().sortedBy { it.id }
+        })
     }
 
     @Test fun liveChangesDiscardDraftPreserveIdsAndBlockSharingWhileLoading() {

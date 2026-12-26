@@ -14,9 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +64,7 @@ fun SplitBillScreen(
 ) {
     var draft by rememberSaveable { mutableStateOf(SplitBillDraft()) }
     var preview by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var editingNames by rememberSaveable { mutableStateOf(false) }
     var editingAmounts by rememberSaveable { mutableStateOf(false) }
     var editingParticipants by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -96,25 +94,23 @@ fun SplitBillScreen(
                 )
                 if (showPreview) {
                     TextButton(onClick = { editingAmounts = true }) { Text(stringResource(R.string.split_bill_edit_amounts)) }
+                } else {
+                    TextButton(onClick = { preview = true }, enabled = result != null) {
+                        Text(stringResource(R.string.split_bill_preview))
+                    }
                 }
             }
             if (showPreview) {
                 val message = remember(result) { result.shareText() }
                 SplitBillPreview(message, result, Modifier.weight(1f))
-                SplitBillPreviewActions(message, result, validateForShare, !editingAmounts, onApply)
+                SplitBillPreviewActions(message, result, validateForShare, !editingAmounts)
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
-                        MemberCountSection(members.size, { draft = draft.resize(it) }, { editingNames = true })
-                    }
-                    item {
-                        Text(stringResource(R.string.split_bill_payments), style = MaterialTheme.typography.titleMedium)
-                    }
-                    items(lines, key = { it.expense.id }) { line ->
-                        SplitBillExpenseRow(line, members) { editingParticipants = line.expense.id }
+                        MemberCountSection(members.size) { draft = draft.resize(it) }
                     }
                     item {
                         if (result != null) {
@@ -128,11 +124,32 @@ fun SplitBillScreen(
                             Text(stringResource(error), color = MaterialTheme.colorScheme.error)
                         }
                     }
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.split_bill_payments), Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            TextButton(onClick = { expanded = !expanded }) {
+                                Text(stringResource(if (expanded) R.string.split_close_options else R.string.split_options))
+                            }
+                        }
+                        if (expanded) {
+                            Row {
+                                TextButton(onClick = { editingNames = true }) {
+                                    Text(stringResource(R.string.split_bill_edit_names))
+                                }
+                                TextButton(onClick = { editingAmounts = true }) {
+                                    Text(stringResource(R.string.split_bill_edit_amounts))
+                                }
+                            }
+                        }
+                    }
+                    items(lines, key = { it.expense.id }) { line ->
+                        SplitBillExpenseRow(line, members, expanded) { editingParticipants = line.expense.id }
+                    }
                 }
-                Button(
-                    onClick = { preview = true }, enabled = result != null,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-                ) { Text(stringResource(R.string.split_bill_preview)) }
+                SplitBillApplyButton(result, validateForShare, onApply)
             }
         }
     }
@@ -163,51 +180,49 @@ fun SplitBillScreen(
 }
 
 @Composable
-private fun MemberCountSection(count: Int, onChange: (Int) -> Unit, onEditNames: () -> Unit) {
-    Text(stringResource(R.string.split_bill_member_count_label), style = MaterialTheme.typography.titleMedium)
+private fun MemberCountSection(count: Int, onChange: (Int) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.split_bill_member_count_label), Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium
+        )
         IconButton(onClick = { onChange(count - 1) }, enabled = count > 2) {
             Icon(Icons.Default.Remove, stringResource(R.string.split_bill_fewer))
         }
-        Text(stringResource(R.string.split_bill_member_count, count), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.split_bill_member_count, count), style = MaterialTheme.typography.titleLarge)
         IconButton(onClick = { onChange(count + 1) }) {
             Icon(Icons.Default.Add, stringResource(R.string.split_bill_more))
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onEditNames) { Text(stringResource(R.string.split_bill_edit_names)) }
-        }
     }
 }
 
 @Composable
-private fun SplitBillExpenseRow(line: SplitBillLine, members: List<SplitBillMember>, onEditParticipants: () -> Unit) {
+private fun SplitBillExpenseRow(
+    line: SplitBillLine,
+    members: List<SplitBillMember>,
+    expanded: Boolean,
+    onEditParticipants: () -> Unit
+) {
     Column(modifier = Modifier.fillMaxWidth().testTag("split_bill_line_${line.expense.id}")) {
-        Text(line.expense.merchant, style = MaterialTheme.typography.titleMedium)
-        Text(formatSplitWon(line.amountToSplit), style = MaterialTheme.typography.bodyLarge)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val ids = line.participantIds
-            val participants = when {
-                ids == null -> stringResource(R.string.split_bill_all_members, members.size)
-                ids.isEmpty() -> stringResource(R.string.split_bill_need_member)
-                else -> members.filter { it.id in ids }.joinToString { it.name }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(line.expense.merchant, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(formatSplitWon(line.amountToSplit), style = MaterialTheme.typography.bodyLarge)
+        }
+        val ids = line.participantIds
+        if (expanded || ids != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val participants = when {
+                    ids == null -> stringResource(R.string.split_bill_all_members, members.size)
+                    ids.isEmpty() -> stringResource(R.string.split_bill_need_member)
+                    else -> members.filter { it.id in ids }.joinToString { it.name }
+                }
+                Text(
+                    participants, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    color = if (ids?.isEmpty() == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onEditParticipants) { Text(stringResource(R.string.split_bill_edit_participants)) }
             }
-            Text(participants, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                color = if (ids?.isEmpty() == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = onEditParticipants) { Text(stringResource(R.string.split_bill_edit_participants)) }
         }
-        HorizontalDivider()
-    }
-}
-
-@Composable
-private fun SplitBillSummary(result: SplitBillResult) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.split_bill_receivable), style = MaterialTheme.typography.labelLarge)
-            Text(formatSplitWon(result.receivable), style = MaterialTheme.typography.headlineSmall)
-            val totalsLabel = if (result.hasAdjustedAmounts) R.string.split_bill_adjusted_totals else R.string.split_bill_totals
-            Text(stringResource(totalsLabel, formatSplitWon(result.total), formatSplitWon(result.selfShare)),
-                style = MaterialTheme.typography.bodyMedium)
-        }
+        HorizontalDivider(Modifier.padding(top = 10.dp))
     }
 }

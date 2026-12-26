@@ -88,6 +88,28 @@ class SplitBillSourceCheckTest {
         assertEquals(86_667, expenses.getTotalExpenseByDateRange(0, 500))
     }
 
+    @Test fun resplitReplacesPriorShareAndUndoRestoresFullPayment() = runBlocking {
+        val ledger = SplitBillLedger(db, incomes, DataRefreshEvent())
+        val purchase = first.copy(amount = 60_000)
+        val dao = db.expenseDao()
+        dao.update(purchase)
+        suspend fun read() = requireNotNull(dao.getExpenseById(purchase.id))
+        for ((count, cost) in listOf(2 to 30_000, 3 to 20_000)) {
+            val row = read()
+            val result = requireNotNull(calculateSplitBill(
+                List(count) { SplitBillMember(it) },
+                listOf(SplitBillLine(requireNotNull(row.toSplitBillExpense(0))))
+            ))
+            assertEquals(cost.toLong(), result.spendingAfterSplit)
+            assertTrue(ledger.apply(listOf(row), result))
+            assertEquals(cost, read().spendingAmount)
+            assertEquals(purchase.amount, read().amount)
+        }
+        assertTrue(ledger.undo(read()))
+        assertEquals(purchase, read())
+        assertTrue(db.incomeDao().getAllIncomesOnce().isEmpty())
+    }
+
     @Test fun changedRowBlocksWholeSelectionAndPartialSplitSurvivesReparsing() = runBlocking {
         val ledger = SplitBillLedger(db, incomes, DataRefreshEvent())
         val rows = listOf(first, second)

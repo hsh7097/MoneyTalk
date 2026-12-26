@@ -20,7 +20,7 @@ status: draft
 
 ## 1/N 정산 확정과 내 소비 반영
 
-[상세 단건 정산](../transaction-edit/package-reference/03-rendering-action.md)과 [내역에서 다중 선택](../history/package-reference/03-rendering-action.md)은 같은 미리보기를 사용한다. 공유·복사·편집·뒤로 가기는 정산을 기록하지 않는다. 사용자가 **내 몫 반영 → 반영하기**를 선택한 경우에만 가계부의 지출이 바뀐다.
+[상세 단건 정산](../transaction-edit/package-reference/03-rendering-action.md)과 [내역에서 다중 선택](../history/package-reference/03-rendering-action.md)은 같은 정산 편집 화면을 사용한다. 공유·복사·편집·뒤로 가기는 정산을 기록하지 않는다. 사용자가 **가계부에 내 몫 반영 → 반영하기**를 선택한 경우에만 가계부의 지출이 바뀐다.
 
 ### 한 거래에서 구분할 금액
 
@@ -37,7 +37,7 @@ status: draft
 
 ### 저장과 복원
 
-- `SplitBillLedger.apply`는 미리보기에서 확인한 거래 ID, 원본 행 전체, 표시 조건과 연결 환불을 Room 쓰기 트랜잭션에서 다시 대조한다. 한 건이라도 달라지면 전체 작업을 취소한다. 대상액이 환불 차감 잔액을 초과하면 텍스트 공유만 가능하다.
+- `SplitBillLedger.apply`는 정산 편집 화면에서 확인한 거래 ID, 원본 행 전체, 표시 조건과 연결 환불을 Room 쓰기 트랜잭션에서 다시 대조한다. 한 건이라도 달라지면 전체 작업을 취소한다. 대상액이 환불 차감 잔액을 초과하면 텍스트 공유만 가능하다.
 - Room v12의 `expenses`에 `split_target`(E), `split_mine`(M), `split_people`(해당 거래 참여 인원)을 저장한다. 세 열이 모두 NULL이면 정산이 없다. `ExpenseEntity.amount`와 거래 키는 그대로 둔다. 별명과 공유 문구는 저장하지 않는다.
 - 다시 정산할 때도 원금과 연결 환불을 기준으로 계산한다. 반영하면 같은 행의 기존 정산을 교체한다. 상세의 **정산 취소 → 되돌리기**는 그 거래의 정산만 없앤다. 원금이나 거래 유형을 바꾸려면 먼저 정산을 취소한다.
 - `ExpenseDao.insertIngested`와 중복 정리는 정산 행을 보호한다. JSON 백업에 정산 정보를 포함하고 잘못된 금액은 복원에서 무시한다. 기존 CSV의 결제 금액 열은 원금이다.
