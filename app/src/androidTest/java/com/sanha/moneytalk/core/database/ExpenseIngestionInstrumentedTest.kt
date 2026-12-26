@@ -58,7 +58,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.util.Locale
 import java.util.UUID
 import org.junit.After
@@ -132,7 +131,7 @@ class ExpenseIngestionInstrumentedTest {
     }
 
     @Test
-    fun incrementalBankPaymentAndRefundSaveWithoutRemoteCategoryCheck() = runBlocking(Dispatchers.IO) {
+    fun incrementalBankPaymentIgnoresCancellationWithoutRemoteCategoryCheck() = runBlocking(Dispatchers.IO) {
         classifier.localCategory = "미분류"
         val payment = parsedExpense(kbExpense(bank = true))
         val body = "KB국민체크1234\n승인취소\n5,000원\n테스트상점\n고객명\n홍*동님\n승인시각\n12/14 18:49"
@@ -143,10 +142,9 @@ class ExpenseIngestionInstrumentedTest {
             requireNotNull(classificationState.captureRegistrationEpoch())
         )
         assertEquals(1, result.expenses.newCount)
-        assertEquals(1, result.incomes.newCount)
-        assertEquals(1, result.incomes.newRefundCount)
+        assertEquals(0, result.incomes.newCount)
         assertEquals("미분류", database.expenseDao().getExpenseBySmsId(payment.input.id)?.category)
-        assertEquals(5_000, database.incomeDao().getIncomeBySmsId(refund.id)?.amount)
+        assertFalse(database.incomeDao().existsBySmsId(refund.id))
         assertEquals(0, classifier.availabilityChecks)
         assertEquals(false, classifier.remoteAllowed)
     }
@@ -256,8 +254,7 @@ class ExpenseIngestionInstrumentedTest {
         assertEquals(SmsInstantProcessor.Result.Skipped, receive())
         val row = checkNotNull(repository.getExpenseById(saved.id))
         val rows = repository.getExpensesByDateRangeOnce(period.previousStart, period.through)
-        val refunds = IncomeRepository(database.incomeDao()).returnedByPurchase(rows) { it }
-        val notice = checkNotNull(SpendingAlertPolicy.summarize(row, rows, refunds, options, period))
+        val notice = checkNotNull(SpendingAlertPolicy.summarize(row, rows, options, period))
         assertEquals("구독", notice.group)
         assertEquals(18_721, notice.amount)
         assertEquals(2, notice.current.count)
@@ -573,7 +570,7 @@ class ExpenseIngestionInstrumentedTest {
         val keys = dao.getAllSmsIds().toSet()
         assertTrue(keys.containsAll(listOf(card.smsId, repeat.smsId, linked.smsId, sms.smsId)))
         assertEquals(1, listOf(bank.smsId, redelivery.smsId).count { it in keys })
-        assertTrue(dao.hasLinkedRefund(linked.smsId))
+        assertEquals(linked.smsId, database.incomeDao().getIncomesForBackup().single().refundExpenseSmsId)
         assertEquals(0, repository.deleteDuplicates())
     }
 
@@ -940,42 +937,6 @@ class ExpenseIngestionInstrumentedTest {
         assertEquals(0, database.incomeDao().getIncomeCount())
     }
 
-    @Test
-    fun twoSameMinuteRefundsPairOneToOneDuringBatchAndReload() = runBlocking(Dispatchers.IO) {
-        val first = kbRefund(bank = true)
-        val second = kbRefund(bank = true, index = 1)
-        val card = kbRefund(bank = false)
-        val again = kbRefund(bank = false, index = 1)
-        val rows = listOf(first, card, again, second)
-        val result = writer.write(emptyList(), rows, requireNotNull(classificationState.captureRegistrationEpoch()))
-        assertEquals(2, result.incomes.newCount)
-        assertEquals(2, result.incomes.newRefundCount)
-        val saved = database.incomeDao().getAllIncomesOnce()
-        assertEquals(setOf(card.id, again.id), saved.map { it.smsId }.toSet())
-        assertEquals(24_000, saved.sumOf { it.amount })
-        DeletedSmsTracker.init(trackerContext)
-        val snapshot = writer.buildExistingSmsSnapshot(rows, baseTime to baseTime + 60_000L)
-        assertTrue(writer.readAndFilterSms(rows.reversed(), emptyMap(), snapshot, preview = true).isEmpty())
-        assertEquals(0, IncomeRepository(database.incomeDao()).deleteDuplicates())
-        DeletedSmsTracker.markDeleted(card.id)
-        assertTrue(DeletedSmsTracker.isDeleted(first.id))
-        assertFalse(DeletedSmsTracker.isDeleted(again.id))
-        assertFalse(DeletedSmsTracker.isDeleted(second.id))
-    }
-
-    @Test
-    fun twoSameMinuteRefundsSurviveInstantDeliveryOfBothBankMessagesFirst() = runBlocking(Dispatchers.IO) {
-        val processor = instantProcessor()
-        val rows = listOf(kbRefund(true), kbRefund(true, 1), kbRefund(false), kbRefund(false, 1))
-        for (input in rows + rows.reversed()) {
-            processor.processAndSave(input.address, input.body, input.date, showUserNotification = false)
-        }
-        val saved = database.incomeDao().getAllIncomesOnce()
-        assertEquals(rows.takeLast(2).map { it.id }.toSet(), saved.map { it.smsId }.toSet())
-        assertEquals(24_000, saved.sumOf { it.amount })
-        assertTrue(saved.all { it.type == "환불" && it.source == "테스트상점" })
-    }
-
     private fun kbRefund(bank: Boolean, index: Int = 0): SmsInput {
         val number = if (bank) "16449999" else "15881688"
         val body = if (bank) {
@@ -988,7 +949,7 @@ class ExpenseIngestionInstrumentedTest {
     }
 
     @Test
-    fun writerKeepsPaymentAndItsCancellationInSeparateTables() = runBlocking(Dispatchers.IO) {
+    fun sameAmountCancellationNeverReplacesPaymentOrOrdinaryDeposit() = runBlocking(Dispatchers.IO) {
         val payment = expense("payment")
         val cancellation = SmsInput(
             id = "cancel",
@@ -997,17 +958,16 @@ class ExpenseIngestionInstrumentedTest {
             date = baseTime + 120_000L
         )
 
-        writer.write(
-            listOf(parsedExpense(payment)),
-            listOf(cancellation),
-            requireNotNull(classificationState.captureRegistrationEpoch())
-        )
-
-        assertEquals(1, repository.getExpenseCount())
-        val income = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals("cancel", income.smsId)
-        assertEquals(12_000, income.amount)
-        assertEquals("환불", income.type)
+        val epoch = requireNotNull(classificationState.captureRegistrationEpoch())
+        val deposit = ordinaryDeposit()
+        for (order in listOf(listOf(cancellation, deposit), listOf(deposit, cancellation))) {
+            writer.write(listOf(parsedExpense(payment)), order, epoch)
+            assertEquals(12_000, repository.getAllExpensesOnce().single().amount)
+            val income = database.incomeDao().getIncomesForBackup().single()
+            assertEquals(deposit.id, income.smsId)
+            assertEquals(12_000, income.amount)
+            assertEquals("입금", income.type)
+        }
     }
 
     @Test
@@ -1067,7 +1027,7 @@ class ExpenseIngestionInstrumentedTest {
     }
 
     @Test
-    fun syncSummaryCountsOnlyNewRefundsAndDepositsAfterDeduplication() = runBlocking(Dispatchers.IO) {
+    fun syncSummaryCountsOnlyNewDepositsAfterDeduplication() = runBlocking(Dispatchers.IO) {
         val epoch = requireNotNull(classificationState.captureRegistrationEpoch())
         val deposit = SmsInput(
             "ordinary", "[KB]07/06 18:50\n123456**789\n책 판매\n입금\n34,000\n잔액1,184,080",
@@ -1077,13 +1037,11 @@ class ExpenseIngestionInstrumentedTest {
         DeletedSmsTracker.markDeleted(removed.id)
         val rows = listOf(kbRefund(bank = true), kbRefund(bank = false), deposit, removed)
         val saved = writer.write(emptyList(), rows, epoch).incomes
-        assertEquals(1, saved.newRefundCount)
-        assertEquals(1, saved.newCount - saved.newRefundCount)
-        assertEquals(2, database.incomeDao().getAllIncomesOnce().size)
+        assertEquals(1, saved.newCount)
+        assertEquals(deposit.id, database.incomeDao().getIncomesForBackup().single().smsId)
 
         val repeated = writer.write(emptyList(), rows, epoch).incomes
         assertEquals(0, repeated.newCount)
-        assertEquals(0, repeated.newRefundCount)
     }
 
     @Test
@@ -1101,42 +1059,8 @@ class ExpenseIngestionInstrumentedTest {
         assertEquals("테스터", stored.source)
         assertEquals("입금", stored.type)
         assertEquals(1, result.incomes.newCount)
-        assertEquals(0, result.incomes.newRefundCount)
         assertEquals(setOf("deposit"), result.handledSmsIds)
         assertEquals(0, repository.getExpenseCount())
-    }
-
-    @Test
-    fun smsCanonicalPurchaseKeepsTheExistingRefundLinkAndUndo() = runBlocking(Dispatchers.IO) {
-        val app = expense("app", app = true)
-        repository.insertIngested(app)
-        val dao = database.incomeDao()
-        val id = dao.insert(refundNotice().copy(refundExpenseSmsId = app.smsId))
-        repository.insertIngested(expense("sms"))
-        assertEquals("sms", dao.getIncomeById(id)?.refundExpenseSmsId)
-        val canonical = repository.getAllExpensesOnce().single()
-        database.expenseDao().insertIngested(canonical.copy(smsId = "canonical"), reconcileExisting = true)
-        assertEquals("canonical", dao.getIncomeById(id)?.refundExpenseSmsId)
-        dao.setRefundLink(id, null)
-        database.expenseDao().insertIngested(canonical.copy(smsId = "another"), reconcileExisting = true)
-        assertEquals(null, dao.getIncomeById(id)?.refundExpenseSmsId)
-    }
-
-    @Test
-    fun rescanCannotReclassifyEitherSideOfAConfirmedRefundOrUndoPurchaseEdits() = runBlocking(Dispatchers.IO) {
-        val payment = expense("payment").copy(amount = 17_000, memo = "금액 확인", category = "식비")
-        val paymentId = database.expenseDao().insert(payment)
-        val refund = refundNotice().copy(refundExpenseSmsId = payment.smsId)
-        val refundId = database.incomeDao().insert(refund)
-        val epoch = requireNotNull(classificationState.captureRegistrationEpoch())
-        val wrongType = parsedExpense(expense(requireNotNull(refund.smsId)).copy(originalSms = requireNotNull(refund.originalSms)))
-        writer.write(listOf(wrongType), emptyList(), epoch)
-        writer.write(emptyList(), listOf(refundDeposit().copy(id = payment.smsId)), epoch)
-        writer.write(listOf(parsedExpense(expense(payment.smsId))), emptyList(), epoch)
-
-        assertEquals(payment.copy(id = paymentId), repository.getAllExpensesOnce().single())
-        assertEquals(refund.copy(id = refundId), database.incomeDao().getIncomeById(refundId))
-        assertEquals(1, IncomeRepository(database.incomeDao()).getAllIncomesOnce().size)
     }
 
     @Test
@@ -1162,274 +1086,19 @@ class ExpenseIngestionInstrumentedTest {
     }
 
     @Test
-    fun staleSyncCannotRestoreUnlinkedRefundOrOverwriteNewerEdits() = runBlocking(Dispatchers.IO) {
+    fun instantAndBatchCancellationsLeaveLegacyDataUntouched() = runBlocking(Dispatchers.IO) {
         val dao = database.incomeDao()
-        val linked = refundNotice().copy(refundExpenseSmsId = "payment")
-        val id = dao.insert(linked)
-        val stale = linked.copy(id = id)
-        val edited = stale.copy(
-            memo = "직접 수정", category = "생활", amount = 1_280,
-            isRecurring = false, dateTime = baseTime - 60_000, refundExpenseSmsId = null
-        )
-        dao.update(edited)
-        assertEquals(id, dao.insertIngested(stale))
-        assertEquals(edited, dao.getIncomeById(id))
-        dao.setRefundLink(id, "new-key")
-        dao.insertIngested(stale)
-        assertEquals("new-key", dao.getIncomeById(id)?.refundExpenseSmsId)
-        dao.deleteById(id)
-        assertEquals(null, dao.insertIngested(stale))
-        assertEquals(0, dao.getIncomeCount())
-    }
-
-    @Test
-    fun replacingTwoRefundSourcesRetainsTheLinkAndDoesNotDoubleCount() = runBlocking(Dispatchers.IO) {
-        val dao = database.incomeDao()
-        dao.insert(refundNotice().copy(refundExpenseSmsId = "payment"))
-        val restoredId = dao.insert(restoredRefundDeposit())
-        writer.write(emptyList(), listOf(refundDeposit()), requireNotNull(classificationState.captureRegistrationEpoch()))
-        val row = dao.getAllIncomesOnce().single()
-        assertEquals(restoredId, row.id)
-        assertEquals("payment", row.refundExpenseSmsId)
-        assertEquals("환불", row.type)
-        assertEquals(0, dao.getTotalIncomeByDateRange(0, Long.MAX_VALUE) ?: 0)
-    }
-
-    @Test
-    fun writerRefundReplacementPreservesNotificationTargetAndMetadata() = runBlocking(Dispatchers.IO) {
-        val original = refundNotice()
-        val originalId = database.incomeDao().insert(original)
-
-        val result = writer.write(emptyList(), listOf(refundDeposit()),
-            requireNotNull(classificationState.captureRegistrationEpoch()))
-
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals(originalId, stored.id)
-        assertEquals(original.memo, stored.memo)
-        assertEquals(original.createdAt, stored.createdAt)
-        assertEquals(original.recurringDay, stored.recurringDay)
-        assertEquals(refundDeposit().body, stored.originalSms)
-        assertEquals("refund-deposit", stored.smsId)
-        assertEquals(0, result.incomes.newCount)
-        assertEquals(0, result.incomes.newRefundCount)
-        assertEquals(1, result.incomes.reconciledCount)
-    }
-
-    @Test
-    fun writerRetainsRestoredIdAndDeletesOnlyDistinctRefundNotice() = runBlocking(Dispatchers.IO) {
-        val noticeId = database.incomeDao().insert(refundNotice())
-        val restored = restoredRefundDeposit()
-        val restoredId = database.incomeDao().insert(restored)
-
-        writer.write(emptyList(), listOf(refundDeposit()),
-            requireNotNull(classificationState.captureRegistrationEpoch()))
-
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals(restoredId, stored.id)
-        assertEquals(restored.memo, stored.memo)
-        assertEquals(restored.createdAt, stored.createdAt)
-        assertEquals(null, database.incomeDao().getIncomeById(noticeId))
-    }
-
-    @Test
-    fun writerRefundReplacementWithinBatchStillCreatesOnlyOneIncome() = runBlocking(Dispatchers.IO) {
-        val notice = refundNotice()
-        val noticeInput = SmsInput("refund-notice", requireNotNull(notice.originalSms), notice.senderAddress, baseTime)
-
-        val result = writer.write(emptyList(), listOf(noticeInput, refundDeposit()),
-            requireNotNull(classificationState.captureRegistrationEpoch()))
-
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals("refund-deposit", stored.smsId)
-        assertEquals(1, result.incomes.newCount)
-        assertEquals(1, result.incomes.newRefundCount)
-    }
-
-    @Test
-    fun writerLaterNoticeCannotOverwriteRefundDepositAtRetainedId() = runBlocking(Dispatchers.IO) {
-        val notice = refundNotice()
-        val originalId = database.incomeDao().insert(notice)
-        val noticeInput = SmsInput("refund-notice", requireNotNull(notice.originalSms), notice.senderAddress, baseTime)
-
-        writer.write(emptyList(), listOf(refundDeposit(), noticeInput),
-            requireNotNull(classificationState.captureRegistrationEpoch()))
-
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals(originalId, stored.id)
-        assertEquals("refund-deposit", stored.smsId)
-        assertEquals(refundDeposit().body, stored.originalSms)
-    }
-
-    @Test
-    fun instantRefundReplacementPreservesNotificationTargetAndMetadata() = runBlocking(Dispatchers.IO) {
-        val original = refundNotice()
-        val originalId = database.incomeDao().insert(original)
-        val input = refundDeposit()
-
-        val result = instantProcessor().processAndSave(input.address, input.body, input.date, showUserNotification = false)
-
-        assertTrue(result is SmsInstantProcessor.Result.Income)
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals(originalId, stored.id)
-        assertEquals(originalId, (result as SmsInstantProcessor.Result.Income).entity.id)
-        assertEquals(original.memo, stored.memo)
-        assertEquals(original.createdAt, stored.createdAt)
-        assertEquals(original.recurringDay, stored.recurringDay)
-        assertEquals(input.body, stored.originalSms)
-        SmsInstantProcessor.clearPendingReconciliationIds(listOf(requireNotNull(stored.smsId)))
-    }
-
-    @Test
-    fun writerRefundReplacementDeletionBlocksNoticeAndDepositAfterReload() = runBlocking(Dispatchers.IO) {
-        val notice = refundNotice()
-        database.incomeDao().insert(notice)
-        val noticeInput = SmsInput(requireNotNull(notice.smsId), requireNotNull(notice.originalSms), notice.senderAddress, baseTime)
-        writer.write(emptyList(), listOf(refundDeposit()), requireNotNull(classificationState.captureRegistrationEpoch()))
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        database.incomeDao().deleteById(stored.id)
-        DeletedSmsTracker.markDeleted(requireNotNull(stored.smsId))
-        DeletedSmsTracker.init(trackerContext)
-        writer.write(emptyList(), listOf(noticeInput, refundDeposit()), requireNotNull(classificationState.captureRegistrationEpoch()))
-        assertEquals(0, database.incomeDao().getIncomeCount())
-        assertTrue(DeletedSmsTracker.isDeleted(requireNotNull(notice.smsId)))
-    }
-
-    @Test
-    fun writerSkippedRefundNoticeIsAlsoBlockedAfterDepositDeletion() = runBlocking(Dispatchers.IO) {
-        writer.write(emptyList(), listOf(refundDeposit()), requireNotNull(classificationState.captureRegistrationEpoch()))
-        val notice = refundNotice()
-        val noticeInput = SmsInput(requireNotNull(notice.smsId), requireNotNull(notice.originalSms), notice.senderAddress, baseTime)
-        writer.write(emptyList(), listOf(noticeInput), requireNotNull(classificationState.captureRegistrationEpoch()))
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals(refundDeposit().id, stored.smsId)
-        database.incomeDao().deleteById(stored.id)
-        DeletedSmsTracker.markDeleted(requireNotNull(stored.smsId))
-        writer.write(emptyList(), listOf(noticeInput), requireNotNull(classificationState.captureRegistrationEpoch()))
-        assertEquals(0, database.incomeDao().getIncomeCount())
-        assertTrue(DeletedSmsTracker.isDeleted(requireNotNull(notice.smsId)))
-    }
-
-    @Test
-    fun reprocessingOneOfTwoExistingRefundsDoesNotLinkTheirDeletion() = runBlocking(Dispatchers.IO) {
-        val first = refundNotice().copy(smsId = "first-refund")
-        val second = refundNotice().copy(smsId = "second-refund", dateTime = baseTime + 1_000L)
-        val firstId = database.incomeDao().insert(first)
-        val secondId = database.incomeDao().insert(second)
-        val input = SmsInput(requireNotNull(first.smsId), requireNotNull(first.originalSms), first.senderAddress, baseTime)
-        writer.write(emptyList(), listOf(input), requireNotNull(classificationState.captureRegistrationEpoch()))
-        assertEquals(2, database.incomeDao().getIncomeCount())
-        database.incomeDao().deleteById(firstId)
-        DeletedSmsTracker.markDeleted(requireNotNull(first.smsId))
-        DeletedSmsTracker.init(trackerContext)
-        assertFalse(DeletedSmsTracker.isDeleted(requireNotNull(second.smsId)))
-        assertEquals(secondId, database.incomeDao().getAllIncomesOnce().single().id)
-    }
-
-    @Test
-    fun instantRestoredRefundDoesNotLinkAnotherPreservedRefund() = runBlocking(Dispatchers.IO) {
-        val restored = refundNotice().copy(smsId = null)
-        val other = refundNotice().copy(smsId = "other-refund", dateTime = baseTime + 1_000L)
-        val restoredId = database.incomeDao().insert(restored)
-        val otherId = database.incomeDao().insert(other)
-        val body = requireNotNull(restored.originalSms)
-        val result = instantProcessor().processAndSave(restored.senderAddress, body, baseTime, showUserNotification = false)
-        assertTrue(result is SmsInstantProcessor.Result.Income)
-        assertEquals(2, database.incomeDao().getIncomeCount())
-        val saved = requireNotNull(database.incomeDao().getIncomeById(restoredId))
-        database.incomeDao().deleteById(restoredId)
-        DeletedSmsTracker.markDeleted(requireNotNull(saved.smsId))
-        assertFalse(DeletedSmsTracker.isDeleted(requireNotNull(other.smsId)))
-        assertEquals(otherId, database.incomeDao().getAllIncomesOnce().single().id)
-        SmsInstantProcessor.clearPendingReconciliationIds(listOf(requireNotNull(saved.smsId)))
-    }
-
-    @Test
-    fun instantIncomePausedBeforeFinalWriteCannotRestoreDeletedRefund() = runBlocking(Dispatchers.IO) {
-        val original = refundNotice()
-        val originalId = database.incomeDao().insert(original)
-        val atFinalWrite = CompletableDeferred<Unit>()
-        val resumeWrite = CompletableDeferred<Unit>()
-        val actualDao = database.incomeDao()
-        val controlledDao = object : IncomeDao by actualDao {
-            override suspend fun insertIngested(income: IncomeEntity): Long? {
-                atFinalWrite.complete(Unit)
-                resumeWrite.await()
-                return actualDao.insertIngested(income)
-            }
-        }
-        val processor = instantProcessor(controlledDao)
-        val input = refundDeposit()
-        val pending = async {
-            processor.processAndSave(input.address, input.body, input.date, showUserNotification = false)
-        }
-        try {
-            withTimeout(5_000) { atFinalWrite.await() }
-            val categories = CustomCategoryRepository(database.customCategoryDao())
-            val service = TransactionQuickActionService(database, repository, IncomeRepository(actualDao),
-                CategoryProvider(categories), categories, DataRefreshEvent())
-            assertTrue(service.delete(TransactionTarget.Income(originalId)))
-            resumeWrite.complete(Unit)
-            assertEquals(SmsInstantProcessor.Result.Skipped, withTimeout(5_000) { pending.await() })
-            assertEquals(0, database.incomeDao().getIncomeCount())
-        } finally {
-            resumeWrite.complete(Unit)
-            pending.cancel()
-        }
-    }
-
-    @Test
-    fun instantRefundDeletionBlocksBothProviderSources() = runBlocking(Dispatchers.IO) {
-        val notice = refundNotice()
-        val noticeBody = requireNotNull(notice.originalSms)
-        val noticeId = "${notice.senderAddress}_${baseTime}_${noticeBody.hashCode()}"
-        database.incomeDao().insert(notice.copy(smsId = noticeId))
+        val saved = refundNotice()
+        val before = saved.copy(id = dao.insert(saved))
         val processor = instantProcessor()
-        val deposit = refundDeposit()
-        processor.processAndSave(deposit.address, deposit.body, deposit.date, showUserNotification = false)
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        database.incomeDao().deleteById(stored.id)
-        DeletedSmsTracker.markDeleted(requireNotNull(stored.smsId))
-        DeletedSmsTracker.init(trackerContext)
-        assertEquals(SmsInstantProcessor.Result.Skipped,
-            processor.processAndSave(notice.senderAddress, noticeBody, baseTime, showUserNotification = false))
-        assertEquals(SmsInstantProcessor.Result.Skipped,
-            processor.processAndSave(deposit.address, deposit.body, deposit.date, showUserNotification = false))
-        assertEquals(0, database.incomeDao().getIncomeCount())
-        SmsInstantProcessor.clearPendingReconciliationIds(listOf(requireNotNull(stored.smsId)))
-    }
-
-    @Test
-    fun instantRestoredRefundReplacementNeverDeletesRetainedRow() = runBlocking(Dispatchers.IO) {
-        // 복원 행 자체가 semantic duplicate로도 선택되는 경우 기존 코드는 갱신 직후 같은 ID를 삭제했다.
-        val restored = refundNotice().copy(smsId = null)
-        val restoredId = database.incomeDao().insert(restored)
-        val input = SmsInput("restored-notice", requireNotNull(restored.originalSms), restored.senderAddress, baseTime)
-
-        val result = instantProcessor().processAndSave(input.address, input.body, input.date, showUserNotification = false)
-
-        assertTrue(result is SmsInstantProcessor.Result.Income)
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals(restoredId, stored.id)
-        assertEquals(restored.memo, stored.memo)
-        assertEquals(restored.createdAt, stored.createdAt)
-        SmsInstantProcessor.clearPendingReconciliationIds(listOf(requireNotNull(stored.smsId)))
-    }
-
-    @Test
-    fun instantRestoredDepositWinsOverDistinctRefundNotice() = runBlocking(Dispatchers.IO) {
-        val noticeId = database.incomeDao().insert(refundNotice())
-        val restored = restoredRefundDeposit()
-        val restoredId = database.incomeDao().insert(restored)
-        val input = refundDeposit()
-
-        val result = instantProcessor().processAndSave(input.address, input.body, input.date, showUserNotification = false)
-
-        assertTrue(result is SmsInstantProcessor.Result.Income)
-        val stored = database.incomeDao().getAllIncomesOnce().single()
-        assertEquals(restoredId, stored.id)
-        assertEquals(restored.memo, stored.memo)
-        assertEquals(null, database.incomeDao().getIncomeById(noticeId))
-        SmsInstantProcessor.clearPendingReconciliationIds(listOf(requireNotNull(stored.smsId)))
+        for (bank in listOf(true, false)) {
+            val input = kbRefund(bank)
+            processor.processAndSave(input.address, input.body, input.date, showUserNotification = false)
+            writer.write(emptyList(), listOf(input), requireNotNull(classificationState.captureRegistrationEpoch()))
+        }
+        assertEquals(0, repository.getExpenseCount())
+        assertTrue(dao.getAllIncomesOnce().isEmpty())
+        assertEquals(before, dao.getIncomesForBackup().single())
     }
 
     @Test
@@ -1465,13 +1134,10 @@ class ExpenseIngestionInstrumentedTest {
             "CREATE TRIGGER reject_income BEFORE INSERT ON incomes " +
                 "BEGIN SELECT RAISE(ABORT, 'test write failure'); END"
         )
-        val cancellation = SmsInput(
-            original.smsId, "12,000원 결제 취소 우리카드 | 테스트상점(일시불)",
-            original.senderAddress, baseTime
-        )
+        val deposit = ordinaryDeposit().copy(id = original.smsId)
 
         assertWriteFails {
-            writer.write(emptyList(), listOf(cancellation),
+            writer.write(emptyList(), listOf(deposit),
                 requireNotNull(classificationState.captureRegistrationEpoch()))
         }
 
@@ -1496,8 +1162,8 @@ class ExpenseIngestionInstrumentedTest {
         assertTrue(service.delete(target))
     }
 
-    private fun refundDeposit() = SmsInput(
-        "refund-deposit",
+    private fun ordinaryDeposit() = SmsInput(
+        "ordinary-deposit",
         "[Web발신]\n[우리은행]\n입금 12,000원\n테스트상점 → 입출금통장(1234)\n잔액 50,000원",
         "15889955", baseTime
     )
@@ -1507,11 +1173,6 @@ class ExpenseIngestionInstrumentedTest {
         description = "테스트상점 환불", isRecurring = false, recurringDay = 15,
         dateTime = baseTime, originalSms = "우리카드 12,000원 결제 취소 테스트상점",
         senderAddress = "15889955", memo = "환불 확인 메모", createdAt = baseTime - 100_000
-    )
-
-    private fun restoredRefundDeposit() = refundNotice().copy(
-        smsId = null, type = "입금", description = "테스트상점에서 입금",
-        originalSms = refundDeposit().body, memo = "복원한 사용자 메모", createdAt = baseTime - 200_000
     )
 
     private fun instantProcessor(

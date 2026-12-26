@@ -83,8 +83,6 @@ class SmsIngestionWriter @Inject constructor(
         val newCount: Int = 0,
         val reconciledCount: Int = 0,
         val handledSmsIds: Set<String> = emptySet(),
-        /** 수입 테이블에 신규 저장한 행(newCount) 중 환불 건수. */
-        val newRefundCount: Int = 0
     )
 
     private data class ParsedSmsId(
@@ -99,11 +97,6 @@ class SmsIngestionWriter @Inject constructor(
         val smsId: String,
         val timestamp: Long,
         val originalSms: String? = null
-    )
-
-    private data class RefundDuplicateCandidate(
-        val income: IncomeEntity,
-        val batchIndex: Int? = null
     )
 
     data class ExistingSmsSnapshot(
@@ -129,6 +122,7 @@ class SmsIngestionWriter @Inject constructor(
         val newSmsList = mutableListOf<SmsInput>()
 
         for (input in allSmsList) {
+            if (CancellationNotice.matches(input.body)) continue
             val previousId = input.previousId
             if (DeletedSmsTracker.isDeleted(input.id) ||
                 (previousId != null && DeletedSmsTracker.isDeleted(previousId))
@@ -437,6 +431,7 @@ class SmsIngestionWriter @Inject constructor(
         // Phase 1: 엔티티 빌드 + 로컬 분류
         val entities = ArrayList<ExpenseEntity>(expenses.size)
         for (parsed in expenses) {
+            if (CancellationNotice.matches(parsed.input.body)) continue
             val localCategory = categoryClassifierService.getCategory(
                 storeName = parsed.analysis.storeName,
                 originalSms = parsed.input.body,
@@ -487,7 +482,7 @@ class SmsIngestionWriter @Inject constructor(
             }
         }
 
-        // 증분 및 재시도에서는 서버 가용성도 조회하지 않는다. 거래와 환불을 함께 먼저 저장한다.
+        // 증분 및 재시도는 원격 분류를 기다리지 않는다.
         val unclassifiedStores = entities
             .filter { it.category == "미분류" }
             .map { it.storeName }
@@ -586,10 +581,9 @@ class SmsIngestionWriter @Inject constructor(
         for (chunk in filteredEntities.chunked(DB_BATCH_INSERT_SIZE)) {
             database.withTransaction {
                 ensureWritable(registrationEpoch)
-                // 쓰기 직전 변경 여부를 확인한다. 이미 연결된 환불을 지출로 교체하지 않는다.
+                // 쓰기 직전 기존 입금의 변경 여부를 확인한다.
                 val writable = chunk.filter { row ->
                     val previous = previousIncomes[row.smsId] ?: return@filter true
-                    previous.refundExpenseSmsId == null && !previous.refundReviewDismissed &&
                         incomeRepository.getIncomeById(previous.id) == previous
                 }
                 val outcomes = expenseRepository.insertAllIngested(writable)
@@ -627,7 +621,6 @@ class SmsIngestionWriter @Inject constructor(
         val batch = mutableListOf<IncomeEntity>()
         val batchSmsIds = mutableSetOf<String>()
         var newCount = 0
-        var newRefundCount = 0
         var reconciledCount = 0
 
         for (income in incomes) {
@@ -665,13 +658,6 @@ class SmsIngestionWriter @Inject constructor(
         val existingExpensesBySmsId = expenseRepository.getExpensesBySmsIds(batchSmsIds.toList())
             .associateBy { it.smsId }
         val previousExpenses = mutableMapOf<String, ExpenseEntity>()
-        val duplicateIncomeIdsBySmsId = mutableMapOf<String, Long>()
-        val refundDepositIds = mutableSetOf<Long>()
-        val skipInsertFlags = BooleanArray(batch.size)
-        val refundDuplicateCandidates = existingSnapshot.incomes
-            .map { RefundDuplicateCandidate(income = it) }
-            .toMutableList()
-
         for (i in batch.indices) {
             val entity = batch[i]
             val smsId = entity.smsId ?: continue
@@ -707,59 +693,7 @@ class SmsIngestionWriter @Inject constructor(
                 existingIncome = findRestoredIncomeDuplicate(entity, existingSnapshot)
             }
 
-            val semanticDuplicateIncome = if (existingExpense == null) {
-                findSemanticDuplicateRefundIncome(entity, refundDuplicateCandidates)
-            } else {
-                null
-            }
-            if (
-                semanticDuplicateIncome != null &&
-                shouldPreferCurrentRefundIncome(entity, semanticDuplicateIncome.income)
-            ) {
-                DeletedSmsTracker.linkSameTransaction(smsId, semanticDuplicateIncome.income.smsId)
-                semanticDuplicateIncome.batchIndex?.let { duplicateIndex ->
-                    skipInsertFlags[duplicateIndex] = true
-                }
-                refundDuplicateCandidates.remove(semanticDuplicateIncome)
-                // DB에 저장된 환불 행을 정본으로 보정할 때 기존 알림의 상세 대상 ID도 유지한다.
-                if (existingIncome == null && semanticDuplicateIncome.income.id > 0L) {
-                    existingIncome = semanticDuplicateIncome.income
-                }
-                if (semanticDuplicateIncome.batchIndex == null &&
-                    semanticDuplicateIncome.income.id > 0L &&
-                    semanticDuplicateIncome.income.id != existingIncome?.id
-                ) {
-                    duplicateIncomeIdsBySmsId[smsId] = semanticDuplicateIncome.income.id
-                }
-                if (existingIncome != null) reconciledCount++
-            } else if (semanticDuplicateIncome != null) {
-                val retained = semanticDuplicateIncome.income
-                if (retained.type == "입금" && entity.type == "환불") {
-                    val index = semanticDuplicateIncome.batchIndex
-                    if (index != null) {
-                        batch[index] = RefundIncomeSemanticDedupe.retainRefundType(batch[index], entity)
-                    } else {
-                        refundDepositIds += retained.id
-                    }
-                }
-                if (existingIncome != null) {
-                    reconciledCount++
-                    // 같은 배치에서 이미 정본으로 보정한 ID를 뒤늦은 안내 원문으로 되돌리지 않는다.
-                    if (semanticDuplicateIncome.batchIndex != null &&
-                        existingIncome.id == semanticDuplicateIncome.income.id
-                    ) {
-                        DeletedSmsTracker.linkSameTransaction(smsId, semanticDuplicateIncome.income.smsId)
-                        skipInsertFlags[i] = true
-                    }
-                } else {
-                    DeletedSmsTracker.linkSameTransaction(smsId, semanticDuplicateIncome.income.smsId)
-                    reconciledCount++
-                    skipInsertFlags[i] = true
-                    MoneyTalkLogger.i(
-                        "수입 중복 알림 스킵: amount=${entity.amount}, existingId=${semanticDuplicateIncome.income.id}"
-                    )
-                }
-            } else if (existingIncome != null || existingExpense != null) {
+            if (existingIncome != null || existingExpense != null) {
                 reconciledCount++
             }
 
@@ -767,8 +701,6 @@ class SmsIngestionWriter @Inject constructor(
                 previousExpenses[smsId] = existingExpense
             }
 
-            val evidence = existingIncome?.takeIf { it.type == "환불" } ?: semanticDuplicateIncome?.income
-            batch[i] = RefundIncomeSemanticDedupe.retainRefundType(entity, evidence)
             if (existingIncome != null) {
                 batch[i] = batch[i].copy(
                     id = existingIncome.id,
@@ -777,44 +709,30 @@ class SmsIngestionWriter @Inject constructor(
                     createdAt = existingIncome.createdAt
                 )
             }
-
-            val isDeletedIncome = batch[i].smsId?.let { DeletedSmsTracker.isDeleted(it) } == true
-            if (!skipInsertFlags[i] && !isDeletedIncome) {
-                refundDuplicateCandidates += RefundDuplicateCandidate(
-                    income = batch[i],
-                    batchIndex = i
-                )
-            }
         }
 
         // 사용자가 삭제한 항목 제외 후 저장
-        val filteredBatch = batch.filterIndexed { index, entity ->
-            !skipInsertFlags[index] &&
-                entity.smsId?.let { DeletedSmsTracker.isDeleted(it) } != true
-        }
-        if (filteredBatch.isNotEmpty() || refundDepositIds.isNotEmpty()) {
+        val filteredBatch = batch.filterNot { it.smsId?.let(DeletedSmsTracker::isDeleted) == true }
+        if (filteredBatch.isNotEmpty()) {
             database.withTransaction {
                 ensureWritable(registrationEpoch)
-                refundDepositIds.forEach { database.incomeDao().markRefundDeposit(it) }
                 val writableBatch = filteredBatch.filterNot {
                     it.smsId?.let(DeletedSmsTracker::isDeleted) == true
                 }
-                val targetIds = writableBatch.mapTo(mutableSetOf()) { it.id }
                 for (chunk in writableBatch.chunked(DB_BATCH_INSERT_SIZE)) {
                     ensureWritable(registrationEpoch)
                     for (row in chunk) {
                         val previous = previousExpenses[row.smsId]
-                        if (previous != null && (database.expenseDao().hasLinkedRefund(previous.smsId) ||
-                                database.expenseDao().getExpenseById(previous.id) != previous)
+                        if (previous != null && (previous.split != null || previous.transferPeerSmsId != null ||
+                            database.expenseDao().hasArchivedReference(previous.smsId) ||
+                            database.expenseDao().getExpenseById(previous.id) != previous)
                         ) continue
-                        val duplicate = duplicateIncomeIdsBySmsId[row.smsId]?.takeUnless { it in targetIds }
-                        incomeRepository.reconcileIngested(row, duplicate) ?: continue
+                        incomeRepository.insertIngested(row) ?: continue
                         if (previous != null) {
                             expenseRepository.deleteById(previous.id)
                         } else if (row.id == 0L) {
                             // 중복 출처 정리와 삭제 검사를 통과해 실제로 추가된 최종 유형만 센다.
                             newCount++
-                            if (row.type == "환불") newRefundCount++
                         }
                     }
                 }
@@ -824,22 +742,11 @@ class SmsIngestionWriter @Inject constructor(
 
         return SaveResult(
             newCount = newCount,
-            newRefundCount = newRefundCount,
             reconciledCount = reconciledCount,
             handledSmsIds = batch.mapNotNull { entity ->
                 entity.smsId?.takeUnless { DeletedSmsTracker.isDeleted(it) }
             }.toSet()
         )
-    }
-
-    private fun findSemanticDuplicateRefundIncome(
-        entity: IncomeEntity,
-        candidates: List<RefundDuplicateCandidate>
-    ): RefundDuplicateCandidate? {
-        return candidates.firstOrNull { candidate ->
-            val existing = candidate.income
-            RefundIncomeSemanticDedupe.isPotentialDuplicate(entity, existing)
-        }
     }
 
     private fun findRestoredIncomeDuplicate(
@@ -849,20 +756,4 @@ class SmsIngestionWriter @Inject constructor(
         val contentKey = buildIncomeContentKey(entity) ?: return null
         return existingSnapshot.restoredIncomesByContentKey[contentKey]
     }
-
-    private fun shouldPreferCurrentRefundIncome(
-        entity: IncomeEntity,
-        duplicate: IncomeEntity
-    ): Boolean {
-        return RefundIncomeSemanticDedupe.shouldPreferCandidate(entity, duplicate)
-    }
-
-    private fun isRefundLikeIncome(entity: IncomeEntity): Boolean {
-        return RefundIncomeSemanticDedupe.isRefundLike(entity)
-    }
-
-    private fun isRefundNoticeIncome(entity: IncomeEntity): Boolean {
-        return RefundIncomeSemanticDedupe.isRefundNotice(entity)
-    }
-
 }

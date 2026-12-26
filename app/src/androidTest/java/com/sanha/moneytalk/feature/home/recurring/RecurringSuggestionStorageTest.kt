@@ -11,7 +11,7 @@ import com.sanha.moneytalk.core.recurring.RecurringOptions
 import com.sanha.moneytalk.core.recurring.RecurringSettings
 import com.sanha.moneytalk.core.recurring.RecurringSuggestions
 import com.sanha.moneytalk.core.recurring.withRecurringRule
-import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -80,7 +80,7 @@ class RecurringSuggestionStorageTest {
     }
 
     @Test
-    fun refundOrChangedAmountInvalidatesTheWholeSelection() = runBlocking(Dispatchers.IO) {
+    fun changedAmountInvalidatesSelectionButArchivedReceiptsDoNot() = runBlocking(Dispatchers.IO) {
         val rows = bills("검증관리비")
         val dao = db.expenseDao()
         dao.insertAll(rows)
@@ -94,9 +94,8 @@ class RecurringSuggestionStorageTest {
                 dateTime = now.toEpochMilli(), refundExpenseSmsId = rows[1].smsId
             )
         )
-        assertTrue(repo.candidates(rows, now, zone).isEmpty())
-        assertFalse(repo.save(candidate, candidate.pendingIds, visible, now, zone))
-        rows.forEach { assertEquals(it, dao.getExpenseById(it.id)) }
+        assertEquals(candidate, repo.candidates(rows, now, zone).single())
+        assertTrue(repo.save(candidate, candidate.pendingIds, visible, now, zone))
     }
 
     @Test

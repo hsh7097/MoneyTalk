@@ -5,7 +5,7 @@ import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryType
-import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import com.sanha.moneytalk.core.sms.SmsFilter
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
 import com.sanha.moneytalk.core.sms.SmsFallbackQueue.CategoryTask
@@ -27,8 +27,7 @@ class InstantExpenseCategoryProcessor @Inject constructor(
         val dao = database.expenseDao()
         val row = dao.getExpenseById(task.rowId) ?: return null
         if (ReceiptCategoryPolicy.task(row)?.fingerprint != task.fingerprint ||
-            DeletedSmsTracker.isDeleted(row.smsId) ||
-            dao.hasLinkedRefund(row.smsId)
+            DeletedSmsTracker.isDeleted(row.smsId)
         ) return null
         // Read within the same Room transaction on apply. Do not acquire a repository mutex while holding it.
         val senderKey = SmsFilter.senderKey(row.senderAddress)

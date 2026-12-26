@@ -71,7 +71,9 @@ class IncomeClassificationInstrumentedTest {
         assertEquals(1, updated)
         assertEquals("사업수입", dao.getIncomeById(1)?.category)
         assertEquals("급여", dao.getIncomeById(2)?.category)
-        for (id in 3L..7L) assertEquals("미분류", dao.getIncomeById(id)?.category)
+        for (id in listOf(3L, 5L, 6L, 7L)) assertEquals("미분류", dao.getIncomeById(id)?.category)
+        assertEquals(null, dao.getIncomeById(4))
+        assertEquals("미분류", dao.getIncomesForBackup().single { it.id == 4L }.category)
         assertEquals(setOf(3L, 6L, 7L), dao.getPendingClassifications(categories).map { it.id }.toSet())
     }
 }

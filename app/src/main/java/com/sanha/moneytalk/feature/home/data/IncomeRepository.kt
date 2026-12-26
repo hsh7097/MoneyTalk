@@ -2,12 +2,8 @@ package com.sanha.moneytalk.feature.home.data
 
 import com.sanha.moneytalk.core.database.dao.IncomeDao
 import com.sanha.moneytalk.core.database.dao.PendingIncomeClassification
-import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.model.Category
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.isRefund
-import com.sanha.moneytalk.core.sms.RefundIncomeSemanticDedupe
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,45 +23,11 @@ class IncomeRepository @Inject constructor(
 
     suspend fun insertIngested(income: IncomeEntity): Long? = incomeDao.insertIngested(income)
 
-    suspend fun reconcileIngested(income: IncomeEntity, duplicateId: Long?): Long? =
-        incomeDao.reconcileIngested(income, duplicateId)
-
     suspend fun update(income: IncomeEntity) = incomeDao.update(income)
 
     suspend fun delete(income: IncomeEntity) = incomeDao.delete(income)
 
     suspend fun deleteById(id: Long) = incomeDao.deleteById(id)
-
-    suspend fun refundsInPeriod(start: Long, end: Long) = incomeDao.refundsInPeriod(start, end)
-
-    suspend fun refundsForExpenses(keys: List<String>): List<IncomeEntity> =
-        keys.distinct().chunked(500).flatMap { incomeDao.refundsForExpenses(it) }
-
-    /** 원결제 표시용으로 다른 달의 연결도 포함하되 월별 차감액과 섞지 않는다. */
-    suspend fun returnedByPurchase(
-        purchases: List<ExpenseEntity>,
-        visibleIncomes: (List<IncomeEntity>) -> List<IncomeEntity>
-    ): Map<String, Int> {
-        val linked = refundsForExpenses(purchases.map { it.smsId })
-        if (linked.isEmpty()) return emptyMap()
-        return RefundLedger.reconcile(visibleIncomes(linked), purchases, linked).records
-            .filter { it.isLinked }
-            .groupBy { it.refund.refundExpenseSmsId.orEmpty() }
-            .mapValues { (_, rows) -> rows.sumOf { it.refund.amount } }
-    }
-
-    suspend fun refundLedger(
-        rows: List<IncomeEntity>,
-        visiblePurchases: (List<ExpenseEntity>) -> List<ExpenseEntity> = { it }
-    ): RefundLedger {
-        val refunds = rows.filter { it.isRefund }
-        if (refunds.isEmpty()) return RefundLedger()
-        val keys = refunds.mapNotNull { it.refundExpenseSmsId }.distinct()
-        val purchases = keys.chunked(500).flatMap { incomeDao.refundPurchases(it) }
-        return RefundLedger.reconcile(refunds, visiblePurchases(purchases), refundsForExpenses(keys))
-    }
-
-    suspend fun markRefundDeposit(id: Long) = incomeDao.markRefundDeposit(id)
 
     suspend fun getIncomeById(id: Long): IncomeEntity? = incomeDao.getIncomeById(id)
 
@@ -100,7 +62,8 @@ class IncomeRepository @Inject constructor(
     suspend fun getIncomesByDateRangeOnce(startTime: Long, endTime: Long): List<IncomeEntity> =
         incomeDao.getIncomesByDateRangeOnce(startTime, endTime)
 
-    // 백업용 - 모든 수입 한번에 가져오기
+    suspend fun getIncomesForBackup(): List<IncomeEntity> = incomeDao.getIncomesForBackup()
+
     suspend fun getAllIncomesOnce(): List<IncomeEntity> =
         incomeDao.getAllIncomesOnce()
 
@@ -110,39 +73,7 @@ class IncomeRepository @Inject constructor(
     // 모든 데이터 삭제
     suspend fun deleteAll() = incomeDao.deleteAll()
 
-    /** 동일 SMS 원문 또는 같은 환불 알림에서 복원/재동기화로 생긴 중복 수입 삭제 */
-    suspend fun deleteDuplicates(): Int {
-        val exactDeleted = incomeDao.deleteDuplicates()
-        val semanticDeleted = deleteSemanticRefundDuplicates()
-        return exactDeleted + semanticDeleted
-    }
-
-    private suspend fun deleteSemanticRefundDuplicates(): Int {
-        var removed = 0
-        val groups = incomeDao.getAllIncomesOnce().groupBy { it.amount }
-        for (group in groups.values) {
-            if (group.size < 2 || group.none(RefundIncomeSemanticDedupe::isRefundNotice)) continue
-            val kept = mutableListOf<IncomeEntity>()
-            for (income in group.sortedBy { it.id }) {
-                val index = kept.indexOfFirst { RefundIncomeSemanticDedupe.isPotentialDuplicate(income, it) }
-                if (index == -1) {
-                    kept += income
-                    continue
-                }
-                val duplicate = kept[index]
-                val preferIncome = RefundIncomeSemanticDedupe.shouldPreferCandidate(income, duplicate)
-                val winner = if (preferIncome) income else duplicate
-                val loser = if (preferIncome) duplicate else income
-                if (incomeDao.mergeRefundDuplicate(winner, loser)) {
-                    kept[index] = if (winner.type == "입금") winner.copy(type = "환불") else winner
-                    removed++
-                } else {
-                    kept += income
-                }
-            }
-        }
-        return removed
-    }
+    suspend fun deleteDuplicates(): Int = incomeDao.deleteDuplicates()
 
     /** 메모 업데이트 */
     suspend fun updateMemo(incomeId: Long, memo: String?) =

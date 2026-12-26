@@ -14,8 +14,7 @@ internal inline fun <reified T> unusedQueries(): T = Proxy.newProxyInstance(
 internal class RecordingIncomeDao : IncomeDao by unusedQueries<IncomeDao>() {
     val rows = linkedMapOf<Long, IncomeEntity>()
     override suspend fun insertIngested(income: IncomeEntity) = super<IncomeDao>.insertIngested(income)
-    override suspend fun reconcileIngested(income: IncomeEntity, duplicateId: Long?) =
-        super<IncomeDao>.reconcileIngested(income, duplicateId)
+    override suspend fun existsBySmsId(smsId: String) = rows.values.any { it.smsId == smsId }
     override suspend fun insert(income: IncomeEntity): Long {
         val id = rows.size + 1L
         rows[id] = income.copy(id = id)
@@ -28,6 +27,8 @@ internal class RecordingIncomeDao : IncomeDao by unusedQueries<IncomeDao>() {
 
 internal class RecordingExpenses : ExpenseDao by unusedQueries<ExpenseDao>() {
     val rows = mutableListOf<ExpenseEntity>()
+    override suspend fun isArchivedSource(key: String) = false
+    override suspend fun hasArchivedReference(key: String) = false
     override suspend fun insertAllIngested(expenses: List<ExpenseEntity>) =
         super<ExpenseDao>.insertAllIngested(expenses)
     override suspend fun insertIngested(

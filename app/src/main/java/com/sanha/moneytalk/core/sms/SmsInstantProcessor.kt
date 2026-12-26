@@ -74,7 +74,7 @@ class SmsInstantProcessor @Inject constructor(
         private val pendingReconciliationIds = ConcurrentHashMap.newKeySet<String>()
         /** 동시 다발 수신/알림 경로에서 같은 smsId 중복 처리 방지 */
         private val inFlightSmsIds = ConcurrentHashMap.newKeySet<String>()
-        /** 환불 알림/입금 알림 동시 수신 시 같은 금액 수입 저장 구간 직렬화 */
+        /** 같은 금액의 수입 저장 구간 직렬화 */
         private val incomeSemanticLocks = ConcurrentHashMap<Int, Mutex>()
         private val APP_NOTIFICATION_AMOUNT_PATTERN = Regex("""[\d,]+\h*원""")
         private val SAMSUNG_APPROVAL = Regex("""^삼성(?:가족)?[\d*]+승인""")
@@ -220,7 +220,7 @@ class SmsInstantProcessor @Inject constructor(
     ): Result {
         val address = buildAppNotificationAddress(packageName)
 
-        if (isObviouslyNonPaymentAppNotification(body)) {
+        if (CancellationNotice.matches(body) || isObviouslyNonPaymentAppNotification(body)) {
             return Result.Skipped
         }
 
@@ -472,47 +472,16 @@ class SmsInstantProcessor @Inject constructor(
         needsReconciliation: Boolean
     ): Result {
         val restoredDuplicate = findRestoredIncomeDuplicate(entity)
-        val duplicate = findSemanticDuplicateRefundIncome(entity)
         if (DeletedSmsTracker.isDeleted(smsId)) return Result.Skipped
-        val replacedRefundNotice = if (
-            duplicate != null &&
-            RefundIncomeSemanticDedupe.shouldPreferCandidate(entity, duplicate)
-        ) {
-            DeletedSmsTracker.linkSameTransaction(smsId, duplicate.smsId)
-            true
-        } else if (duplicate != null && restoredDuplicate == null) {
-            if (entity.type == "환불" && duplicate.type == "입금") {
-                incomeRepository.markRefundDeposit(duplicate.id)
-            }
-            DeletedSmsTracker.linkSameTransaction(smsId, duplicate.smsId)
-            MoneyTalkLogger.i(
-                "[InstantSMS] 환불 수입 중복 스킵: " +
-                    "${entity.amount}원 existing=${duplicate.id}"
-            )
-            return Result.Skipped
-        } else {
-            false
-        }
-
-        // 알림은 수입 행 ID를 가리키므로 환불 안내를 정본으로 교체해도 ID를 유지한다.
-        val retainedIncome = restoredDuplicate ?: duplicate?.takeIf { replacedRefundNotice }
-        val canonical = RefundIncomeSemanticDedupe.retainRefundType(entity, duplicate ?: retainedIncome)
-        val entityToInsert = retainedIncome?.let { existing ->
-            canonical.copy(
+        val entityToInsert = restoredDuplicate?.let { existing ->
+            entity.copy(
                 id = existing.id,
                 memo = existing.memo,
                 recurringDay = existing.recurringDay,
                 createdAt = existing.createdAt
             )
-        } ?: canonical
-
-        val savedIncomeId = if (replacedRefundNotice && duplicate != null &&
-            duplicate.id > 0L && duplicate.id != entityToInsert.id
-        ) {
-            incomeRepository.reconcileIngested(entityToInsert, duplicate.id)
-        } else {
-            incomeRepository.insertIngested(entityToInsert)
-        } ?: return Result.Skipped
+        } ?: entity
+        val savedIncomeId = incomeRepository.insertIngested(entityToInsert) ?: return Result.Skipped
         markPendingReconciliation(smsId, needsReconciliation = needsReconciliation)
         MoneyTalkLogger.i(
             "[InstantSMS] 수입 저장: " +
@@ -523,7 +492,6 @@ class SmsInstantProcessor @Inject constructor(
         if (
             showUserNotification &&
             restoredDuplicate == null &&
-            !replacedRefundNotice &&
             settingsDataStore.isNotificationEnabled()
         ) {
             notificationManager.showIncomeNotification(
@@ -548,18 +516,6 @@ class SmsInstantProcessor @Inject constructor(
                     existing.dateTime == entity.dateTime &&
                     SmsFilter.normalizeAddress(existing.senderAddress) == senderAddress &&
                     existing.originalSms == originalSms
-            }
-    }
-
-    private suspend fun findSemanticDuplicateRefundIncome(entity: IncomeEntity): IncomeEntity? {
-        val start = maxOf(
-            0L,
-            entity.dateTime - RefundIncomeSemanticDedupe.DEFAULT_WINDOW_MS
-        )
-        val end = entity.dateTime + RefundIncomeSemanticDedupe.DEFAULT_WINDOW_MS
-        return incomeRepository.getIncomesByDateRangeOnce(start, end)
-            .firstOrNull { existing ->
-                RefundIncomeSemanticDedupe.isPotentialDuplicate(entity, existing)
             }
     }
 

@@ -26,7 +26,7 @@ class DepositIngestionTest {
             val id = requireNotNull(dao.insertIngested(first))
             val original = dao.rows.getValue(id).copy(memo = "보존", category = "직접 지정")
             dao.rows[id] = original
-            assertNull(dao.reconcileIngested(second, null))
+            assertNull(dao.insertIngested(second))
             assertEquals(listOf(original), dao.rows.values.toList())
             assertEquals(setOf(second.smsId), DeletedSmsTracker.linkedSources(requireNotNull(first.smsId)))
             assertNull(dao.insertIngested(first))
@@ -50,7 +50,6 @@ class DepositIngestionTest {
             deposit("app:com.kakaobank.channel", receipt, time + 61_000L),
             deposit("app:com.kakaobank.channel", "[카카오뱅크] 입금 500,000원"),
             deposit("15993333", receipt, time + 30_000L),
-            app.copy(type = "환불"),
             app.copy(smsId = null)
         )
         for (other in alternatives) {
@@ -60,6 +59,15 @@ class DepositIngestionTest {
             assertEquals(other.toString(), 2, dao.rows.size)
             assertTrue(DeletedSmsTracker.linkedSources(requireNotNull(sms.smsId)).isEmpty())
         }
+    }
+
+    @Test
+    fun rejectedReceiptsNeverReserveTheIdentityOfAValidDeposit() = runBlocking {
+        val dao = RecordingIncomeDao()
+        assertNull(dao.insertIngested(app.copy(type = "환불")))
+        assertNull(dao.insertIngested(app.copy(originalSms = "입금 취소 500,000원")))
+        assertEquals(1L, dao.insertIngested(app))
+        assertEquals(1, dao.rows.size)
     }
 
     @Test

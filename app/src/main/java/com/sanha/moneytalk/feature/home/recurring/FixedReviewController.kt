@@ -8,7 +8,7 @@ import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.firebase.PlayAiConsent
 import com.sanha.moneytalk.core.recurring.RecurringOptions
 import com.sanha.moneytalk.core.recurring.RecurringSuggestion
-import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import com.sanha.moneytalk.feature.home.data.LunaCategoryRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException

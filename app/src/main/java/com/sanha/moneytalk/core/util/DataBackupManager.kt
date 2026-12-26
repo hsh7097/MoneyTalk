@@ -620,8 +620,7 @@ object DataBackupManager {
                 category = backup.category.orDefaultIfBlank("미분류"),
                 source = backup.source.orEmpty(),
                 refundExpenseSmsId = backup.refundExpenseSmsId,
-                refundReviewDismissed = backup.refundReviewDismissed && backup.type == "환불" &&
-                    backup.refundExpenseSmsId == null,
+                refundReviewDismissed = backup.refundReviewDismissed,
                 memo = backup.memo,
                 createdAt = backup.createdAt ?: System.currentTimeMillis()
             )

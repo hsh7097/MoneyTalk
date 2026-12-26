@@ -44,7 +44,7 @@ class SettingsBackupService @Inject constructor(
 ) {
     suspend fun prepare(filter: ExportFilter, format: ExportFormat, monthStartDay: Int): String {
         var expenses = expenseRepository.getAllExpensesOnce()
-        var incomes = incomeRepository.getAllIncomesOnce()
+        var incomes = if (format == ExportFormat.JSON) incomeRepository.getIncomesForBackup() else incomeRepository.getAllIncomesOnce()
 
         // 필터 적용
         if (filter.includeExpenses) {

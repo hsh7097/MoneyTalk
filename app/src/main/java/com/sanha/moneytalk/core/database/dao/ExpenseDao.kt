@@ -51,14 +51,16 @@ interface ExpenseDao {
         reconcileExisting: Boolean = false,
         keepDuplicateCategory: Boolean = false
     ): ExpenseIngestionResult {
-        if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
+        if (DeletedSmsTracker.isDeleted(expense.smsId) || isArchivedSource(expense.smsId) ||
+            com.sanha.moneytalk.core.sms.CancellationNotice.matches(expense.originalSms)
+        ) return ExpenseIngestionResult.Skipped
         val existing = getExpenseBySmsId(expense.smsId)
             ?: expense.id.takeIf { it > 0L }?.let { getExpenseById(it) }
         if (existing != null) {
-            if (!reconcileExisting) return ExpenseIngestionResult.Skipped
+            if (!reconcileExisting || hasArchivedReference(existing.smsId)) return ExpenseIngestionResult.Skipped
             if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
-            // 명시적으로 연결한 원결제의 금액·날짜·분류는 재파싱으로 되돌리지 않는다.
-            val canonical = if (existing.split != null || existing.transferPeerSmsId != null || hasLinkedRefund(existing.smsId)) {
+            // 정산 또는 이체가 적용된 거래는 재수집으로 덮어쓰지 않는다.
+            val canonical = if (existing.split != null || existing.transferPeerSmsId != null) {
                 existing.copy(
                     smsId = expense.smsId,
                     originalSms = expense.originalSms,
@@ -74,11 +76,10 @@ interface ExpenseDao {
                 )
             }
             update(canonical)
-            if (existing.smsId != expense.smsId) moveRefundLinks(existing.smsId, expense.smsId)
             return ExpenseIngestionResult.Updated(canonical)
         }
 
-        // 먼저 저장한 행과 사용자가 연결해 둔 환불은 유지한다. 양쪽 문자가 재수집돼도 한 건이다.
+        // 같은 출금의 알림과 문자를 두 번 세지 않는다.
         if (KbCheckCardPayments.linkedIds(expense.smsId).any { getExpenseBySmsId(it) != null }) {
             return ExpenseIngestionResult.Skipped
         }
@@ -101,7 +102,9 @@ interface ExpenseDao {
             // 출처의 동일성만 보존한다. Room rollback이 이 연결을 사용자 삭제로 만들지는 않는다.
             DeletedSmsTracker.linkSameTransaction(expense.smsId, duplicate.smsId)
             if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
-            if (duplicate.split != null || duplicate.transferPeerSmsId != null || TransactionSemanticDedupe.isAppGenerated(expense)) {
+            if (duplicate.split != null || duplicate.transferPeerSmsId != null ||
+                TransactionSemanticDedupe.isAppGenerated(expense) || hasArchivedReference(duplicate.smsId)
+            ) {
                 return ExpenseIngestionResult.Skipped
             }
             // 앱 알림 행을 SMS 정본으로 갱신해 ID와 사용자 설정을 보존한다.
@@ -118,7 +121,6 @@ interface ExpenseDao {
                 createdAt = duplicate.createdAt
             )
             insert(canonical)
-            moveRefundLinks(duplicate.smsId, expense.smsId)
             return ExpenseIngestionResult.Updated(canonical)
         }
 
@@ -126,12 +128,12 @@ interface ExpenseDao {
         return ExpenseIngestionResult.Inserted(insert(expense))
     }
 
-    @Query("SELECT EXISTS(SELECT 1 FROM incomes WHERE refundExpenseSmsId = :key)")
-    suspend fun hasLinkedRefund(key: String): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM incomes WHERE smsId = :key AND (type = '환불' OR refundExpenseSmsId IS NOT NULL OR refundReviewDismissed = 1))")
+    suspend fun isArchivedSource(key: String): Boolean
 
-    /** 앱 알림을 문자 정본으로 교체할 때 사용자가 연결한 원결제 키도 같이 변경한다. */
-    @Query("UPDATE incomes SET refundExpenseSmsId = :newKey WHERE refundExpenseSmsId = :oldKey")
-    suspend fun moveRefundLinks(oldKey: String, newKey: String)
+    // 자동 중복 정리가 구백업에서 참조하는 원결제 키를 없애지 않도록 보호한다.
+    @Query("SELECT EXISTS(SELECT 1 FROM incomes WHERE refundExpenseSmsId = :key)")
+    suspend fun hasArchivedReference(key: String): Boolean
 
     /** 배치도 동일한 판정을 사용하되 chunk를 하나의 transaction으로 저장한다. */
     @Transaction
@@ -512,7 +514,7 @@ interface ExpenseDao {
     @Transaction
     suspend fun mergeSourceDuplicate(keep: ExpenseEntity, remove: ExpenseEntity): Boolean {
         if (keep.id == remove.id || getExpenseById(keep.id) != keep || getExpenseById(remove.id) != remove) return false
-        if (remove.split != null || remove.transferPeerSmsId != null || hasLinkedRefund(remove.smsId) || !remove.memo.isNullOrBlank()) return false
+        if (remove.split != null || remove.transferPeerSmsId != null || !remove.memo.isNullOrBlank() || hasArchivedReference(remove.smsId)) return false
         if (!TransactionSemanticDedupe.isSameSmsRedelivery(keep, remove) &&
             !TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(keep, remove)
         ) return false

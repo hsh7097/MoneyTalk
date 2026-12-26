@@ -292,7 +292,7 @@ class ExpenseRepository @Inject constructor(
     suspend fun getDuplicateExpenses(): List<ExpenseEntity> {
         val exactDuplicates = expenseDao.getDuplicateExpenses()
         val sourceDuplicates = findSourceDuplicates(expenseDao.getAllExpensesOnce())
-            .map { it.second }.filterNot { it.split != null || expenseDao.hasLinkedRefund(it.smsId) }
+            .map { it.second }.filterNot { it.split != null }
         return (exactDuplicates + sourceDuplicates).distinctBy { it.id }
     }
 
@@ -307,7 +307,7 @@ class ExpenseRepository @Inject constructor(
         return exactDeleted + sourceDuplicates.count { (keep, remove) -> expenseDao.mergeSourceDuplicate(keep, remove) }
     }
 
-    private fun findSourceDuplicates(expenses: List<ExpenseEntity>): List<Pair<ExpenseEntity, ExpenseEntity>> {
+    private suspend fun findSourceDuplicates(expenses: List<ExpenseEntity>): List<Pair<ExpenseEntity, ExpenseEntity>> {
         val duplicates = mutableMapOf<Long, Pair<ExpenseEntity, ExpenseEntity>>()
         val groupedExpenses = expenses
             .filter { it.id > 0L }
@@ -341,6 +341,7 @@ class ExpenseRepository @Inject constructor(
                     if (!remove.memo.isNullOrBlank() || remove.isFixed != keep.isFixed ||
                         remove.isExcludedFromStats != keep.isExcludedFromStats
                     ) continue
+                    if (remove.split != null || remove.transferPeerSmsId != null || expenseDao.hasArchivedReference(remove.smsId)) continue
                     duplicates[remove.id] = keep to remove
                     if (remove.id == current.id) break
                 }
