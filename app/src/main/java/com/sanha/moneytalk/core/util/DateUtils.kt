@@ -290,14 +290,14 @@ object DateUtils {
                 )
             }
 
-            // 종료일: 이번 달의 (monthStartDay - 1)
+            // 짧은 달에도 다음 회계기간의 보정된 시작일과 하루가 겹치지 않도록 한다.
             val endCal = Calendar.getInstance().apply {
                 clear()
                 set(year, month - 1, 1, 23, 59, 59) // 먼저 DAY=1로 안전하게 설정
                 set(Calendar.MILLISECOND, 999)
                 set(
                     Calendar.DAY_OF_MONTH,
-                    (monthStartDay - 1).coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH))
+                    monthStartDay.coerceAtMost(getActualMaximum(Calendar.DAY_OF_MONTH)) - 1
                 )
             }
 
@@ -326,7 +326,7 @@ object DateUtils {
         // 오늘이 startDay 이상이면 현재 기간은 다음 달 기준
         // 예: startDay=21, today=25 → 기간은 이번달 21 ~ 다음달 20 = getCustomMonthPeriod(nextMonth)
         // 예: startDay=21, today=7  → 기간은 지난달 21 ~ 이번달 20 = getCustomMonthPeriod(currentMonth)
-        return if (today >= monthStartDay) {
+        return if (today >= monthStartDay.coerceAtMost(calendar.getActualMaximum(Calendar.DAY_OF_MONTH))) {
             val nextMonth = if (currentMonth == 12) 1 else currentMonth + 1
             val nextYear = if (currentMonth == 12) currentYear + 1 else currentYear
             getCustomMonthPeriod(nextYear, nextMonth, monthStartDay)

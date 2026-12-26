@@ -1,6 +1,8 @@
 package com.sanha.moneytalk.core.util
 
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * 누적 지출 차트 데이터 빌딩 유틸.
@@ -12,7 +14,8 @@ import com.sanha.moneytalk.core.database.entity.ExpenseEntity
  */
 object CumulativeChartDataBuilder {
 
-    private const val DAY_MS = 24L * 60 * 60 * 1000
+    private fun day(timestamp: Long, zone: ZoneId) =
+        Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate().toEpochDay()
 
     /**
      * 지출 목록을 일별 누적 리스트로 변환.
@@ -20,7 +23,7 @@ object CumulativeChartDataBuilder {
      * @param expenses 해당 월 지출 목록
      * @param monthStart 월 시작 timestamp (ms)
      * @param daysInMonth 해당 월 총 일수
-     * @return index=dayOffset(0-based), value=누적금액. daysInMonth <= 0이면 빈 리스트.
+     * @return 첫 원소는 0이고 이후 1일부터의 일별 누적액. daysInMonth <= 0이면 빈 리스트.
      */
     fun buildDailyCumulative(
         expenses: List<ExpenseEntity>,
@@ -28,8 +31,10 @@ object CumulativeChartDataBuilder {
         daysInMonth: Int
     ): List<Long> {
         if (daysInMonth <= 0) return emptyList()
+        val zone = ZoneId.systemDefault()
+        val first = day(monthStart, zone)
         val dailyMap = expenses.groupBy {
-            ((it.dateTime - monthStart) / DAY_MS).toInt().coerceIn(0, daysInMonth - 1)
+            (day(it.dateTime, zone) - first).toInt().coerceIn(0, daysInMonth - 1)
         }.mapValues { (_, items) -> items.sumOf { it.spendingAmount.toLong() } }
 
         // 첫 포인트는 0원 (월 시작 시점) → 그래프가 0에서 시작
@@ -74,7 +79,8 @@ object CumulativeChartDataBuilder {
             m -= 1
             if (m < 1) { m = 12; y -= 1 }
             val (s, e) = DateUtils.getCustomMonthPeriod(y, m, monthStartDay)
-            val days = ((e - s) / DAY_MS).toInt() + 1
+            val zone = ZoneId.systemDefault()
+            val days = (day(e, zone) - day(s, zone)).toInt() + 1
             val exps = getExpensesByDateRange(s, e)
             // n개월 모두 데이터가 있어야 평균 노출 → 하나라도 비면 즉시 빈 리스트 반환
             if (exps.isEmpty()) return emptyList()
