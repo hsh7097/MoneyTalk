@@ -4,7 +4,7 @@ package com.sanha.moneytalk.core.sms
  * 금융 앱 알림 본문을 지출/수입 후보로 분류한다.
  *
  * 입금 알림에는 "출금계좌"처럼 출금 키워드가 함께 들어오는 경우가 있어
- * 취소/입금 계열을 일반 결제 힌트보다 먼저 판단한다.
+ * 취소 통지는 건너뛰고 실제 입금을 결제 힌트보다 먼저 판단한다.
  */
 object AppNotificationTypeClassifier {
 
@@ -23,15 +23,7 @@ object AppNotificationTypeClassifier {
         if (SmsNonTransactionNoticeFilter.isNonTransactionNotice(body)) {
             return SmsType.SKIP
         }
-        when (RefundSmsPolicy.status(body)) {
-            RefundSmsPolicy.Status.REJECTED, RefundSmsPolicy.Status.PENDING -> return SmsType.SKIP
-            RefundSmsPolicy.Status.CONFIRMED -> return if (IncomeAmountParser.extract(body) > 0) {
-                SmsType.INCOME
-            } else {
-                SmsType.SKIP
-            }
-            RefundSmsPolicy.Status.NONE -> Unit
-        }
+        if (CancellationNotice.matches(body)) return SmsType.SKIP
         TransactionMessagePolicy.transferType(body)?.let { return it }
         if (incomeHints.any { body.contains(it, ignoreCase = true) }) {
             return SmsType.INCOME

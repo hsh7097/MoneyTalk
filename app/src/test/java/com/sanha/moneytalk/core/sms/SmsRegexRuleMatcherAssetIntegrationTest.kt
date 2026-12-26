@@ -15,7 +15,7 @@ import com.sanha.moneytalk.core.database.entity.SmsChannelProbeLogEntity
 import com.sanha.moneytalk.core.database.entity.SmsBlockedSenderEntity
 import com.sanha.moneytalk.core.database.entity.SmsPatternEntity
 import com.sanha.moneytalk.core.database.entity.SmsRegexRuleEntity
-import com.sanha.moneytalk.core.refund.earnedIncome
+import com.sanha.moneytalk.core.database.entity.earnedIncome
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -150,7 +150,7 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
             "15881688" to "KB국민체크1234 해외승인\n홍*동님\n19.95(USD) 12/20 12:34\nEXAMPLE SHOP\n누적 123,450원"
         ).mapIndexed { index, (sender, body) -> SmsInput.fromInbox(sender, body, sampleTimestamp() + index * 60_000L, 0) }
         val result = coordinator(blockedSenders(), extractor).process(input)
-        assertEquals(8, result.stats.skipped)
+        assertEquals(9, result.stats.skipped)
         assertEquals(0, result.stats.fallbackToPipelineCount)
         assertEquals(0, extractor.representativeCalls + extractor.regexCalls + extractor.batchCalls)
         val expenses = RecordingExpenses()
@@ -168,9 +168,9 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
                 )
             )
         }
-        assertEquals(input.slice(1..3).map { it.id }, incomes.rows.values.map { it.smsId })
+        assertEquals(input.slice(1..2).map { it.id }, incomes.rows.values.map { it.smsId })
         assertEquals(
-            listOf("송금" to 500_000, "입금" to 25_000, "환불" to 50_000),
+            listOf("송금" to 500_000, "입금" to 25_000),
             incomes.rows.values.map { it.type to it.amount }
         )
         assertEquals(525_000, incomes.rows.values.earnedIncome())
@@ -698,7 +698,7 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
         val incomeFilter = SmsIncomeFilter()
         val approved = "[Web발신]\nKB국민카드1234승인\n홍*동님\n12,300원 일시불\n04/24 13:45\n테스트상점\n누적100,000원"
         val cancelled = approved.replace("승인", "승인취소")
-        assertEquals(SmsType.INCOME, incomeFilter.classify(cancelled).first)
+        assertEquals(SmsType.SKIP, incomeFilter.classify(cancelled).first)
         val matcher = createMatcher(FakeSmsRegexRuleDao(loadAssetRules()))
         val result = runSuspend {
             matcher.matchPaymentCandidates(listOf(SmsInput("cancelled-operation", cancelled, "15881688", sampleTimestamp())))

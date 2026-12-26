@@ -58,30 +58,30 @@ class AppNotificationTypeClassifierTest {
     }
 
     @Test
-    fun `cancel notification is income`() {
+    fun `cancel notification is skipped`() {
         val body = "출금취소 5,000원"
 
         val type = AppNotificationTypeClassifier.classify(body)
 
-        assertEquals(SmsType.INCOME, type)
+        assertEquals(SmsType.SKIP, type)
     }
 
     @Test
-    fun `spaced payment cancel notification is income`() {
+    fun `spaced payment cancel notification is skipped`() {
         val body = "14,500원 결제 취소 KB국민체크 | 구글페이먼트코리아(일시불)"
 
         val type = AppNotificationTypeClassifier.classify(body)
 
-        assertEquals(SmsType.INCOME, type)
+        assertEquals(SmsType.SKIP, type)
     }
 
     @Test
-    fun `standalone card cancel notification is income`() {
+    fun `standalone card cancel notification is skipped`() {
         val body = "현대카드 MX Black 취소 하*현 27,000원 일시불 06/28 11:51 주식회사위대"
 
         val type = AppNotificationTypeClassifier.classify(body)
 
-        assertEquals(SmsType.INCOME, type)
+        assertEquals(SmsType.SKIP, type)
     }
 
     @Test

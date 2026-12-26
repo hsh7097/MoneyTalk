@@ -20,7 +20,7 @@ import javax.inject.Singleton
  * 1. shouldSkip: 빈 SMS, 130자 초과, 제외 키워드 → SKIP
  * 2. 금융기관 키워드 없음 → SKIP
  * 3. 금액 패턴 없음 → SKIP
- * 4. 취소 키워드 → INCOME (출금취소 = 돈 돌아옴)
+ * 4. 거래 취소 통지 → SKIP
  * 5. 카드대금 실제 출금 → PAYMENT (저장 후 통계 제외)
  * 6. 수입 제외 키워드 → SKIP (자동이체출금, 출금예정 등 안내성 문구)
  * 7. 명확한 수입 키워드 → INCOME
@@ -93,7 +93,6 @@ class SmsIncomeFilter @Inject constructor() {
         "입금", "이체입금", "급여", "월급", "보너스", "상여",
         "환급", "정산", "송금", "받으셨습니다", "입금되었습니다",
         "자동이체입금", "무통장입금", "계좌입금",
-        "출금취소"  // 출금 취소 = 돈이 돌아옴 → 수입
     )
 
     /** 결제 키워드보다 먼저 볼 수 있는 명확한 수입 키워드 */
@@ -163,7 +162,7 @@ class SmsIncomeFilter @Inject constructor() {
         // 1. 기본 필터
         if (body.isBlank()) return SmsType.SKIP to "blank"
         if (body.length > MAX_SMS_LENGTH) return SmsType.SKIP to "tooLong(${body.length})"
-
+        if (CancellationNotice.matches(body)) return SmsType.SKIP to "cancelledTransaction"
         val bodyLower = body.lowercase()
 
         if (SmsNonTransactionNoticeFilter.isNonTransactionNotice(body)) {
@@ -181,14 +180,9 @@ class SmsIncomeFilter @Inject constructor() {
             return SmsType.PAYMENT to "cardBillDebit"
         }
 
-        val status = RefundSmsPolicy.status(body)
-        if (status == RefundSmsPolicy.Status.PENDING) return SmsType.SKIP to "refundPending"
-        if (status == RefundSmsPolicy.Status.REJECTED) return SmsType.SKIP to "refundRejected"
-
         val matchedExclude = excludeKeywords.firstOrNull {
             bodyLower.contains(it) &&
-                !(it == "결제금액" && PaymentAmountPolicy.isWonPaymentLabel(body)) &&
-                !(status == RefundSmsPolicy.Status.CONFIRMED && (it == "결제금액" || it.endsWith("대금")))
+                !(it == "결제금액" && PaymentAmountPolicy.isWonPaymentLabel(body))
         }
         if (matchedExclude != null) return SmsType.SKIP to "excludeKw[$matchedExclude]"
 
@@ -202,12 +196,6 @@ class SmsIncomeFilter @Inject constructor() {
         val hasAmount = AMOUNT_PATTERN_WITH_WON.containsMatchIn(body) ||
             IncomeAmountParser.hasAmountLine(body) || PaymentAmountPolicy.confirmedWon(body) != null
         if (!hasAmount) return SmsType.SKIP to "noAmount"
-
-        // 4. 취소 → 수입 (결제 키워드보다 우선)
-        if (status == RefundSmsPolicy.Status.CONFIRMED) {
-            return if (IncomeAmountParser.extract(body) > 0) SmsType.INCOME to "cancel"
-            else SmsType.SKIP to "refundAmountUnknown"
-        }
 
         // 5. 수입 제외 키워드 (자동이체 출금 안내 등)
         // 결제 키워드("출금")와 겹치는 안내성 문구를 먼저 제외하여 오분류 방지
@@ -261,7 +249,6 @@ class SmsIncomeFilter @Inject constructor() {
                 SmsType.SKIP -> skipped.add(sms)
             }
         }
-
 
         return Triple(payments, incomes, skipped)
     }

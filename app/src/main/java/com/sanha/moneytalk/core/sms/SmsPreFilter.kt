@@ -84,8 +84,7 @@ class SmsPreFilter @Inject constructor() {
          * 이 키워드가 하나라도 있으면 비결제 키워드 필터를 스킵 → SmsIncomeFilter에서 정확히 분류.
          */
         private val INCOME_PROTECTION_KEYWORDS = listOf(
-            "입금", "급여", "월급", "환급", "환불", "송금", "정산", "지급",
-            "출금취소", "승인취소", "결제취소", "출금 취소", "승인 취소", "결제 취소", "취소"
+            "입금", "급여", "월급", "환급", "송금", "정산", "지급"
         )
 
         private val HIGH_CONFIDENCE_NON_PAYMENT_PATTERNS = listOf(
@@ -129,8 +128,8 @@ class SmsPreFilter @Inject constructor() {
             "승인", "결제", "출금", "이체",
             "원", "USD", "JPY", "EUR",
             "카드", "체크", "CMS",
-            // 입금/수입/취소 키워드 (SmsIncomeFilter로 전달되어야 함)
-            "입금", "급여", "월급", "송금", "환급", "정산", "잔액", "취소"
+            // 실제 입금과 수입은 SmsIncomeFilter에서 판정한다.
+            "입금", "급여", "월급", "송금", "환급", "정산", "잔액"
         )
 
         /** SMS 최대 길이 (130자 초과 = 결제 SMS 가능성 낮음) */
@@ -180,7 +179,7 @@ class SmsPreFilter @Inject constructor() {
      * @return true = 비결제 (필터링 대상)
      */
     internal fun isObviouslyNonPayment(body: String): Boolean {
-        if (isHighConfidenceNonPayment(body)) return true
+        if (CancellationNotice.matches(body) || isHighConfidenceNonPayment(body)) return true
         if (SmsNonTransactionNoticeFilter.isNonTransactionNotice(body)) return true
 
         val lowerBody = body.lowercase()

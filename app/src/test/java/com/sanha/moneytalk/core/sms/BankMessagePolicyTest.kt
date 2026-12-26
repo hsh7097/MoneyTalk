@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Calendar
 
 class BankMessagePolicyTest {
     private val preFilter = SmsPreFilter()
@@ -55,12 +54,12 @@ class BankMessagePolicyTest {
     }
 
     @Test
-    fun kbBankBareAmountsAcceptOnlyExplicitTransactionLines() {
+    fun kbBankBareCancellationAmountsNeverBecomeIncome() {
         val header = "[KB]12/14 14:15\n123456**789\n"
         for (line in listOf("출금취소 8,900", "출금 취소：8,900", "출금취소\n8,900", "출금취소\n+8900")) {
             val body = header + line + "\n잔액1,783,454"
-            assertEquals(body, SmsType.INCOME, filter.classify(body).first)
-            assertEquals(8_900, SmsIncomeParser.extractIncomeAmount(body))
+            assertEquals(body, SmsType.SKIP, filter.classify(body).first)
+            assertEquals(0, SmsIncomeParser.extractIncomeAmount(body))
         }
         assertEquals(0, SmsIncomeParser.extractIncomeAmount(header + "출금취소\n잔액 8,900"))
         assertEquals(0, SmsIncomeParser.extractIncomeAmount(header + "출금취소\n원승인 8,900"))
@@ -68,7 +67,7 @@ class BankMessagePolicyTest {
     }
 
     @Test
-    fun preferTransactionAmountToOriginalOrBalance() {
+    fun amountsInCancellationMessagesDoNotBecomeDeposits() {
         mapOf(
             "원승인 30,000원 부분취소 5,000원" to 5_000,
             "부분 취소 5,000 원 원승인 30,000원" to 5_000,
@@ -85,14 +84,11 @@ class BankMessagePolicyTest {
             "취소 완료 잔액 87,700원" to 0,
             "취소 완료\n잔액\n87,700" to 0,
             "취소 완료 누적 88,000원" to 0
-        ).forEach { (detail, amount) ->
+        ).keys.forEach { detail ->
             val body = "[KB국민카드] 12/14 16:32 예시상점 $detail"
-            assertEquals(detail, amount, SmsIncomeParser.extractIncomeAmount(body))
-            if (amount > 0) {
-                assertFalse(detail, preFilter.isObviouslyNonPayment(body))
-                assertEquals(detail, SmsType.INCOME, filter.classify(body).first)
-                assertEquals(detail, "환불", SmsIncomeParser.extractIncomeType(body))
-            }
+            assertEquals(detail, 0, SmsIncomeParser.extractIncomeAmount(body))
+            assertTrue(detail, preFilter.isObviouslyNonPayment(body))
+            assertEquals(detail, SmsType.SKIP, filter.classify(body).first)
         }
         val deposit = "[카카오뱅크] 12/14 17:37 입금 32,000 원 달빛서점 잔액 243,000원"
         assertEquals(32_000, SmsIncomeParser.extractIncomeAmount(deposit))
@@ -101,63 +97,34 @@ class BankMessagePolicyTest {
     }
 
     @Test
-    fun explicitMerchantCancellationDepositIsNotDiscarded() {
+    fun explicitMerchantCancellationDepositIsSkipped() {
         val body = "[KB] 12/14 12:12 가맹점이용취소 입금 4,800원 잔액 15,000원"
-        assertFalse(SmsPreFilter().isObviouslyNonPayment(body))
-        assertEquals(SmsType.INCOME, SmsIncomeFilter().classify(body).first)
-        assertEquals(4_800, SmsIncomeParser.extractIncomeAmount(body))
-        assertEquals("환불", SmsIncomeParser.extractIncomeType(body))
+        assertTrue(SmsPreFilter().isObviouslyNonPayment(body))
+        assertEquals(SmsType.SKIP, SmsIncomeFilter().classify(body).first)
+        assertEquals(0, SmsIncomeParser.extractIncomeAmount(body))
         assertEquals(SmsType.SKIP, SmsIncomeFilter().classify("$body 입금 예정").first)
     }
 
     @Test
-    fun kbCheckingRefundKeepsTheStoreBeforeTheWithdrawalLabel() {
+    fun kbCheckingReversalSkipsBothStoreFormats() {
         val body = "[Web발신]\n[KB]12/15 10:28\n123456**789\n동네문구점\n체크카드출금\n출금취소\n3,460\n잔액2,092,000"
-        assertEquals("동네문구점", SmsIncomeParser.extractIncomeSource(body))
-        assertEquals(3_460, SmsIncomeParser.extractIncomeAmount(body))
+        assertEquals(0, SmsIncomeParser.extractIncomeAmount(body))
         val spaced = body.replace("동네문구점", "동네 문구점").replace("\n", "\r\n")
-        assertEquals("동네 문구점", SmsIncomeParser.extractIncomeSource(spaced))
+        assertEquals(SmsType.SKIP, filter.classify(spaced).first)
     }
 
     @Test
-    fun kbCheckingRefundWithoutClearStoreLeavesSourceEmpty() {
-        val header = "[KB]12/15 10:28\n123456**789\n"
-        val tail = "체크카드출금\n출금취소\n3,460\n잔액2,092,000"
-        for (line in listOf("", "홍*동님\n", "잔액 15,000원\n", "고객명\n", "999999**000\n", "12/15 10:28\n")) {
-            assertEquals("", SmsIncomeParser.extractIncomeSource(header + line + tail))
-        }
-    }
-
-    @Test
-    fun refundMerchantDoesNotUsePersonalNamesOrBalances() {
-        mapOf(
-            "[카카오뱅크] 카드결제취소\n홍*동(1234)\n12/14 13:58\n12,300원\n달빛 상점\n잔액 18,000원" to "달빛 상점",
-            "KB국민카드 12/14 16:32 푸른서점 원승인 30,000원 부분취소 5,000원" to "푸른서점",
-            "[KB국민카드] 1234 홍*동님 예시상점 11월28일 이용건 12월02일 취소 완료(-15,990원)" to "예시상점",
-            "KB국민카드 12/14 16:20 바다문구 9,900원 승인취소" to "바다문구",
-            "[KB]12/14 15:13\n123456**789\n출금취소\n8,900\n잔액1,089,354" to "",
-            "[카카오뱅크] 카드결제취소\n12,300원\n홍*동님\n잔액 87,700원" to "",
-            "[카카오뱅크] 카드결제취소\n12,300원\n잔액 87,700원" to ""
-        ).forEach { (body, source) -> assertEquals(source, SmsIncomeParser.extractIncomeSource(body)) }
-    }
-
-    @Test
-    fun cancellationUsesCompletionDateInBothSpellingsAndAcrossYears() {
-        val timestamp = Calendar.getInstance().apply {
-            clear()
-            set(2026, Calendar.JANUARY, 5, 19, 12)
-        }.timeInMillis
+    fun cancellationNoticesInBothSpellingsAndAcrossYearsAreSkipped() {
         listOf(
             "12월28일 이용건 01월02일 취소완료" to "2026-01-02 19:12",
             "12월28일 이용건 01월02일 취소 완료" to "2026-01-02 19:12",
             "12/28 이용건 01/02 취소완료" to "2026-01-02 19:12",
             "12/28 03:01 이용건 01/02 16:20 취소 완료" to "2026-01-02 16:20",
             "12/28 이용건 12/31 취소완료" to "2025-12-31 19:12"
-        ).forEach { (detail, date) ->
-            val body = "[KB국민카드] 1234 홍*동님 예시상점 $detail(-15,990원)"
-            assertEquals(detail, SmsType.INCOME, filter.classify(body).first)
-            assertEquals(detail, 15_990, SmsIncomeParser.extractIncomeAmount(body))
-            assertEquals(detail, date, SmsIncomeParser.extractDateTime(body, timestamp))
+        ).forEach { (detail, _) ->
+            val body = "[KB국민카드] 1234 예시상점 $detail(-15,990원)"
+            assertEquals(detail, SmsType.SKIP, filter.classify(body).first)
+            assertEquals(detail, 0, SmsIncomeParser.extractIncomeAmount(body))
         }
     }
 

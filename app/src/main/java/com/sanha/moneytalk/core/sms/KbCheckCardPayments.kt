@@ -28,7 +28,7 @@ internal object KbCheckCardPayments {
 
     private fun proof(sender: String, body: String, amount: Int, store: String, time: Long): Proof? {
         val bank = bankSide(sender) ?: return null
-        if (amount <= 0 || store.isBlank() || RefundSmsPolicy.status(body) != RefundSmsPolicy.Status.NONE) return null
+        if (amount <= 0 || store.isBlank() || CancellationNotice.matches(body)) return null
         if (bank) {
             if (!body.contains("[KB]") || !withdrawal.containsMatchIn(body)) return null
         } else if (!card.containsMatchIn(body) || !(body.contains("승인") || body.contains("사용"))) return null

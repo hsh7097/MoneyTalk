@@ -3,7 +3,7 @@ package com.sanha.moneytalk.core.sms
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import kotlin.math.abs
 
-/** 문자와 금융 앱이 각각 알린 일반 입금만 대조한다. 환불·수동 입력·동일 채널은 별도 처리한다. */
+/** 일반 입금의 문자와 금융 앱 알림을 대조한다. */
 internal object DepositDedupe {
     private val balance = Regex("""(?:잔액|잔고)\s*[:：]?\s*([+-]?\d[\d,]*)(?![\d.])""")
     private val account = Regex("""(?:통장|계좌)\h*\((\d{3,6})\)|(?<!\d)(\d{2,6}\*+\d{2,6})(?!\d)""")
@@ -11,7 +11,7 @@ internal object DepositDedupe {
 
     fun isDeposit(row: IncomeEntity): Boolean =
         row.type == "입금" && !row.smsId.isNullOrBlank() && row.senderAddress.isNotBlank() &&
-            row.originalSms?.contains("입금") == true && !RefundIncomeSemanticDedupe.isRefundNotice(row)
+            row.originalSms?.contains("입금") == true && !CancellationNotice.matches(row.originalSms)
 
     fun find(row: IncomeEntity, candidates: List<IncomeEntity>): IncomeEntity? {
         val id = row.smsId ?: return null

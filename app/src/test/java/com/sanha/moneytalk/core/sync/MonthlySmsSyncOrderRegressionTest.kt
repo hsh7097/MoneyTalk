@@ -27,7 +27,7 @@ class MonthlySmsSyncOrderRegressionTest {
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.KOREA)
 
     @Test
-    fun `month sync includes next-month received refund for target month only`() {
+    fun nextMonthCancellationDoesNotAffectOriginalMonth() {
         val targetMonth = YearMonth(2025, 12)
         val nextMonth = targetMonth.next()
         val normalPayment = SmsInput(
@@ -55,11 +55,7 @@ class MonthlySmsSyncOrderRegressionTest {
             .filter { it.transactionTime in targetMonth.range.first..targetMonth.range.second }
             .associateBy { it.smsId }
 
-        assertEquals(setOf(normalPayment.id, refundReceivedNextMonth.id), saved.keys)
-        assertEquals(
-            timestamp(2025, 12, 31, 23, 50),
-            saved.getValue(refundReceivedNextMonth.id).transactionTime
-        )
+        assertEquals(setOf(normalPayment.id), saved.keys)
     }
 
     @Test
@@ -72,7 +68,7 @@ class MonthlySmsSyncOrderRegressionTest {
             .eachCount()
 
         assertTrue("검증 월 목록은 최소 2025년 1월부터 현재월까지 포함해야 함", months.size >= 12)
-        assertTrue("연말/연초 환불 fixture가 포함되어야 함", fixtures.any { it.id == "refund-2026-01-for-2025-12" })
+        assertTrue("연말/연초 입금 fixture가 포함되어야 함", fixtures.any { it.id == "deposit-2026-01-for-2025-12" })
 
         val orders = buildOrders(months)
         assertEquals("요청한 재귀 검증 횟수", 10, orders.size)
@@ -232,12 +228,12 @@ class MonthlySmsSyncOrderRegressionTest {
             val receivedTime = timestamp(month.year, month.month, 2, 0, 5)
             val transactionTime = timestamp(previousMonth.year, previousMonth.month, previousMonth.lastDay, 23, 50)
             fixtures += SmsFixture(
-                id = "refund-${month.key}-for-${previousMonth.key}",
+                id = "deposit-${month.key}-for-${previousMonth.key}",
                 sms = SmsInput(
-                    id = "refund-${month.key}-for-${previousMonth.key}",
+                    id = "deposit-${month.key}-for-${previousMonth.key}",
                     address = "1588-0000",
                     date = receivedTime,
-                    body = "[KB]${previousMonth.month.twoDigits()}/${previousMonth.lastDay.twoDigits()} 23:50\n출금취소\n10,000원"
+                    body = "[KB]${previousMonth.month.twoDigits()}/${previousMonth.lastDay.twoDigits()} 23:50\n입금\n10,000원"
                 ),
                 expectedType = SmsType.INCOME,
                 expectedTransactionTime = transactionTime

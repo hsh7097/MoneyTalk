@@ -89,7 +89,7 @@ class SmsReaderV2Test {
         val receipt = "신한카드 승인 12,300원 일시불 10/02 15:30 샘플약국"
         for ((title, expected) in mapOf(
             "카드 승인" to SmsType.PAYMENT, "카드 승인 거절" to SmsType.SKIP,
-            "승인취소" to SmsType.INCOME, "승인취소 처리 중" to SmsType.SKIP
+            "승인취소" to SmsType.SKIP, "승인취소 처리 중" to SmsType.SKIP
         )) {
             val raw = JsonObject().apply {
                 addProperty("title", title)
@@ -100,7 +100,7 @@ class SmsReaderV2Test {
             }
             val body = reader.extractRcsText(raw.toString())
             assertEquals(title, expected, SmsIncomeFilter().classify(body).first)
-            if (expected == SmsType.INCOME) assertEquals(12_300, SmsIncomeParser.extractIncomeAmount(body))
+            if ("취소" in title) assertEquals(0, SmsIncomeParser.extractIncomeAmount(body))
         }
     }
 

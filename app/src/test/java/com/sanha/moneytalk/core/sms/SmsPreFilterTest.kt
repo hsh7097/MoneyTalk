@@ -83,10 +83,10 @@ class SmsPreFilterTest {
     }
 
     @Test
-    fun `standalone card cancel is kept for income classification`() {
+    fun `standalone card cancel is excluded even with a payment amount`() {
         val body = "[Web발신]\n현대카드 MX Black 취소 하*현\n27,000원 일시불\n06/28 11:51\n주식회사위대"
 
-        assertFalse(preFilter.isObviouslyNonPayment(body))
+        assertTrue(preFilter.isObviouslyNonPayment(body))
         assertFalse(preFilter.lacksPaymentRequirements(body))
     }
 

@@ -138,9 +138,9 @@ class TransactionMessagePolicyTest {
         val bill = "[국민은행] 12/21 11:00 카드대금 500,000원 출금"
         assertFalse(StatsExclusionClassifier.isCardBillDebitText(bill + "실패"))
         assertFalse(StatsExclusionClassifier.isCardBillDebitText(bill + "취소"))
-        assertTransaction(bill + "취소", SmsType.INCOME)
-        assertEquals("환불", SmsIncomeParser.extractIncomeType(bill + "취소"))
-        assertEquals(500_000, SmsIncomeParser.extractIncomeAmount(bill + "취소"))
+        assertEquals(SmsType.SKIP, filter.classify(bill + "취소").first)
+        assertEquals(SmsType.SKIP, AppNotificationTypeClassifier.classify(bill + "취소"))
+        assertEquals(0, SmsIncomeParser.extractIncomeAmount(bill + "취소"))
         assertTransaction(bill + " 완료", SmsType.PAYMENT)
         assertTrue(StatsExclusionClassifier.isCardBillDebitText(bill + " 완료"))
         filter.setUserExcludeKeywords(setOf("국민은행"))
@@ -167,13 +167,12 @@ class TransactionMessagePolicyTest {
     }
 
     @Test
-    fun incomingTransfersRefundsAndRealDepositsKeepTheirDirection() {
+    fun incomingTransfersAndRealDepositsKeepTheirDirection() {
         for (body in listOf(
             "[토스뱅크] 테스트님에게서 500,000원 송금받음",
             "[토스뱅크] 테스트님으로부터 500,000원 송금 받았습니다",
             "[우리은행] 12/21 입금 500,000원 출금계좌 테스트",
             "[신한은행] 12/21 입금 500,000원 처리 완료",
-            "[KB국민카드] 원승인 600,000원 부분취소 500,000원"
         )) {
             assertTransaction(body, SmsType.INCOME)
             assertEquals(body, 500_000, SmsIncomeParser.extractIncomeAmount(body))

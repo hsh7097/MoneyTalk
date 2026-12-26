@@ -78,13 +78,13 @@ class SmsIncomeFilterTest {
     }
 
     @Test
-    fun `completed card cancellation is retained for reconciliation`() {
+    fun `completed card cancellation is skipped before reconciliation`() {
         val body = "[KB국민카드] 6310 하*현님 쿠팡(쿠페이)-쿠 01월28일 이용건 02월02일 취소완료(-15,990원)"
 
         val (type, reason) = filter.classify(body)
 
-        assertEquals(SmsType.INCOME, type)
-        assertEquals("cancel", reason)
+        assertEquals(SmsType.SKIP, type)
+        assertEquals("cancelledTransaction", reason)
     }
 
     @Test
@@ -108,38 +108,38 @@ class SmsIncomeFilterTest {
     }
 
     @Test
-    fun `real bonuses deposits and cancellations still take the income path`() {
+    fun `bonuses and deposits remain income while cancellation is skipped`() {
         val samples = listOf(
             "KB국민은행 상여금 300,000원 출금계좌 1234",
             "[카카오뱅크]\n보너스 입금 20,000원\n출금 10,000원\n잔액 300,000원",
-            "KB국민체크1234 승인취소 21,050원 가상여울식당"
         )
 
         samples.forEach { assertEquals(SmsType.INCOME, filter.classify(it).first) }
+        assertEquals(SmsType.SKIP, filter.classify("KB국민체크1234 승인취소 21,050원 가상여울식당").first)
     }
 
     @Test
-    fun `spaced payment cancel is classified as income`() {
+    fun `spaced payment cancel is skipped`() {
         val body = "14,500원 결제 취소 KB국민체크 | 구글페이먼트코리아(일시불)"
 
         val (type, reason) = filter.classify(body)
 
-        assertEquals(SmsType.INCOME, type)
-        assertEquals("cancel", reason)
+        assertEquals(SmsType.SKIP, type)
+        assertEquals("cancelledTransaction", reason)
     }
 
     @Test
-    fun `standalone card cancel is classified as income`() {
+    fun `standalone card cancel is skipped`() {
         val body = "[Web발신]\n현대카드 MX Black 취소 하*현\n27,000원 일시불\n06/28 11:51\n주식회사위대"
 
         val (type, reason) = filter.classify(body)
 
-        assertEquals(SmsType.INCOME, type)
-        assertEquals("cancel", reason)
+        assertEquals(SmsType.SKIP, type)
+        assertEquals("cancelledTransaction", reason)
     }
 
     @Test
-    fun `rtdb cancellation structures are classified as income`() {
+    fun `rtdb cancellation structures are skipped`() {
         val samples = listOf(
             "[Web발신]\n스마일카드 취소\n홍*길\n26,800원 일시불\n12/16 14:29\n온라인몰\n누적100,000원",
             "[Web발신]\n[삼성카드]취소\n10/29거래 2건\n가맹점\n-2,219,800원\n6개월",
@@ -149,8 +149,8 @@ class SmsIncomeFilterTest {
         samples.forEach { body ->
             val (type, reason) = filter.classify(body)
 
-            assertEquals("cancellation type: $body", SmsType.INCOME, type)
-            assertEquals("cancellation reason: $body", "cancel", reason)
+            assertEquals("cancellation type: $body", SmsType.SKIP, type)
+            assertEquals("cancellation reason: $body", "cancelledTransaction", reason)
         }
     }
 
