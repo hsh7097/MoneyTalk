@@ -1,15 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="history_refund_net">Net spending −%s</string>
     <string name="chart_axis_thousand">K</string>
     <string name="history_all_results">All dates · Results (%d)</string>
     <string name="history_filter_results">All dates · Filtered results (%d)</string>
     <string name="history_search_kakao">KakaoBank</string>
     <string name="history_search_kb_bank">KB Bank</string>
     <string name="history_search_kb_card">KB Card</string>
-    <string name="history_month_refund">%s in linked refunds deducted</string>
-    <string name="history_refund_link">Check refunds</string>
-    <string name="history_linked_payment">Fully refunded</string>
-    <string name="history_partial_payment">Partially refunded %s</string>
-    <string name="history_refund_plain">Refund</string>
 </resources>

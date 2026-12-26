@@ -19,7 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-enum class SmsReviewKind { PAYMENT, INCOME, REFUND, PENDING, REJECTED, UNRESOLVED }
+enum class SmsReviewKind { PAYMENT, INCOME, UNRESOLVED }
 
 data class SmsReviewItem(
     val input: SmsInput,
@@ -32,7 +32,7 @@ data class SmsReviewItem(
     val queued: Boolean = false
 ) {
     val canSave: Boolean get() = amount > 0 && kind in setOf(
-        SmsReviewKind.PAYMENT, SmsReviewKind.INCOME, SmsReviewKind.REFUND
+        SmsReviewKind.PAYMENT, SmsReviewKind.INCOME
     )
 }
 
@@ -76,7 +76,7 @@ class SmsReviewService @Inject constructor(
         val known = snapshot.incomes.groupByTo(mutableMapOf()) { it.amount }
         for (sms in newItems) {
             currentCoroutineContext().ensureActive()
-            val (type, reason) = incomeFilter.classify(sms.body, sms.address)
+            val (type, _) = incomeFilter.classify(sms.body, sms.address)
             when (type) {
                 SmsType.PAYMENT -> payments += sms
                 SmsType.INCOME -> {
@@ -96,28 +96,10 @@ class SmsReviewService @Inject constructor(
                         sameAmount.remove(sameDeposit)
                         continue
                     }
-                    val duplicate = sameAmount.firstOrNull { RefundIncomeSemanticDedupe.isPotentialDuplicate(parsed, it) }
-                    if (duplicate != null) {
-                        // 화면을 열기만 해서는 영구 출처 연결을 남기지 않는다. 이번 대조에서만 짝을 소진한다.
-                        if (SmsFilter.bankSender(parsed.senderAddress) != SmsFilter.bankSender(duplicate.senderAddress)) {
-                            sameAmount.remove(duplicate)
-                        }
-                        continue
-                    }
                     sameAmount += parsed
-                    val kind = if (incomeType == "환불") SmsReviewKind.REFUND else SmsReviewKind.INCOME
-                    candidates += SmsReviewItem(sms, kind, epoch, amount, source, date)
+                    candidates += SmsReviewItem(sms, SmsReviewKind.INCOME, epoch, amount, source, date)
                 }
-                SmsType.SKIP -> {
-                    if (!isSupportedBank(sms)) continue
-                    val kind = when (reason) {
-                        "refundPending" -> SmsReviewKind.PENDING
-                        "refundRejected" -> SmsReviewKind.REJECTED
-                        "refundAmountUnknown" -> SmsReviewKind.UNRESOLVED
-                        else -> continue
-                    }
-                    candidates += SmsReviewItem(sms, kind, epoch)
-                }
+                SmsType.SKIP -> continue
             }
         }
         val parsed = matcher.previewPaymentCandidates(payments)

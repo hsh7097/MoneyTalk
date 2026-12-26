@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="analysis_changes">What changed?</string>
+    <string name="analysis_no_changes">The amounts by category are unchanged.</string>
+    <string name="analysis_more_changes">View all comparisons (%d)</string>
+    <string name="analysis_fewer_changes">Show top changes</string>
+    <string name="analysis_unchanged">No change</string>
+    <string name="analysis_previous">Last month</string>
+    <string name="analysis_current">This month</string>
+    <string name="analysis_difference_up">+%s</string>
+    <string name="analysis_difference_down">−%s</string>
+    <string name="analysis_same_spend">Spending matches the same period last month</string>
+    <string name="analysis_day">Day %d</string>
+    <string name="analysis_short_period">%1$s–%2$s</string>
+    <string name="analysis_period_detail">All %s entries</string>
+    <string name="analysis_month_day">%1$d/%2$d</string>
+    <string name="analysis_previous_amount">%1$s %2$s</string>
+    <string name="analysis_compare_dates">Compared with %s</string>
+    <string name="analysis_compare_result">%1$s · %2$s</string>
+    <string name="analysis_collapse">Collapse period details</string>
+    <string name="analysis_expand">Show period details</string>
+    <string name="analysis_entry">%1$d/%2$d  %3$s</string>
+</resources>

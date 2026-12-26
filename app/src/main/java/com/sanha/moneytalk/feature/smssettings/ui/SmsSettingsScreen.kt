@@ -1,20 +1,26 @@
 package com.sanha.moneytalk.feature.smssettings.ui
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,6 +32,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.sanha.moneytalk.R
+import com.sanha.moneytalk.core.ui.component.MonthPagerUtils
+import com.sanha.moneytalk.feature.review.ReviewPeriod
+import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 
 private object SmsSettingsRoute {
     const val MAIN = "main"
@@ -41,6 +50,29 @@ fun SmsSettingsScreen(
     viewModel: SmsSettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val startDay = uiState.monthStartDay
+    var reviewPage by remember(startDay) { mutableStateOf<Int?>(null) }
+    reviewPage?.let { page ->
+        val lastPage = MonthPagerUtils.getPageCount(startDay) - 1
+        val loaded by produceState<ReviewPeriod?>(null, page, startDay) {
+            value = viewModel.reviewPeriod(page, startDay)
+        }
+        val period = loaded ?: return@let
+        var afterPermission by remember(period) { mutableStateOf<(() -> Unit)?>(null) }
+        val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) afterPermission?.invoke()
+            afterPermission = null
+        }
+        TransactionReviewSheet(
+            period, onDismiss = { reviewPage = null },
+            onPrevious = if (page > 0) ({ reviewPage = page - 1 }) else null,
+            onNext = if (page < lastPage) ({ reviewPage = page + 1 }) else null,
+            onRequestSmsPermission = { scan ->
+                afterPermission = scan
+                permission.launch(Manifest.permission.READ_SMS)
+            }
+        )
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: SmsSettingsRoute.MAIN
@@ -96,6 +128,7 @@ fun SmsSettingsScreen(
             composable(SmsSettingsRoute.MAIN) {
                 SmsSettingsMainContent(
                     uiState = uiState,
+                    onReview = { reviewPage = MonthPagerUtils.getPageCount(startDay) - 1 },
                     onRequestSync = {
                         viewModel.requestSmsAnalysisUpdate()
                     },

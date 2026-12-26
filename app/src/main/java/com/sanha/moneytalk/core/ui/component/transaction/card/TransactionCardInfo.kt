@@ -1,10 +1,5 @@
 package com.sanha.moneytalk.core.ui.component.transaction.card
 
-import com.sanha.moneytalk.R
-import com.sanha.moneytalk.core.refund.isRefund
-import com.sanha.moneytalk.core.refund.refundStatus
-import com.sanha.moneytalk.core.refund.refundMerchant
-import com.sanha.moneytalk.core.sms.RefundSmsPolicy
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.model.Category
@@ -33,16 +28,6 @@ interface TransactionCardInfo {
 
     val isOwnTransfer: Boolean
         get() = false
-
-    /** 환불 상태. 원결제 검증 전에는 연결 완료로 표시하지 않는다. */
-    val refundLabel: Int?
-        get() = null
-
-    val refundIssuer: Int?
-        get() = null
-
-    val returnedAmount: Int
-        get() = 0
 
     /** 카테고리 (지출 아이콘용, 수입이면 null) */
     val category: Category?
@@ -80,7 +65,6 @@ interface TransactionCardInfo {
 /** ExpenseEntity → TransactionCardInfo 변환 */
 class ExpenseTransactionCardInfo(
     private val expense: ExpenseEntity,
-    override val returnedAmount: Int = 0,
     includeDate: Boolean = false
 ) : TransactionCardInfo {
     private val timeFormat = SimpleDateFormat(if (includeDate) "M.dd HH:mm" else "HH:mm", Locale.getDefault())
@@ -107,39 +91,20 @@ class ExpenseTransactionCardInfo(
     override val isExcludedFromStats: Boolean = expense.isExcludedFromStats || isOwnTransfer
 }
 
-internal fun IncomeEntity.refundIssuerRes(): Int? = when (senderAddress) {
-    "15993333" -> R.string.history_search_kakao
-    "16449999", "15889999", "15999999" -> R.string.history_search_kb_bank
-    "15881688" -> R.string.history_search_kb_card
-    else -> null
-}
-
 /** IncomeEntity → TransactionCardInfo 변환 */
 class IncomeTransactionCardInfo(
     private val income: IncomeEntity,
-    linked: Boolean? = null
 ) : TransactionCardInfo {
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-    override val refundLabel: Int? = when {
-        !income.isRefund -> null
-        income.refundStatus == RefundSmsPolicy.Status.PENDING -> R.string.review_pending
-        income.refundStatus == RefundSmsPolicy.Status.REJECTED -> R.string.review_rejected
-        linked == true -> R.string.home_refund_state_linked
-        income.refundReviewDismissed -> R.string.review_hidden_label
-        linked == false -> R.string.home_refund_state_open
-        else -> R.string.review_refund
-    }
-    override val refundIssuer = if (income.isRefund) income.refundIssuerRes() else null
-    override val title: String = if (income.isRefund) income.refundMerchant.ifBlank { income.type }
-        else income.description.ifBlank { income.type }
+    override val title: String = income.description.ifBlank { income.type }
     override val subtitle: String = "${income.type} | ${timeFormat.format(Date(income.dateTime))}"
     override val amount: Int = income.amount
     override val isIncome: Boolean = true
     override val isOwnTransfer = income.transferPeerSmsId != null
     override val isExcludedFromStats = isOwnTransfer
     override val category: Category? = if (isOwnTransfer) Category.TRANSFER_SELF else null
-    override val iconEmoji: String = if (income.isRefund) "\u21A9" else "\uD83D\uDCB0"
+    override val iconEmoji: String = "\uD83D\uDCB0"
     override val categoryTag: String = income.category
     override val time: String = timeFormat.format(Date(income.dateTime))
     override val memoText: String? = income.memo?.takeIf { it.isNotBlank() }

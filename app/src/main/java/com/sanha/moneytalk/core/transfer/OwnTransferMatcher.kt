@@ -2,6 +2,7 @@ package com.sanha.moneytalk.core.transfer
 
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
+import com.sanha.moneytalk.core.database.entity.isArchivedIncome
 import com.sanha.moneytalk.core.database.entity.TransferPairKey
 import com.sanha.moneytalk.core.database.entity.isTransferDeposit
 import com.sanha.moneytalk.core.sms.SmsFilter
@@ -111,7 +112,6 @@ object OwnTransferMatcher {
         incomes: List<IncomeEntity>,
         period: LongRange,
         dismissed: Set<TransferPairKey> = emptySet(),
-        refundedKeys: Set<String> = emptySet()
     ): TransferReview {
         fun inPeriod(expense: ExpenseEntity, income: IncomeEntity) =
             expense.dateTime in period || income.dateTime in period
@@ -122,7 +122,7 @@ object OwnTransferMatcher {
             OwnTransferPair(expense, row, 0L)
         }
         val deposits = incomes.mapNotNull { row ->
-            if (row.type !in incomeTypes || row.refundExpenseSmsId != null ||
+            if (row.type !in incomeTypes || row.isArchivedIncome ||
                 row.transferPeerSmsId != null || row.amount <= 0
             ) return@mapNotNull null
             val parsed = notice(row.smsId, row.senderAddress, row.originalSms, false) ?: return@mapNotNull null
@@ -132,7 +132,7 @@ object OwnTransferMatcher {
         val ignored = mutableListOf<OwnTransferPair>()
         for (expense in expenses) {
             val matching = deposits[expense.amount] ?: continue
-            if (expense.transferPeerSmsId != null || expense.isTransferDeposit() || expense.smsId in refundedKeys ||
+            if (expense.transferPeerSmsId != null || expense.isTransferDeposit() ||
                 (expense.transactionType != "EXPENSE" && expense.transactionType != "TRANSFER")
             ) continue
             val out = notice(expense.smsId, expense.senderAddress, expense.originalSms, true) ?: continue

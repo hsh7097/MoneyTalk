@@ -3,7 +3,7 @@ package com.sanha.moneytalk.core.transfer
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.isIncludedInExpenseStats
-import com.sanha.moneytalk.core.refund.earnedIncome
+import com.sanha.moneytalk.core.database.entity.earnedIncome
 import com.sanha.moneytalk.core.sms.SmsInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,7 +115,6 @@ class OwnTransferMatcherTest {
         assertEquals(2, next.candidates.size)
         assertTrue(next.candidates.none { it.ambiguous })
         assertEquals(denied, next.dismissed.single().key)
-        assertTrue(OwnTransferMatcher.review(listOf(a), listOf(d), month, refundedKeys = setOf(a.smsId)).isEmpty)
     }
 
     @Test

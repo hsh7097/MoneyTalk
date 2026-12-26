@@ -7,10 +7,8 @@ import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.TransferPairKey
 import com.sanha.moneytalk.core.database.entity.isIncludedInExpenseStats
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.RefundLinkService
-import com.sanha.moneytalk.core.refund.VisibleTransactions
-import com.sanha.moneytalk.core.refund.earnedIncome
+import com.sanha.moneytalk.core.util.VisibleTransactions
+import com.sanha.moneytalk.core.database.entity.earnedIncome
 import com.sanha.moneytalk.core.sms.SmsInput
 import com.sanha.moneytalk.core.transfer.OwnTransferService
 import com.sanha.moneytalk.core.transfer.TransferAction
@@ -20,7 +18,6 @@ import com.sanha.moneytalk.feature.chat.analysis.SpendingAnalysis
 import com.sanha.moneytalk.feature.history.ui.HistoryTransactionListMapper
 import com.sanha.moneytalk.feature.history.ui.SortOrder
 import com.sanha.moneytalk.feature.history.ui.TransactionListItem
-import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.transactionlist.ui.TransactionDetailFilter
 import com.sanha.moneytalk.feature.transactionlist.ui.TransactionDetailListFilters
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +110,7 @@ class OwnTransferInstrumentedTest {
         assertFalse(out.single().isIncludedInExpenseStats())
         assertEquals(0, incoming.earnedIncome())
         assertEquals(0, incomeDao.getUnclassifiedIncomeCount())
-        val analysis = SpendingAnalysis.build(out, incoming, RefundLedger(), month, LongRange.EMPTY)
+        val analysis = SpendingAnalysis.build(out, incoming, month, LongRange.EMPTY)
         assertEquals(0L, analysis.total)
         assertEquals(0L, analysis.income)
         assertTrue(analysis.unclassified.isEmpty())
@@ -228,15 +225,14 @@ class OwnTransferInstrumentedTest {
         fixture()
         link()
         expenseDao.insertIngested(debit.copy(amount = 999, category = "오류"), reconcileExisting = true)
-        incomeDao.reconcileIngested(credit.copy(type = "환불", amount = 123), null)
-        incomeDao.markRefundDeposit(credit.id)
+        assertNull(incomeDao.insertIngested(credit.copy(type = "환불", amount = 123)))
         val pair = review().linked.single()
         assertEquals(debit, pair.withdrawal.copy(transferPeerSmsId = null))
         assertEquals(credit, pair.deposit.copy(transferPeerSmsId = null))
     }
 
     @Test
-    fun refundAndTransferCannotUseSameWithdrawal() = runBlocking(Dispatchers.IO) {
+    fun archivedRowsAreNeverTransferCandidates() = runBlocking(Dispatchers.IO) {
         val out = debit.copy(transactionType = "EXPENSE", transferDirection = "")
         fixture(out)
         val first = review().candidates.single()
@@ -244,15 +240,10 @@ class OwnTransferInstrumentedTest {
             id = 203, smsId = "refund", type = "환불", originalSms = "환불완료", senderAddress = out.senderAddress
         )
         incomeDao.insert(refund)
-        val refunds = RefundLinkService(db, IncomeRepository(incomeDao))
-        val option = refunds.choices(refund, listOf(out)).single()
-        assertTrue(refunds.link(refund, option))
-        assertFalse(service.apply(first, TransferAction.LINK))
-        assertTrue(review().candidates.isEmpty())
-        assertTrue(refunds.unlink(refund.copy(refundExpenseSmsId = out.smsId)))
+        assertEquals(first, review().candidates.single())
         link()
-        assertFalse(refunds.link(refund, option))
-        assertTrue(refunds.choices(refund, expenseDao.getAllExpensesOnce()).isEmpty())
+        assertEquals(1, review().linked.size)
+        assertTrue(review().candidates.isEmpty())
     }
 
     @Test

@@ -26,12 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
-import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.RefundRecord
-import com.sanha.moneytalk.core.refund.refundMerchant
-import com.sanha.moneytalk.core.ui.component.transaction.card.refundIssuerRes
-import com.sanha.moneytalk.core.refund.refundStatus
-import com.sanha.moneytalk.core.sms.RefundSmsPolicy
 import com.sanha.moneytalk.core.sms.SmsReviewItem
 import com.sanha.moneytalk.core.sms.SmsReviewKind
 import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
@@ -114,42 +108,10 @@ private fun RawMessage(body: String) {
 }
 
 @Composable
-internal fun RefundEntry(
-    record: RefundRecord,
-    onClick: (() -> Unit)? = null
-) {
-    val row = record.refund
-    val status = when {
-        record.isLinked -> R.string.review_link_state
-        record.isDismissed -> R.string.review_hidden_label
-        row.refundStatus == RefundSmsPolicy.Status.PENDING -> R.string.review_pending
-        row.refundStatus == RefundSmsPolicy.Status.REJECTED -> R.string.review_rejected
-        else -> R.string.review_unlinked_state
-    }
-    ReviewEntry(
-        title = row.refundTitle(),
-        time = row.dateTime,
-        amount = row.amount,
-        detail = listOfNotNull(stringResource(status), record.purchase?.storeName).joinToString(" · "),
-        body = row.originalSms.takeIf { onClick == null },
-        action = if (onClick != null && record.needsReview) stringResource(R.string.review_unmatched) else null,
-        onClick = onClick
-    )
-}
-
-@Composable
-internal fun IncomeEntity.refundTitle(): String =
-    listOfNotNull(refundIssuerRes()?.let { stringResource(it) }, stringResource(R.string.review_refund), refundMerchant)
-        .filter { it.isNotBlank() }.distinct().joinToString(" · ")
-
-@Composable
 internal fun MessageEntry(item: SmsReviewItem, onClick: (() -> Unit)? = null) {
     val kind = when (item.kind) {
         SmsReviewKind.PAYMENT -> R.string.review_payment
         SmsReviewKind.INCOME -> R.string.review_income
-        SmsReviewKind.REFUND -> R.string.review_refund
-        SmsReviewKind.PENDING -> R.string.review_pending
-        SmsReviewKind.REJECTED -> R.string.review_rejected
         SmsReviewKind.UNRESOLVED -> if (item.queued) R.string.review_queue else R.string.review_unknown
     }
     ReviewEntry(

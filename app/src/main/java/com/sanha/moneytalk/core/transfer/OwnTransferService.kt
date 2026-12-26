@@ -5,7 +5,7 @@ import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.entity.TransferPairKey
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import javax.inject.Inject
 
 enum class TransferAction { LINK, UNLINK, DISMISS, SHOW_AGAIN }
@@ -76,12 +76,7 @@ class OwnTransferService @Inject constructor(private val database: AppDatabase) 
         period: LongRange,
         dismissed: List<TransferPairKey>
     ): TransferReview {
-        val result = OwnTransferMatcher.review(expenses, incomes, period, dismissed.toSet())
-        val keys = (result.candidates + result.dismissed).map { it.withdrawal.smsId }.distinct()
-        val refunded = keys.chunked(500).flatMap { database.incomeDao().refundsForExpenses(it) }
-            .mapNotNullTo(mutableSetOf()) { it.refundExpenseSmsId }
-        if (refunded.isEmpty()) return result
-        return OwnTransferMatcher.review(expenses, incomes, period, dismissed.toSet(), refunded)
+        return OwnTransferMatcher.review(expenses, incomes, period, dismissed.toSet())
     }
 
     /** 양쪽 행을 다시 확인하고 한 트랜잭션으로 변경한다. 같은 금액의 다른 건은 절대 선택하지 않는다. */
@@ -107,7 +102,6 @@ class OwnTransferService @Inject constructor(private val database: AppDatabase) 
     }
 
     private suspend fun canLink(out: ExpenseEntity, incoming: IncomeEntity): Boolean {
-        if (database.expenseDao().hasLinkedRefund(out.smsId)) return false
         return OwnTransferMatcher.review(listOf(out), listOf(incoming), out.dateTime..out.dateTime)
             .candidates.isNotEmpty()
     }

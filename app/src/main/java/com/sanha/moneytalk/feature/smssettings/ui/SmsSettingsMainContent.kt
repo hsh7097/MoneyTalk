@@ -26,6 +26,7 @@ import com.sanha.moneytalk.core.util.DateUtils
 internal fun SmsSettingsMainContent(
     uiState: SmsSettingsUiState,
     onRequestSync: () -> Unit,
+    onReview: () -> Unit,
     onOpenBlockedPhrases: () -> Unit,
     onOpenBlockedSenders: () -> Unit,
     onOpenExcludedCards: () -> Unit
@@ -56,6 +57,14 @@ internal fun SmsSettingsMainContent(
                         override val subtitle = syncSubtitle
                     },
                     onClick = onRequestSync
+                )
+                HorizontalDivider()
+                SettingsItemCompose(
+                    info = object : SettingsItemInfo {
+                        override val icon = Icons.Default.Sms
+                        override val title = stringResource(R.string.sms_review_transactions)
+                    },
+                    onClick = onReview
                 )
             }
         }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="analysis_changes">어디서 달라졌나요?</string>
+    <string name="analysis_no_changes">카테고리별 금액이 지난달과 같아요.</string>
+    <string name="analysis_more_changes">비교 항목 %d개 모두 보기</string>
+    <string name="analysis_fewer_changes">주요 항목만 보기</string>
+    <string name="analysis_unchanged">변동 없음</string>
+    <string name="analysis_previous">지난달</string>
+    <string name="analysis_current">이번 달</string>
+    <string name="analysis_difference_up">+%s</string>
+    <string name="analysis_difference_down">−%s</string>
+    <string name="analysis_same_spend">지난달 같은 기간과 지출이 같아요</string>
+    <string name="analysis_day">%d일</string>
+    <string name="analysis_short_period">%1$s~%2$s</string>
+    <string name="analysis_period_detail">%s 내역 모두 보기</string>
+    <string name="analysis_month_day">%1$d월 %2$d일</string>
+    <string name="analysis_previous_amount">%1$s %2$s</string>
+    <string name="analysis_compare_dates">%s 대비</string>
+    <string name="analysis_compare_result">%1$s %2$s</string>
+    <string name="analysis_collapse">기간별 내역 접기</string>
+    <string name="analysis_expand">기간별 내역 펼치기</string>
+    <string name="analysis_entry">%1$d/%2$d  %3$s</string>
+</resources>
