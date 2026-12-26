@@ -607,9 +607,6 @@ class ChatViewModel @Inject constructor(
         val response = try {
             when {
                 route.type == LocalChatQueryType.CLARIFY_SCOPE -> appContext.getString(R.string.analysis_local_scope)
-                route.refundScope != null -> appContext.getString(
-                    R.string.lookup_local_guide, queryExecutor.refundSummary(route.refundScope)
-                )
                 else -> {
                     val results = route.queries.mapNotNull { queryExecutor.execute(it) }
                     if (results.size == route.queries.size && results.isNotEmpty()) buildLocalLookupResponse(results)

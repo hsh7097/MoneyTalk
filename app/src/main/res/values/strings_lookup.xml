@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="lookup_net">순지출 %1$s\n%2$s\n결제 %3$d건 · 연결한 환불 %4$d건</string>
+    <string name="lookup_net">지출 %1$s\n%2$s\n결제 %3$d건</string>
     <string name="lookup_income">수입 %1$s\n%2$s · %3$d건</string>
     <string name="lookup_rows">%1$s · 총 %2$d건 중 %3$d건\n%4$s</string>
     <string name="lookup_row">%1$s  %2$s\n%3$s · %4$s</string>
-    <string name="lookup_refund">환불 · %s</string>
     <string name="lookup_none">해당 조건에 맞는 지출이 없어요.</string>
     <string name="lookup_category">%s 하위 포함</string>
     <string name="lookup_local_guide">기기에서 조회한 결과예요.\n\n%s</string>
-    <string name="lookup_refund_summary">%1$s\n확정 환불 %2$d건 · %3$s\n순지출에 반영 %4$d건 · %5$s\n연결 대기 %6$d건 · %7$s</string>
-    <string name="lookup_refund_question">이번 달 환불 얼마야?</string>
     <string name="lookup_ai_questions">AI에게 질문 · 보내기 전 확인</string>
 </resources>

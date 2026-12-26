@@ -15,10 +15,9 @@
     <string name="analysis_duplicate_note">Time, merchant, card and amount match. Both payments could be genuine.</string>
     <string name="analysis_counter">%d</string>
     <string name="analysis_pairs">Groups (%d)</string>
-    <string name="analysis_category">Net spending by category</string>
+    <string name="analysis_category">Spending by category</string>
     <string name="analysis_empty">No recorded spending yet. Check for missing messages on Home.</string>
     <string name="analysis_evidence">Included transactions</string>
-    <string name="analysis_refund">Refund · %s</string>
     <string name="analysis_no_entries">No transactions for this period.</string>
     <string name="analysis_offline">Simple lookups run on your device for free. Confirm before sending an AI request.</string>
     <string name="analysis_session_back">Back to insights</string>

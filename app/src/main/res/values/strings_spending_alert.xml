@@ -82,7 +82,6 @@
     <string name="spending_alert_locked_count">미확인 결제 %1$s건</string>
     <string name="spending_alert_locked_row">%1$s  ·  %2$s</string>
     <string name="spending_alert_locked_summary">이번 달 누적 %1$s</string>
-    <string name="spending_alert_locked_net">%1$s · 환불 반영</string>
     <string name="spending_alert_locked_demo">묶음</string>
     <string name="spending_alert_demo_default">기본</string>
     <string name="spending_alert_demo_shop">쇼핑</string>

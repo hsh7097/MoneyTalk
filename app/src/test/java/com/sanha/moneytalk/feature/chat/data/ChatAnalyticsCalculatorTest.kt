@@ -31,11 +31,11 @@ class ChatAnalyticsCalculatorTest {
     }
 
     @Test
-    fun refundsReduceSumButAreNotIncludedInPurchaseCount() {
+    fun spendingTotalsAndPurchaseCountsUseTheSameRows() {
         val data = calculator.calculate(
-            DataQuery(QueryType.ANALYTICS), listOf(expense(12000), expense(20000), expense(-5000)), period
+            DataQuery(QueryType.ANALYTICS), listOf(expense(12000), expense(20000)), period
         ).data
-        assertTrue(data, data.contains("합계: 27,000원"))
+        assertTrue(data, data.contains("합계: 32,000원"))
         assertTrue(data, data.contains("건수: 2건"))
         assertTrue(data, data.contains("필터 후 총 건수: 2건"))
     }

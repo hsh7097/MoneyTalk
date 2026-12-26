@@ -35,7 +35,6 @@ data class GuideQuestion(
 
 val guideQuestions = listOf(
     GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_expense_coupang),
-    GuideQuestion(R.string.guide_category_expense_search, R.string.lookup_refund_question),
     GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_expense_starbucks),
     GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_expense_top_store),
     GuideQuestion(R.string.guide_category_expense_search, R.string.guide_q_analysis_category),

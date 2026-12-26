@@ -10,8 +10,6 @@ import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.util.CardVisibilityFilter
 import com.sanha.moneytalk.core.util.DataQuery
-import com.sanha.moneytalk.core.util.RefundScope
-import java.time.ZoneId
 import com.sanha.moneytalk.core.util.DateUtils
 import com.sanha.moneytalk.core.util.QueryResult
 import com.sanha.moneytalk.core.util.QueryType
@@ -29,8 +27,8 @@ import android.content.Context
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.dao.LedgerSearchTerm
 import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
-import com.sanha.moneytalk.core.refund.VisibleTransactions
-import com.sanha.moneytalk.core.refund.isEarnedIncome
+import com.sanha.moneytalk.core.util.VisibleTransactions
+import com.sanha.moneytalk.core.database.entity.isEarnedIncome
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -63,9 +61,7 @@ class ChatQueryExecutor @Inject constructor(
     ): List<ExpenseEntity> {
         val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
         val expenses = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(startTimestamp, endTimestamp))
-        val refunds = visible.incomes(incomeRepository.refundsInPeriod(startTimestamp, endTimestamp))
-        return expenses.filter { it.isIncludedInExpenseStats() } +
-            incomeRepository.refundLedger(refunds, visible::expenses).adjustments()
+        return expenses.filter { it.isIncludedInExpenseStats() }
     }
 
     private fun scoped(rows: List<ExpenseEntity>, query: DataQuery): List<ExpenseEntity> {
@@ -79,39 +75,6 @@ class ChatQueryExecutor @Inject constructor(
             (issuer == null || issuer.matchesIssuer(row.cardName, row.senderAddress)) &&
                 (names == null || row.category in names)
         }
-    }
-
-    /** 환불 질의는 기기 내에서만 계산하며 확정과 연결 대기를 분리한다. */
-    suspend fun refundSummary(scope: RefundScope): String {
-        val zone = ZoneId.systemDefault()
-        val (start, end) = scope.calendarMonth?.let { month ->
-            month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() to
-                month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
-        } ?: getDefaultQueryDateRange(needsFullRange = false)
-        val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
-        val rows = visible.incomes(incomeRepository.refundsInPeriod(start, end))
-        val issuer = scope.issuer?.let(LedgerSearchTerm::parse)
-        val refunds = incomeRepository.refundLedger(rows, visible::expenses).records.filter { row ->
-            if (!row.isConfirmed) return@filter false
-            val purchase = row.purchase
-            issuer == null || issuer.matchesIssuer("", row.refund.senderAddress) ||
-                (purchase != null && issuer.matchesIssuer(purchase.cardName, purchase.senderAddress))
-        }
-        val linked = refunds.filter { it.isLinked }
-        val pending = refunds.filter { it.needsReview }
-        val dismissed = refunds.filter { it.isDismissed }
-        val period = context.getString(
-            R.string.analysis_scope, DateUtils.formatDateTime(start).take(10), DateUtils.formatDateTime(end).take(10)
-        )
-        return context.getString(
-            R.string.lookup_refund_summary,
-            listOfNotNull(period, scope.issuer).joinToString(" · "),
-            refunds.size, won(refunds.sumOf { it.refund.amount.toLong() }),
-            linked.size, won(linked.sumOf { it.refund.amount.toLong() }),
-            pending.size, won(pending.sumOf { it.refund.amount.toLong() })
-        ) + if (dismissed.isEmpty()) "" else context.getString(
-            R.string.lookup_refund_dismissed, dismissed.size, won(dismissed.sumOf { it.refund.amount.toLong() })
-        )
     }
 
     private fun won(amount: Long) = context.getString(R.string.review_money, amount)
@@ -182,7 +145,7 @@ class ChatQueryExecutor @Inject constructor(
                     queryType = QueryType.TOTAL_EXPENSE,
                     data = context.getString(
                         R.string.lookup_net, won(rows.sumOf { it.spendingAmount.toLong() }), label,
-                        rows.count { it.spendingAmount > 0 }, rows.count { it.spendingAmount < 0 }
+                        rows.size
                     )
                 )
             }
@@ -239,8 +202,7 @@ class ChatQueryExecutor @Inject constructor(
                     .sortedByDescending { it.dateTime }
                 val selected = rows.take((query.limit ?: 50).coerceIn(1, 100))
                 val entries = selected.joinToString("\n") { row ->
-                    val store = if (row.spendingAmount < 0) context.getString(R.string.lookup_refund, row.storeName)
-                        else row.storeName
+                    val store = row.storeName
                     val details = listOfNotNull(row.category, row.cardName, row.memo).filter { it.isNotBlank() }
                     context.getString(
                         R.string.lookup_row, DateUtils.formatDateTime(row.dateTime), store,

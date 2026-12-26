@@ -8,7 +8,7 @@ import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.database.entity.BudgetEntity
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.model.Category
-import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import com.sanha.moneytalk.core.sms.DeletedSmsTracker
 import com.sanha.moneytalk.core.util.ActionType
 import com.sanha.moneytalk.core.util.CategoryReferenceProvider
@@ -92,10 +92,6 @@ class ChatActionExecutor @Inject constructor(
                     )
                     if (deleting || action.type == ActionType.UPDATE_AMOUNT) {
                         if (rows.any { it.transferPeerSmsId != null }) return null
-                        // 원결제의 삭제나 감액으로 환불 연결이 무효화되는 경우는 직접 편집으로 넘긴다.
-                        if (rows.map { it.smsId }.chunked(500).any {
-                                database.incomeDao().refundsForExpenses(it).isNotEmpty()
-                            }) return null
                     }
                     for (row in rows) {
                         if (!ids.add(row.id)) return null

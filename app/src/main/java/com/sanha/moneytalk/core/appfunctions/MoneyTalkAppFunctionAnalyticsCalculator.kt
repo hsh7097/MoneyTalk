@@ -136,7 +136,6 @@ class MoneyTalkAppFunctionAnalyticsCalculator @Inject constructor() {
     }
 
     private fun computeMetric(items: List<ExpenseEntity>, op: String): Int {
-        // 환불은 합계에서 차감하며 건수·평균·최소·최대는 실제 결제만 집계한다.
         if (op == METRIC_SUM) return items.sumOf { it.spendingAmount }
         val values = items.map { it.spendingAmount }.filter { it > 0 }
         return when (op) {

@@ -15,10 +15,9 @@
     <string name="analysis_duplicate_note">같은 시각·가게·카드·금액이 겹쳐요. 실제로 두 번 결제했을 수 있어요.</string>
     <string name="analysis_counter">%d건</string>
     <string name="analysis_pairs">%d그룹</string>
-    <string name="analysis_category">카테고리별 순지출</string>
+    <string name="analysis_category">카테고리별 지출</string>
     <string name="analysis_empty">이 기간에 기록된 지출이 없어요. 홈에서 누락된 문자를 확인할 수 있어요.</string>
     <string name="analysis_evidence">금액에 포함된 거래</string>
-    <string name="analysis_refund">환불 · %s</string>
     <string name="analysis_no_entries">해당 기간에 거래가 없어요.</string>
     <string name="analysis_offline">간단한 조회는 기기에서 무료로 처리해요. AI 답변은 전송 전에 확인할 수 있어요.</string>
     <string name="analysis_session_back">분석으로 돌아가기</string>

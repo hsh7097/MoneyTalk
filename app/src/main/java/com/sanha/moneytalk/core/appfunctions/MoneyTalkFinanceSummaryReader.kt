@@ -6,8 +6,8 @@ import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.entity.isIncludedInExpenseStats
 import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
-import com.sanha.moneytalk.core.refund.VisibleTransactions
-import com.sanha.moneytalk.core.refund.isEarnedIncome
+import com.sanha.moneytalk.core.util.VisibleTransactions
+import com.sanha.moneytalk.core.database.entity.isEarnedIncome
 import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
@@ -55,10 +55,7 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
         val expenses = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(periodStart, periodEnd))
         val receipts = visible.incomes(incomeRepository.getIncomesByDateRangeOnce(periodStart, periodEnd))
         val incomes = receipts.filter { it.isEarnedIncome }
-        val refunds = incomeRepository.refundLedger(receipts, visible::expenses)
         val previousExpenses = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(previousStart, comparisonEnd))
-        val previousReceipts = visible.incomes(incomeRepository.refundsInPeriod(previousStart, comparisonEnd))
-        val previousRefunds = incomeRepository.refundLedger(previousReceipts, visible::expenses)
 
         budgetDao.migrateToDefault()
         val budgets = budgetDao.getBudgetsByMonthOnce(DEFAULT_BUDGET_MONTH)
@@ -72,11 +69,11 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
         val expenseLikeTransactions = expenses.filter { it.isIncludedInExpenseStats() }
         val incomeLikeTransferTransactions = expenses.filter { it.isIncludedInTransferIncomeStats() }
 
-        val monthlyExpense = expenseLikeTransactions.sumOf { it.spendingAmount } - refunds.linkedAmount
+        val monthlyExpense = expenseLikeTransactions.sumOf { it.spendingAmount }
         val monthlyIncome = incomes.sumOf { it.amount } + incomeLikeTransferTransactions.sumOf { it.amount }
         val previousPeriodExpense = previousExpenses
             .filter { it.isIncludedInExpenseStats() }
-            .sumOf { it.spendingAmount } - previousRefunds.linkedAmount
+            .sumOf { it.spendingAmount }
 
         return MoneyTalkMonthlyFinanceSummary(
             summaryYear = targetYear,
@@ -97,7 +94,7 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
             previousPeriodExpense = previousPeriodExpense,
             comparisonPeriodLabel = DateUtils.formatCustomMonthPeriod(previousYear, previousMonth, monthStartDay),
             comparisonExpenseDelta = monthlyExpense - previousPeriodExpense,
-            topExpenseCategories = (expenseLikeTransactions + refunds.adjustments()).toTopCategorySummaries(
+            topExpenseCategories = expenseLikeTransactions.toTopCategorySummaries(
                 categoryBudgets = categoryBudgets
             ),
             recentTransactions = (incomeTransactions + expenseTransactions)

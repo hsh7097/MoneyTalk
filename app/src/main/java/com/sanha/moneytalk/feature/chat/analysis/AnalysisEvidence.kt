@@ -22,7 +22,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sanha.moneytalk.R
-import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.feature.review.ReviewEntry
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
 
@@ -40,7 +39,6 @@ internal fun AnalysisEvidence(
     state: AnalysisState,
     data: SpendingAnalysis,
     compare: Boolean,
-    onRefund: (IncomeEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -51,8 +49,7 @@ internal fun AnalysisEvidence(
         is EvidenceSelection.Category -> selection.name
     }
     val open: (SpendingEntry) -> Unit = { entry ->
-        if (entry.refund != null) onRefund(entry.refund)
-        else TransactionEditActivity.open(context, expenseId = entry.payment.id)
+        TransactionEditActivity.open(context, expenseId = entry.payment.id)
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -111,13 +108,11 @@ private fun LazyListScope.entries(
 private fun EvidenceRow(entry: SpendingEntry, onClick: () -> Unit) {
     val payment = entry.payment
     ReviewEntry(
-        title = if (entry.refund != null) stringResource(R.string.analysis_refund, payment.storeName)
-            else payment.storeName,
+        title = payment.storeName,
         time = entry.date,
-        amount = entry.refund?.amount ?: payment.spendingAmount,
+        amount = payment.spendingAmount,
         detail = listOf(payment.category, payment.cardName).filter { it.isNotBlank() }.joinToString(" · "),
-        action = if (entry.refund != null) stringResource(R.string.history_refund_link)
-            else stringResource(R.string.review_edit),
+        action = stringResource(R.string.review_edit),
         onClick = onClick
     )
 }

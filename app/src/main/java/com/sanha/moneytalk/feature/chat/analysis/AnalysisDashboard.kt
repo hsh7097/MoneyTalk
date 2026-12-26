@@ -1,6 +1,5 @@
 package com.sanha.moneytalk.feature.chat.analysis
 
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,11 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sanha.moneytalk.MainViewModel
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.ScreenSyncUiState
-import com.sanha.moneytalk.core.refund.RefundRecord
 import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
 import com.sanha.moneytalk.core.util.DateUtils
-import com.sanha.moneytalk.feature.review.RefundQueueRow
-import com.sanha.moneytalk.feature.review.RefundQueueTabs
 import com.sanha.moneytalk.feature.review.ReviewPeriod
 import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
@@ -71,11 +66,7 @@ internal fun AnalysisDashboard(
             main.isMonthSynced(it.year, it.monthValue) && !main.isPagePartiallyCovered(it.year, it.monthValue)
         }
     }
-    val app = LocalContext.current.applicationContext
-    LaunchedEffect(viewModel) {
-        viewModel.messages.collect { message -> Toast.makeText(app, message, Toast.LENGTH_SHORT).show() }
-    }
-    AnalysisContent(state, comparable, onHistory, onAsk, viewModel::includeRefunds, viewModel::changeRefundReview)
+    AnalysisContent(state, comparable, onHistory, onAsk)
 }
 
 @Composable
@@ -84,8 +75,6 @@ internal fun AnalysisContent(
     comparable: Boolean,
     onHistory: () -> Unit,
     onAsk: () -> Unit,
-    onIncludeRefunds: (Boolean) -> Unit = {},
-    onChangeReview: (RefundRecord) -> Unit = {}
 ) {
     var evidence by remember(state.period) { mutableStateOf<EvidenceSelection?>(null) }
     var review by remember(state.period) { mutableStateOf<ReviewPeriod?>(null) }
@@ -93,8 +82,7 @@ internal fun AnalysisContent(
     val canCompare = comparable && data?.hasPrevious == true
     val context = LocalContext.current
     val openEntry: (SpendingEntry) -> Unit = { entry ->
-        if (entry.refund == null) TransactionEditActivity.open(context, expenseId = entry.payment.id)
-        else review = ReviewPeriod.forRefund(entry.refund, state.startDay)
+        TransactionEditActivity.open(context, expenseId = entry.payment.id)
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("spending-analysis"),
@@ -117,35 +105,11 @@ internal fun AnalysisContent(
             }
         } else {
             item {
-                AnalysisSummary(data, state, canCompare, onIncludeRefunds) { evidence = EvidenceSelection.All }
+                AnalysisSummary(data, state, canCompare) { evidence = EvidenceSelection.All }
             }
             if (canCompare) {
                 item {
                     AnalysisChanges(state, data, openEntry) { evidence = EvidenceSelection.Category(it) }
-                }
-            }
-            if (data.ledger.reviewCount + data.ledger.dismissedCount > 0) {
-                item {
-                    var dismissed by remember(state.period) { mutableStateOf(false) }
-                    val rows = remember(data.ledger, dismissed) { data.ledger.reviewItems(dismissed) }
-                    AnalysisCard {
-                        Text(stringResource(R.string.review_queue_title), fontWeight = FontWeight.Bold)
-                        RefundQueueTabs(data.ledger, dismissed) { dismissed = it }
-                        rows.take(3).forEach { record ->
-                            RefundQueueRow(
-                                record = record, onChange = onChangeReview,
-                                onSelect = { review = ReviewPeriod.forRefund(it.refund, state.startDay) }
-                            )
-                        }
-                        if (rows.size > 3) {
-                            TextButton(onClick = {
-                                review = ReviewPeriod(
-                                    state.current.first, state.current.last, allowScan = false,
-                                    refundsOnly = true, showDismissedRefunds = dismissed
-                                )
-                            }) { Text(stringResource(R.string.review_queue_more, rows.size)) }
-                        }
-                    }
                 }
             }
             if (data.unclassified.isNotEmpty() || data.duplicates.isNotEmpty() || state.transferCount > 0) {
@@ -191,7 +155,7 @@ internal fun AnalysisContent(
             item {
                 AnalysisCard {
                     Text(
-                        stringResource(if (data.includeRefunds) R.string.analysis_category else R.string.analysis_payment_by_category),
+                        stringResource(R.string.analysis_category),
                         fontWeight = FontWeight.Bold
                     )
                     val max = data.categories.maxOf { abs(it.total) }.coerceAtLeast(1L)
@@ -214,10 +178,6 @@ internal fun AnalysisContent(
             state = state,
             data = data,
             compare = canCompare,
-            onRefund = { refund ->
-                evidence = null
-                review = ReviewPeriod.forRefund(refund, state.startDay)
-            },
             onDismiss = { evidence = null }
         )
     }

@@ -63,15 +63,11 @@ class ScopedLocalChatTest {
     }
 
     @Test
-    fun refundsStayFreeAndRespectCalendarMonthAndIssuer() {
-        val local = LocalChatQueryRouter.tryRoute("이번 달 환불 얼마야?", date)
-        assertEquals(LocalChatQueryType.REFUNDS, local?.type)
-        assertEquals(RefundScope(null, null), local?.refundScope)
-        assertEquals(0, ChatCreditPolicy.estimate("이번 달 환불 얼마야?").cost)
-        val kb = LocalChatQueryRouter.tryRoute("11월 KB국민은행 출금취소 내역 보여줘", date)
-        assertEquals(RefundScope("국민은행", java.time.YearMonth.of(2026, 11)), kb?.refundScope)
-        val kakao = LocalChatQueryRouter.tryRoute("카카오뱅크 연결 대기 환불 몇 건이야?", date)
-        assertEquals(RefundScope("카카오뱅크", null), kakao?.refundScope)
+    fun retiredRequestsDoNotBecomeSpendingQueriesOrUseCredits() {
+        for (question in listOf("이번 달 환불 얼마야?", "11월 KB국민은행 출금취소 내역 보여줘", "카카오뱅크 연결 대기 환불 몇 건이야?")) {
+            assertEquals(LocalChatQueryType.CLARIFY_SCOPE, LocalChatQueryRouter.tryRoute(question, date)?.type)
+            assertEquals(0, ChatCreditPolicy.estimate(question).cost)
+        }
         assertNull(LocalChatQueryRouter.tryRoute("이 환불 삭제해줘", date))
     }
 

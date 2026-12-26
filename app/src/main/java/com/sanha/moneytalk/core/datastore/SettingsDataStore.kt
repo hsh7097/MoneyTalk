@@ -37,7 +37,6 @@ class SettingsDataStore @Inject constructor(
         private val LAST_SYNC_TIME = longPreferencesKey("last_sync_time")
         private val LAST_RCS_PROVIDER_SCAN_TIME = longPreferencesKey("last_rcs_provider_scan_time")
         private val MONTH_START_DAY = intPreferencesKey("month_start_day")
-        private val ANALYSIS_INCLUDE_REFUNDS = booleanPreferencesKey("analysis_include_refunds")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val SERVICE_TIER = stringPreferencesKey("service_tier")
         private val REWARD_CHAT_REMAINING = intPreferencesKey("reward_chat_remaining")
@@ -116,14 +115,6 @@ class SettingsDataStore @Inject constructor(
     // RCS provider 마지막 성공 scan 시간 가져오기
     suspend fun getLastRcsProviderScanTime(): Long {
         return context.dataStore.data.first()[LAST_RCS_PROVIDER_SCAN_TIME] ?: 0L
-    }
-
-    val analysisIncludeRefundsFlow: Flow<Boolean> = context.dataStore.data.map {
-        it[ANALYSIS_INCLUDE_REFUNDS] ?: true
-    }
-
-    suspend fun saveAnalysisIncludeRefunds(enabled: Boolean) {
-        context.dataStore.edit { it[ANALYSIS_INCLUDE_REFUNDS] = enabled }
     }
 
     // 월 시작일 저장 (1-31)

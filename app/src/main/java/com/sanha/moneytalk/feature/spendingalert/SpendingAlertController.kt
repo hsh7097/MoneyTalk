@@ -10,10 +10,9 @@ import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
-import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import com.sanha.moneytalk.core.util.MoneyTalkLogger
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
-import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +33,6 @@ class SpendingAlertController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SettingsDataStore,
     private val expenses: ExpenseRepository,
-    private val incomes: IncomeRepository,
     private val exclusions: SmsExclusionRepository,
     private val cards: OwnedCardRepository
 ) {
@@ -228,9 +226,8 @@ class SpendingAlertController @Inject constructor(
         val from = periods.values.minOf { it.previousStart }
         val to = periods.values.maxOf { it.through }
         val rows = visible.expenses(expenses.getExpensesByDateRangeOnce(from, to))
-        val returned = incomes.returnedByPurchase(rows, visible::incomes)
         val alerts = purchases.mapNotNull { purchase ->
-            SpendingAlertPolicy.summarize(purchase, rows, returned, options, periods.getValue(purchase))
+            SpendingAlertPolicy.summarize(purchase, rows, options, periods.getValue(purchase))
         }
         if (alerts.isEmpty()) return null
         return SpendingNotice(alerts, fromLock)

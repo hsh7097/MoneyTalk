@@ -109,7 +109,6 @@ internal data class SpendingAlert(
     val current: SpendingTally,
     val previous: SpendingTally,
     val paidAt: Long = period.through,
-    val refundApplied: Boolean = false,
     val monthlyIds: List<Long> = emptyList(),
     val excludeFixed: Boolean = false
 ) {
@@ -160,7 +159,6 @@ internal object SpendingAlertPolicy {
     fun summarize(
         purchase: ExpenseEntity,
         rows: List<ExpenseEntity>,
-        returned: Map<String, Int>,
         options: SpendingAlertOptions,
         period: AlertPeriod
     ): SpendingAlert? {
@@ -183,7 +181,7 @@ internal object SpendingAlertPolicy {
                 if (AlertMerchant.key(row.storeName) != storeKey) continue
             } else if (categoryOf(row.category) !in categories) continue
             if (row.smsId.isNotBlank() && !seen.add(row.smsId)) continue
-            val amount = row.spendingAmount - (returned[row.smsId] ?: 0)
+            val amount = row.spendingAmount
             if (amount <= 0) continue
             when (row.dateTime) {
                 in period.start..period.through -> {
@@ -201,7 +199,7 @@ internal object SpendingAlertPolicy {
         return SpendingAlert(
             purchase.id, purchase.storeName, categoryOf(purchase.category), remaining, options.basis,
             label, period, SpendingTally(monthlyIds.size, net), SpendingTally(previousCount, previousNet),
-            purchase.dateTime, remaining < purchase.spendingAmount, monthlyIds, options.excludeFixed
+            purchase.dateTime, monthlyIds, options.excludeFixed
         )
     }
 }

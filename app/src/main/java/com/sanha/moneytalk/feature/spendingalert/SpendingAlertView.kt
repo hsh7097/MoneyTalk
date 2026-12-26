@@ -128,8 +128,7 @@ internal class SpendingAlertView(context: Context, metrics: SpendingMetrics) : F
                     R.string.spending_alert_locked_row, time.format(Instant.ofEpochMilli(entry.paidAt)),
                     entry.group
                 )
-                item.findViewById<TextView>(R.id.tv_payment_line).text =
-                    if (entry.refundApplied) context.getString(R.string.spending_alert_locked_net, line) else line
+                item.findViewById<TextView>(R.id.tv_payment_line).text = line
                 item.findViewById<TextView>(R.id.btn_payment_history).apply {
                     text = context.getString(R.string.spending_alert_locked_summary, tally.summary(entry.current))
                     contentDescription = context.getString(R.string.spending_alert_history_description, text, entry.group)
@@ -143,9 +142,7 @@ internal class SpendingAlertView(context: Context, metrics: SpendingMetrics) : F
         text(R.id.tv_spending_group, context.getString(R.string.spending_alert_demo_title, alert.group))
         text(R.id.tv_spending_count, tally.headline(alert.current))
         text(R.id.tv_spending_store, alert.store.ifBlank { context.getString(R.string.spending_alert_store_unknown) })
-        val category = if (alert.refundApplied) {
-            context.getString(R.string.spending_alert_locked_net, alert.category)
-        } else alert.category
+        val category = alert.category
         text(R.id.tv_spending_category, if (notice.fromLock) {
             context.getString(R.string.spending_alert_locked_time, time.format(Instant.ofEpochMilli(alert.paidAt)), category)
         } else category)

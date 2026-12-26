@@ -82,7 +82,6 @@
     <string name="spending_alert_locked_count">%1$s unread payments</string>
     <string name="spending_alert_locked_row">%1$s  ·  %2$s</string>
     <string name="spending_alert_locked_summary">This month · %1$s</string>
-    <string name="spending_alert_locked_net">%1$s · Refund applied</string>
     <string name="spending_alert_locked_demo">Group</string>
     <string name="spending_alert_demo_default">Wallet</string>
     <string name="spending_alert_demo_shop">Shopping</string>

@@ -45,8 +45,8 @@ class SpendingAlertPolicyTest {
         val food = enabled.copy(categories = setOf("식비"))
         val delivery = food.copy(categories = setOf("배달"))
         val list = listOf(purchase, row(2, "쿠팡이츠"), row(3, "배민", "식비"), row(4, "식당", "식비"), row(5, "카페", "카페/간식"))
-        val family = requireNotNull(SpendingAlertPolicy.summarize(purchase, list, emptyMap(), food, period))
-        val child = requireNotNull(SpendingAlertPolicy.summarize(purchase, list, emptyMap(), delivery, period))
+        val family = requireNotNull(SpendingAlertPolicy.summarize(purchase, list, food, period))
+        val child = requireNotNull(SpendingAlertPolicy.summarize(purchase, list, delivery, period))
         assertEquals("식비", family.group)
         assertEquals(SpendingTally(4, 60_000), family.current)
         assertEquals(listOf(10L, 2L, 3L, 4L), family.monthlyIds)
@@ -61,7 +61,7 @@ class SpendingAlertPolicyTest {
         val options = enabled.copy(basis = SpendingBasis.MERCHANT, merchants = setOf("배민"), categories = setOf("쇼핑"))
         val rows = listOf(purchase, row(2, "배민", "식비"), row(3, "(주)우아한형제들", "기타"),
             row(4, "배달의 민족", "미분류"), row(5, "쿠팡이츠"), row(6, "배민클럽", "구독"))
-        val actual = requireNotNull(SpendingAlertPolicy.summarize(purchase, rows, emptyMap(), options, period))
+        val actual = requireNotNull(SpendingAlertPolicy.summarize(purchase, rows, options, period))
         assertEquals("배달의민족", actual.group)
         assertEquals(SpendingTally(4, 60_000), actual.current)
         assertNull(SpendingAlertPolicy.group(rows[4], options))
@@ -74,7 +74,7 @@ class SpendingAlertPolicyTest {
         val cart = purchase.copy(storeName = "(주)쿠팡", category = "온라인쇼핑")
         val rows = listOf(cart, row(2, "Coupang", "쇼핑"), row(3, "쿠팡 (쿠페이)", "기타"),
             row(4, "쿠팡 이츠"), row(5, "COUPANG EATS"), row(6, "쿠팡와우", "구독"), row(7, "쿠팡플레이", "구독"))
-        val actual = requireNotNull(SpendingAlertPolicy.summarize(cart, rows, emptyMap(), options, period))
+        val actual = requireNotNull(SpendingAlertPolicy.summarize(cart, rows, options, period))
         assertEquals("쿠팡", actual.group)
         assertEquals(WalletScene.SHOPPING, actual.scene)
         assertEquals(3, actual.current.count)
@@ -92,7 +92,7 @@ class SpendingAlertPolicyTest {
         assertNull(SpendingAlertPolicy.group(purchase.copy(storeName = "   "), options))
     }
 
-    @Test fun duplicatesReturnsAndTransfersAreNotNewPurchases() {
+    @Test fun duplicatesAndTransfersAreNotNewPurchases() {
         val full = row(2, "배민")
         val partial = row(3, "요기요")
         val excluded = listOf(
@@ -104,12 +104,10 @@ class SpendingAlertPolicyTest {
         )
         excluded.forEach { assertNull(SpendingAlertPolicy.group(it, enabled)) }
         val rows = listOf(purchase, purchase, full, partial) + excluded
-        val linked = mapOf(full.smsId to 15_000, partial.smsId to 6_000)
-        val actual = requireNotNull(SpendingAlertPolicy.summarize(purchase, rows, linked, enabled, period))
-        assertEquals(SpendingTally(2, 24_000), actual.current)
-        assertEquals(listOf(purchase.id, partial.id), actual.monthlyIds)
-        assertNull(SpendingAlertPolicy.summarize(full, rows, linked, enabled, period))
-        assertNull(SpendingAlertPolicy.summarize(purchase, rows.drop(2), linked, enabled, period))
+        val actual = requireNotNull(SpendingAlertPolicy.summarize(purchase, rows, enabled, period))
+        assertEquals(SpendingTally(3, 45_000), actual.current)
+        assertEquals(listOf(purchase.id, full.id, partial.id), actual.monthlyIds)
+        assertNull(SpendingAlertPolicy.summarize(purchase, rows.drop(2), enabled, period))
     }
 
     @Test fun minimumOnlyFiltersTriggerAndFixedOptionAlsoFiltersTotals() {
@@ -118,7 +116,7 @@ class SpendingAlertPolicyTest {
         val small = row(3, "배민").copy(amount = 3_000)
         assertNull(SpendingAlertPolicy.group(fixed, options))
         assertNull(SpendingAlertPolicy.group(small, options))
-        val result = SpendingAlertPolicy.summarize(purchase, listOf(small, fixed, purchase), emptyMap(), options, period)
+        val result = SpendingAlertPolicy.summarize(purchase, listOf(small, fixed, purchase), options, period)
         assertEquals(SpendingTally(2, 18_000), result?.current)
         assertEquals(listOf(small.id, purchase.id), result?.monthlyIds)
     }
@@ -136,7 +134,7 @@ class SpendingAlertPolicyTest {
             row(6, "배민", at = period.previousThrough + 1),
             row(7, "배민", at = period.through + 1)
         )
-        val result = requireNotNull(SpendingAlertPolicy.summarize(purchase, rows, emptyMap(), enabled, period))
+        val result = requireNotNull(SpendingAlertPolicy.summarize(purchase, rows, enabled, period))
         assertEquals(2, result.current.count)
         assertEquals(listOf(purchase.id, 2L), result.monthlyIds)
         assertEquals(2, result.previous.count)
@@ -164,10 +162,10 @@ class SpendingAlertPolicyTest {
         val rows = listOf(purchase, row(2, "우아한형제들", "기타"), row(3, "배민상회"))
         for (mode in SpendingMetrics.entries) {
             val actual = requireNotNull(SpendingAlertPolicy.summarize(
-                purchase, rows, mapOf("s2" to 5_000), options.copy(metrics = mode), period
+                purchase, rows, options.copy(metrics = mode), period
             ))
             assertEquals(listOf(purchase.id, 2L), actual.monthlyIds)
-            assertEquals(SpendingTally(2, 25_000), actual.current)
+            assertEquals(SpendingTally(2, 30_000), actual.current)
         }
     }
 
@@ -175,16 +173,14 @@ class SpendingAlertPolicyTest {
         val first = purchase.copy(id = 1, smsId = "first")
         val second = purchase.copy(id = 2, smsId = "second")
         val rows = listOf(second, first)
-        val returned = mapOf("first" to 3_000)
-        val notices = rows.mapNotNull { SpendingAlertPolicy.summarize(it, rows, returned, enabled, period) }
+        val notices = rows.mapNotNull { SpendingAlertPolicy.summarize(it, rows, enabled, period) }
         val grouped = SpendingNotice(notices, fromLock = true)
-        assertEquals(27_000L, grouped.total)
+        assertEquals(30_000L, grouped.total)
         assertEquals(2, grouped.entries[0].current.count)
         assertEquals(listOf(2L, 1L), grouped.entries[0].monthlyIds)
         assertEquals(1, grouped.entries[1].current.count)
         assertEquals(listOf(1L), grouped.entries[1].monthlyIds)
-        assertEquals(12_000, grouped.entries[1].amount)
-        assertTrue(grouped.entries[1].refundApplied)
+        assertEquals(15_000, grouped.entries[1].amount)
         assertEquals(WalletScene.DELIVERY, grouped.scene)
     }
 }

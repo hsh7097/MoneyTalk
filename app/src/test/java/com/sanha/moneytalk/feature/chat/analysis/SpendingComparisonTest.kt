@@ -2,8 +2,7 @@ package com.sanha.moneytalk.feature.chat.analysis
 
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.RefundRecord
+import com.sanha.moneytalk.core.database.entity.ExpenseSplit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,15 +19,8 @@ class SpendingComparisonTest {
         dateTime = time, originalSms = "", smsId = "test-$time"
     )
 
-    private fun returned(purchase: ExpenseEntity, time: Long, amount: Int) = RefundRecord(
-        IncomeEntity(
-            type = "환불", description = "테스트 환불", isRecurring = false,
-            dateTime = time, amount = amount, refundExpenseSmsId = purchase.smsId
-        ), purchase
-    )
-
-    private fun build(payments: List<ExpenseEntity>, vararg refunds: RefundRecord) =
-        SpendingAnalysis.build(payments, refunds.map { it.refund }, RefundLedger(refunds.toList()), current, previous)
+    private fun build(payments: List<ExpenseEntity>) =
+        SpendingAnalysis.build(payments, emptyList(), current, previous)
 
     @Test
     fun endOfFebruaryDoesNotAppearInBothPeriodsForLateStartDays() {
@@ -42,7 +34,7 @@ class SpendingComparisonTest {
                 assertEquals(LocalDate.of(year, 2, lastDay), localDay(before.last))
                 assertTrue(before.calendarDays() <= now.calendarDays())
                 val data = SpendingAnalysis.build(
-                    listOf(payment(now.first, "식비", 18_000)), emptyList(), RefundLedger(), now, before
+                listOf(payment(now.first, "식비", 18_000)), emptyList(), now, before
                 )
                 assertEquals(18_000L, data.total)
                 assertEquals(0L, data.previousTotal)
@@ -76,39 +68,28 @@ class SpendingComparisonTest {
         assertEquals(data.delta, data.changes.sumOf { it.change })
         assertEquals(0L, data.changes.single { it.category == "문화생활" }.total)
         assertEquals(listOf("식비", "교통"), data.categories.map { it.category })
-        assertFalse(data.refundEffect)
     }
 
     @Test
-    fun bothMonthsUseTheSameBasisAndSourceIsIntact() {
-        val a = payment(0, "쇼핑", 54_000)
-        val b = payment(1_000, "쇼핑", 54_000)
-        val data = build(listOf(a, b), returned(a, 400, 10_000), returned(b, 1_300, 48_000))
-        assertTrue(data.refundOnlyChange)
-        assertEquals(-38_000L, data.delta)
-        val gross = data.paymentsOnly()
-        assertEquals(54_000L, gross.previousTotal)
-        assertEquals(54_000L, gross.total)
-        assertEquals(0L, gross.changes.single().change)
-        assertTrue((gross.current + gross.previous).all { it.refund == null })
-        assertFalse(gross.refundOnlyChange)
-        assertEquals(6_000L, data.total)
-        assertEquals(44_000L, data.previousTotal)
-        assertEquals(48_000, gross.ledger.linkedAmount)
-        assertEquals(0L, data.income)
-        assertEquals(data.ledger, gross.ledger)
-    }
-
-    @Test
-    fun previousRefundOnlyKeepsPeriodAvailabilityAndUsesRefundDate() {
-        val old = payment(-100, "반품", 24_000)
-        val data = build(listOf(old), returned(old, 200, 12_000), returned(old, 1_100, 4_000))
-        assertEquals(8_000L, data.delta)
-        assertTrue(data.refundOnlyChange)
-        val gross = data.paymentsOnly()
-        assertEquals(0L, gross.delta)
-        assertTrue(gross.hasPrevious)
-        assertTrue(gross.current.isEmpty() && gross.previous.isEmpty())
+    fun archivedReceiptsNeverReduceSpendingOrInflateIncome() {
+        val payment = payment(100, "쇼핑", 100_000)
+        val archived = IncomeEntity(
+            type = "환불", description = "이전 기록", isRecurring = false, dateTime = 1_100,
+            amount = 40_000, refundExpenseSmsId = payment.smsId
+        )
+        val salary = archived.copy(type = "급여", amount = 2_000_000, refundExpenseSmsId = null)
+        val data = SpendingAnalysis.build(listOf(payment), listOf(archived, salary), current, previous)
+        assertEquals(100_000L, data.previousTotal)
+        assertEquals(0L, data.total)
+        assertEquals(2_000_000L, data.income)
+        val shared = payment.copy(amount = 120_000, split = ExpenseSplit(90_000, 30_000, 3))
+        val result = SpendingAnalysis.build(
+            listOf(shared), listOf(archived.copy(amount = 30_000)), current, previous
+        )
+        assertEquals(60_000L, result.previousTotal)
+        assertEquals(0L, result.income)
+        assertEquals(120_000, shared.amount)
+        assertEquals(ExpenseSplit(90_000, 30_000, 3), shared.split)
         assertFalse(build(listOf(payment(1_000, "교통", 500))).hasPrevious)
     }
 

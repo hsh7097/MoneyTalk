@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="lookup_net">Net spending %1$s\n%2$s\nPayments %3$d · Linked refunds %4$d</string>
+    <string name="lookup_net">Spent %1$s\n%2$s\n%3$d payments</string>
     <string name="lookup_income">Income %1$s\n%2$s · Entries (%3$d)</string>
     <string name="lookup_rows">%1$s · Entries shown (%3$d / %2$d)\n%4$s</string>
     <string name="lookup_row">%1$s  %2$s\n%3$s · %4$s</string>
-    <string name="lookup_refund">Refund · %s</string>
     <string name="lookup_none">No spending matched your filters.</string>
     <string name="lookup_category">%s including subcategories</string>
     <string name="lookup_local_guide">Calculated on your device.\n\n%s</string>
-    <string name="lookup_refund_summary">%1$s\nConfirmed refunds (%2$d) · %3$s\nApplied to spending (%4$d) · %5$s\nTo link (%6$d) · %7$s</string>
-    <string name="lookup_refund_question">How much was refunded this month?</string>
     <string name="lookup_ai_questions">Ask AI · confirm before sending</string>
 </resources>

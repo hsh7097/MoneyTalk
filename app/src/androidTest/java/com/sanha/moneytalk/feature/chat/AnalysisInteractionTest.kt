@@ -15,8 +15,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.RefundRecord
 import com.sanha.moneytalk.core.theme.MoneyTalkTheme
 import com.sanha.moneytalk.core.theme.ThemeMode
 import com.sanha.moneytalk.feature.chat.analysis.AnalysisContent
@@ -44,13 +42,13 @@ class AnalysisInteractionTest {
     private val state = AnalysisState(
         current = 500L..999L, previous = 0L..499L,
         analysis = SpendingAnalysis.build(
-            listOf(payment), listOf(refund), RefundLedger(listOf(RefundRecord(refund, payment))),
+            listOf(payment), listOf(refund),
             500L..999L, 0L..499L
         )
     )
 
     @Test
-    fun dashboardNeverOpensChatByItselfAndLinksToPaymentAndRefundEvidence() {
+    fun dashboardNeverOpensChatByItselfAndLinksToPaymentEvidence() {
         compose.setContent {
             MoneyTalkTheme(ThemeMode.LIGHT) {
                 AnalysisContent(state, true, { error("unexpected history") }, { error("unexpected chat") })
@@ -58,10 +56,9 @@ class AnalysisInteractionTest {
         }
         compose.onNodeWithText(context.getString(R.string.analysis_missing)).assertIsDisplayed()
         compose.onNode(
-            hasText(context.getString(R.string.home_net_spending)) and
-                hasText(context.getString(R.string.review_money, 7_980))
+            hasText(context.getString(R.string.home_expense)) and
+                hasText(context.getString(R.string.review_money, payment.spendingAmount))
         ).performClick()
-        compose.onNodeWithText(context.getString(R.string.analysis_refund, payment.storeName)).assertIsDisplayed()
         compose.onNodeWithText(payment.storeName).assertIsDisplayed()
     }
 

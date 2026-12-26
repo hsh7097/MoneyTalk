@@ -14,8 +14,8 @@ import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.dao.LedgerSearchTerm
 import com.sanha.moneytalk.core.database.entity.isIncludedInExpenseStats
 import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
-import com.sanha.moneytalk.core.refund.VisibleTransactions
-import com.sanha.moneytalk.core.refund.isEarnedIncome
+import com.sanha.moneytalk.core.util.VisibleTransactions
+import com.sanha.moneytalk.core.database.entity.isEarnedIncome
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.OwnedCardEntity
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
@@ -371,8 +371,7 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
     private suspend fun netSpending(range: TimestampRange): List<ExpenseEntity> {
         val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
         val rows = visible.expenses(expenseRepository.getExpensesByDateRangeOnce(range.start, range.end))
-        val receipts = visible.incomes(incomeRepository.refundsInPeriod(range.start, range.end))
-        return rows.filter { it.isIncludedInExpenseStats() } + incomeRepository.refundLedger(receipts, visible::expenses).adjustments()
+        return rows.filter { it.isIncludedInExpenseStats() }
     }
 
     private fun filterByCategory(

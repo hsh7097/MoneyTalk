@@ -356,7 +356,6 @@ class ChatAnalyticsCalculator @Inject constructor() {
 
     /** 메트릭 연산 실행 */
     private fun computeMetric(items: List<ExpenseEntity>, op: String): Number {
-        // 합계만 연결 환불을 차감한다. 결제 횟수·건별 금액에 환불을 넣지 않는다.
         if (op == "sum") return items.sumOf { it.spendingAmount }
         val values = items.map { it.spendingAmount }.filter { it > 0 }
         return when (op) {

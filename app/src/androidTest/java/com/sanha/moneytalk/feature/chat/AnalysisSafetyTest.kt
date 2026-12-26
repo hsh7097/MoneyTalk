@@ -90,7 +90,7 @@ class AnalysisSafetyTest {
     }
 
     @Test
-    fun changedTargetsBlockEntireBatchAndLinkedPurchaseIsProtected() = runBlocking<Unit>(Dispatchers.IO) {
+    fun changedTargetsBlockEntireBatchButArchivedRowsDoNot() = runBlocking<Unit>(Dispatchers.IO) {
         expenses.insert(payment)
         val action = DataAction(type = ActionType.DELETE_BY_KEYWORD, searchKeyword = "예시")
         val preview = requireNotNull(actions.preview(listOf(action)))
@@ -99,7 +99,7 @@ class AnalysisSafetyTest {
         assertEquals(2, expenses.getAllExpensesOnce().size)
         assertNull(actions.preview(listOf(action.copy(searchKeyword = "%"))))
         incomes.insert(refund)
-        assertNull(actions.preview(listOf(action)))
+        requireNotNull(actions.preview(listOf(action)))
         assertEquals(2, expenses.getAllExpensesOnce().size)
     }
 
@@ -115,7 +115,7 @@ class AnalysisSafetyTest {
     }
 
     @Test
-    fun monthlyIssuerAndNetRefundScopeAreAppliedBeforeDisplay() = runBlocking<Unit>(Dispatchers.IO) {
+    fun monthlyIssuerScopeUsesOriginalPurchase() = runBlocking<Unit>(Dispatchers.IO) {
         expenses.insertAll(listOf(
             payment, second.copy(senderAddress = "15993333", cardName = "카카오뱅크"),
             payment.copy(id = 3, smsId = "qa-dec", dateTime = date + 32L * 86_400_000, amount = 387_000)
@@ -126,42 +126,26 @@ class AnalysisSafetyTest {
             return requireNotNull(queries.execute(route.queries.single())).data
         }
         val kb = answer("11월 국민카드 지출 얼마야?")
-        assertTrue(kb, kb.contains("14,800") && kb.contains("2026-11-01") && kb.contains("국민카드"))
+        assertTrue(kb, kb.contains("19,800") && kb.contains("2026-11-01") && kb.contains("국민카드"))
         val kakao = answer("11월 카카오뱅크 지출 내역 보여줘")
         assertTrue(kakao, kakao.contains("9,000") && !kakao.contains("19,800") && !kakao.contains("387,000"))
         val whole = answer("11월 총 지출 얼마야?")
-        assertTrue(whole, whole.contains("23,800"))
+        assertTrue(whole, whole.contains("28,800"))
     }
 
     @Test
-    fun localRefundSummaryShowsLinkedAndOpenWithoutPendingNoticesOrIncome() = runBlocking<Unit>(Dispatchers.IO) {
-        expenses.insert(payment)
-        incomes.insert(refund)
-        incomes.insert(refund.copy(id = 2, smsId = "refund-2", senderAddress = "15881688",
-            amount = 3_750, refundExpenseSmsId = null))
-        incomes.insert(refund.copy(id = 3, smsId = "refund-3", senderAddress = "15993333",
-            amount = 7_100, refundExpenseSmsId = null))
-        incomes.insert(refund.copy(id = 4, smsId = "refund-4", senderAddress = "15881688",
-            amount = 7_600, refundExpenseSmsId = null, originalSms = "승인취소 예정"))
-        val route = requireNotNull(LocalChatQueryRouter.tryRoute("11월 국민카드 환불 얼마야?", LocalDate.of(2026, 12, 14)))
-        val answer = queries.refundSummary(requireNotNull(route.refundScope))
-        assertTrue(answer, answer.contains("8,750") && answer.contains("5,000") && answer.contains("3,750"))
-        assertFalse(answer, answer.contains("7,600") || answer.contains("7,100"))
-    }
-
-    @Test
-    fun crossMonthRefundReducesOnlyCurrentPeriodAndDashboardSumHasEvidence() = runBlocking<Unit>(Dispatchers.IO) {
+    fun archivedReceiptsDoNotShowUpInDashboardEvidence() = runBlocking<Unit>(Dispatchers.IO) {
         expenses.insertAll(listOf(payment, second.copy(dateTime = date + 10)))
         incomes.insert(refund)
         val model = SpendingAnalysis.build(
-            expenses.getAllExpensesOnce(), listOf(refund), incomes.refundLedger(listOf(refund)),
+            expenses.getAllExpensesOnce(), listOf(refund),
             (date + 1)..(date + 20), (date - 10)..date
         )
-        assertEquals(4_000L, model.total)
+        assertEquals(9_000L, model.total)
         assertEquals(19_800L, model.previousTotal)
         assertEquals(model.total, model.categories.sumOf { it.total })
         assertEquals(0L, model.income)
-        assertEquals(2, model.current.size)
+        assertEquals(1, model.current.size)
     }
 
     @Test

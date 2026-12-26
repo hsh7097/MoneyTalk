@@ -10,10 +10,7 @@ import java.util.Locale
 data class LocalChatQueryRoute(
     val type: LocalChatQueryType,
     val queries: List<DataQuery>,
-    val refundScope: RefundScope? = null
 )
-
-data class RefundScope(val issuer: String?, val calendarMonth: YearMonth?)
 
 enum class LocalChatQueryType {
     TOTAL_EXPENSE,
@@ -28,7 +25,6 @@ enum class LocalChatQueryType {
     DUPLICATES,
     TOTAL_INCOME,
     SCOPED_EXPENSE,
-    REFUNDS,
     LOCAL_ANALYTICS,
     CLARIFY_SCOPE
 }
@@ -65,20 +61,13 @@ object LocalChatQueryRouter {
         if (hasAny(normalized, nonLookupIntentKeywords)) return null
         val scopes = issuerAliases.filter { (_, aliases) -> hasAny(normalized, aliases) }
         val months = monthPattern.findAll(normalized).toList()
-        if (hasAny(normalized, listOf("환불", "승인취소", "결제취소", "출금취소"))) {
-            if (scopes.size > 1 || months.size > 1) return clarify()
-            val issuer = scopes.keys.singleOrNull()
-            val month = months.singleOrNull()
-            if (!hasOnlyLookupWords(normalized, issuer, null, refundWords)) return clarify()
-            val requested = if (month == null) null else parseMonth(month, today, normalized) ?: return clarify()
-            return LocalChatQueryRoute(LocalChatQueryType.REFUNDS, emptyList(), RefundScope(issuer, requested))
-        }
+        if (hasAny(normalized, listOf("환불", "승인취소", "결제취소", "출금취소", "refund"))) return clarify()
         if (scopes.isNotEmpty() || months.isNotEmpty()) {
             if (scopes.size > 1 || months.size > 1) return clarify()
             val issuer = scopes.keys.singleOrNull()
             return scopedQuery(normalized, today, issuer, months.singleOrNull())
         }
-        if (hasAny(normalized, listOf("환불", "승인취소", "은행", "체크카드", "신용카드", "원미만", "원이상")) ||
+        if (hasAny(normalized, listOf("은행", "체크카드", "신용카드", "원미만", "원이상")) ||
             (normalized.contains("카드") && hasAny(normalized, expenseKeywords) &&
                 !hasAny(normalized, listOf("사용카드목록", "사용카드리스트", "사용카드보여"))) ||
             Regex("""\d+(년|일|주|원|분기)""").containsMatchIn(normalized)
@@ -208,7 +197,6 @@ object LocalChatQueryRouter {
     // 영문 기본 질문도 같은 기기 내 조회 경로를 쓴다.
     private val englishShortcuts = mapOf(
         "howmuchdidispendthismonth?" to "이번달총지출얼마야?",
-        "howmuchwasrefundedthismonth?" to "이번달환불얼마야?",
         "showthismonth'sspendingbycategory" to "이번달카테고리별지출보여줘",
         "showmytop5storesthismonth" to "이번달가장많이쓴가게top5보여줘",
         "showmyspendingpatternbyweekday" to "요일별지출패턴보여줘"
@@ -268,7 +256,6 @@ object LocalChatQueryRouter {
         """이번달|이달|금월|전체|합계|총액|총|금액|얼마나|얼마|조회|확인|현황|보여|알려|해줘|주세요|줘|나요|인가요|이야|야|있어|있니|몇건|몇개|했어|내역|목록|리스트|으로|에서|로|은|는|이|가|만|을|를|의|요|[?.!]"""
     )
     private val expenseWords = Regex("""순지출|지출|결제|소비|사용|썼어|썼지|썼나|쓴|돈|최근|마지막|(?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)(?:개|건)""")
-    private val refundWords = Regex("""환불|승인취소|결제취소|출금취소|받았어|받은|됐어|됐지|연결대기|미연결|연결한|연결된""")
 
     // 상호, 계좌, 두 번째 분류 등을 무시한 전체 합계로 답하지 않는다.
     private fun hasOnlyLookupWords(

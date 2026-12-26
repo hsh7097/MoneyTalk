@@ -58,12 +58,7 @@ internal fun AnalysisChanges(
     // 비교 기준을 바꿔 순위가 내려가도 보고 있던 카테고리는 계속 보여준다.
     val showAll = expanded || changes.drop(PREVIEW_SIZE).any { it.category == selected }
     AnalysisCard {
-        val heading = when {
-            data.refundOnlyChange -> R.string.analysis_gross_same
-            !data.includeRefunds && changes.isNotEmpty() && changes.all { it.change == 0L } ->
-                R.string.analysis_all_payments_title
-            else -> R.string.analysis_changes
-        }
+        val heading = R.string.analysis_changes
         Text(stringResource(heading), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
         if (changes.isEmpty()) AnalysisNote(stringResource(R.string.analysis_no_changes))
         val visible = if (showAll) changes else changes.take(PREVIEW_SIZE)
@@ -187,8 +182,7 @@ private fun PeriodPane(
                 verticalArrangement = Arrangement.Center
             ) {
                 val day = localDay(entry.date)
-                val merchant = if (entry.refund == null) entry.payment.storeName
-                    else stringResource(R.string.analysis_refund, entry.payment.storeName)
+    val merchant = entry.payment.storeName
                 Text(
                     stringResource(R.string.analysis_entry, day.monthValue, day.dayOfMonth, merchant),
                     color = ink, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis

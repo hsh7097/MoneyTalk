@@ -97,7 +97,7 @@ class MoneyTalkAppFunctionExecutionTest {
     }
 
     @Test
-    fun linkedRefundsReduceOnlyNetSpendingAndNeverAppearAsEarnedIncome() = runBlocking(Dispatchers.IO) {
+    fun archivedReceiptsAffectNeitherSpendingNorIncome() = runBlocking(Dispatchers.IO) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val settings = SettingsDataStore(context)
         val summary = MoneyTalkFinanceSummaryReader(
@@ -117,18 +117,18 @@ class MoneyTalkAppFunctionExecutionTest {
         database.incomeDao().insert(returned.copy(smsId = "open", amount = 7_000, refundExpenseSmsId = null))
         database.incomeDao().insert(returned.copy(smsId = "earned", type = "급여", amount = 50_000, refundExpenseSmsId = null))
         val month = summary.readMonthlySummary(2026, 9)
-        assertEquals(25_000, month.monthlyExpense)
+        assertEquals(30_000, month.monthlyExpense)
         assertEquals(50_000, month.monthlyIncome)
         assertEquals(1, month.expenseCount)
         assertEquals(1, month.incomeCount)
-        assertEquals(25_000, month.balance)
+        assertEquals(20_000, month.balance)
         val net = reader.getTotalExpense(date, date, null)
-        assertEquals(25_000, net.totalAmount)
+        assertEquals(30_000, net.totalAmount)
         assertEquals(1, net.transactionCount)
         assertEquals(50_000, reader.getTotalIncome(date, date).totalAmount)
         val analysis = reader.analyzeExpenses(date, date, null, null, null, null, null)
         assertEquals(1, analysis.filteredCount)
-        assertEquals(listOf(25_000, 1), analysis.results.single().metrics.map { it.value })
+        assertEquals(listOf(30_000, 1), analysis.results.single().metrics.map { it.value })
     }
 
     @Test
