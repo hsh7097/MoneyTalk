@@ -8,6 +8,9 @@
     <string name="home_recurring_evidence">Based on %1$d recent months</string>
     <string name="home_recurring_variable_evidence">Recurring for %1$d months · Estimated from the last payment</string>
     <string name="home_recurring_show_all">View all fixed expenses for this period</string>
+    <string name="home_fixed_upcoming">Upcoming payments</string>
+    <string name="home_fixed_preview_count">%2$d of %1$d</string>
+    <string name="home_recurring_note">Actual payment dates and amounts may vary.</string>
     <string name="home_fixed_title">Fixed expenses</string>
     <string name="home_fixed_period">%1$s – %2$s · Your monthly cycle</string>
     <string name="home_fixed_all">All fixed expenses</string>

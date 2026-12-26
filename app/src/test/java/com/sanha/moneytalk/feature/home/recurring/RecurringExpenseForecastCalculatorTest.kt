@@ -221,6 +221,29 @@ class RecurringExpenseForecastCalculatorTest {
     }
 
     @Test
+    fun remainingStartsTodayAndKeepsStableOrderThroughTheLastDayOfTheBillingPeriod() {
+        val visits = listOf(
+            "기간 말" to 24, "다음 주기" to 25, "지난 기일" to 15,
+            "오늘 나" to 16, "중간" to 20, "오늘 가" to 16
+        ).flatMapIndexed { index, (name, day) ->
+            listOf(10, 11).map { month ->
+                expense(index * 100L + month, "2026-$month-$day").copy(storeName = name)
+            }
+        }
+        val forecast = billingPeriod(visits)
+        val period = forecast.period
+        assertEquals(listOf("오늘 가", "오늘 나", "중간", "기간 말"), period.remaining.map { it.storeName })
+        assertEquals(period.remaining, billingPeriod(visits.reversed()).period.remaining)
+        assertEquals(forecast.asOfDate, period.remaining.first().date)
+        assertEquals(period.endInclusive, period.remaining.last().date)
+        assertEquals("지난 기일", period.unconfirmed.single().storeName)
+        assertEquals(period.endInclusive.plusDays(1), forecast.items.last().expectedDate)
+        assertEquals(58_000L, period.remainingAmount)
+        assertEquals(14_500L, period.paidAmount)
+        assertEquals(72_500L, period.totalAmount)
+    }
+
+    @Test
     fun customPeriodIncludesEarlierUnconfirmedPaymentsWithoutChangingThirtyDayPreview() {
         val rows = listOf(
             expense(1, "2026-09-27"), expense(2, "2026-10-27"),

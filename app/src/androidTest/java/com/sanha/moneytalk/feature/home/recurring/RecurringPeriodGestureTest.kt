@@ -40,7 +40,7 @@ class RecurringPeriodGestureTest {
         compose.setContent {
             MoneyTalkTheme(ThemeMode.LIGHT) { RecurringExpenseForecastCard(forecast, {}) }
         }
-        compose.onNode(hasText(context.getString(R.string.home_remaining_fixed)) and hasClickAction())
+        compose.onNode(hasText(context.getString(R.string.home_fixed_all)) and hasClickAction())
             .assertIsDisplayed()
             .performClick()
         compose.waitUntil { list.isDisplayed() }

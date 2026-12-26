@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -48,9 +50,13 @@ class RecurringPeriodInteractionTest {
     private val forecast = RecurringExpenseForecast(today, today.plusDays(30), listOf(future), period)
     private val list get() = compose.onNodeWithTag("fixed-period-list")
 
+    private fun amount(value: Long) = context.getString(
+        R.string.home_recurring_amount, NumberFormat.getNumberInstance().format(value)
+    )
+
     private fun show(text: String) {
         list.performScrollToNode(hasText(text))
-        compose.onNodeWithText(text).assertIsDisplayed()
+        compose.onNode(hasAnyAncestor(hasTestTag("fixed-period-list")) and hasText(text)).assertIsDisplayed()
     }
 
     private fun selectTab(id: Int, count: Int) {
@@ -115,7 +121,9 @@ class RecurringPeriodInteractionTest {
             }
         }
         compose.onNodeWithText(context.getString(R.string.home_remaining_fixed)).assertIsDisplayed().performClick()
-        compose.onNodeWithText(context.getString(R.string.home_fixed_title)).assertIsDisplayed()
+        compose.onNode(hasText(context.getString(R.string.home_fixed_title)) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed()
+        list.assertIsDisplayed()
         selectTab(R.string.home_fixed_remaining, 1)
         compose.onNodeWithText(check.storeName).assertDoesNotExist()
         selectTab(R.string.home_fixed_all, 2)
@@ -126,7 +134,7 @@ class RecurringPeriodInteractionTest {
     }
 
     @Test
-    fun summaryShowsOnlyRemainingBillsForThisPeriodAndDetailKeepsVariableLabel() {
+    fun summaryIncludesPaidAndEstimatedBillsAndDetailKeepsVariableLabel() {
         val bill = due.copy(storeName = "예시 관리비", category = "주거", isVariableAmount = true)
         val variable = RecurringExpenseForecastItem(
             bill.sourceExpenseId, bill.storeName, bill.cardName, bill.category, bill.date, bill.amount,
@@ -139,16 +147,74 @@ class RecurringPeriodInteractionTest {
         compose.setContent {
             MoneyTalkTheme(ThemeMode.LIGHT) { RecurringExpenseForecastCard(model, {}) }
         }
-        fun amount(value: Long) = context.getString(
-            R.string.home_recurring_amount, NumberFormat.getNumberInstance().format(value)
-        )
+        compose.onNodeWithText(amount(118_000)).assertIsDisplayed()
+        compose.onNodeWithText(amount(105_000)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.home_expected_total, amount(13_000))).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_recurring_variable_evidence, 3)).assertIsDisplayed()
+        compose.onNodeWithText(bill.storeName).assertIsDisplayed()
+        compose.onNodeWithText(future.storeName).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.home_remaining_fixed)).performClick()
         selectTab(R.string.home_fixed_remaining, 1)
         show(context.getString(R.string.home_fixed_variable_estimate))
         val inDetails = hasAnyAncestor(hasTestTag("fixed-period-list"))
         compose.onNode(inDetails and hasText(variable.storeName)).assertIsDisplayed()
         compose.onNode(inDetails and hasText(future.storeName)).assertDoesNotExist()
+    }
+
+    @Test
+    fun homeShowsThreeNearestDatesButCountsEveryRemainingPaymentAndOpensAllFour() {
+        val first = due.copy(sourceExpenseId = 4, storeName = "오늘 결제", date = today, amount = 8_900)
+        val third = due.copy(sourceExpenseId = 5, storeName = "음악 구독", date = due.date.plusDays(1), amount = 6_500)
+        val last = due.copy(sourceExpenseId = 6, storeName = "마지막 날", date = period.endInclusive, amount = 54_000)
+        val model = forecast.copy(period = period.copy(payments = listOf(check, first, due, third, last, paid)))
+        compose.setContent {
+            MoneyTalkTheme(ThemeMode.LIGHT) { RecurringExpenseForecastCard(model, {}, Modifier.width(328.dp)) }
+        }
+        compose.onNodeWithText(amount(187_400)).assertIsDisplayed()
+        compose.onNodeWithText(amount(105_000)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_expected_total, amount(82_400))).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_fixed_preview_count, 4, 3)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_fixed_unconfirmed, 1)).assertIsDisplayed()
+        fun bounds(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rows = listOf(first, due, third).map { payment ->
+            val date = context.getString(
+                R.string.home_recurring_expected_date, context.getString(R.string.home_recurring_date, 12, payment.date.dayOfMonth)
+            )
+            val name = bounds(payment.storeName)
+            val dateBounds = bounds(date)
+            val value = bounds(amount(payment.amount))
+            assertTrue(name.bottom <= dateBounds.top)
+            assertTrue(dateBounds.right < value.left && dateBounds.top == value.top)
+            name
+        }
+        assertTrue(rows.zipWithNext().all { (a, b) -> a.bottom < b.top })
+        listOf(check, paid, last).forEach { compose.onNodeWithText(it.storeName).assertDoesNotExist() }
+        compose.onNodeWithText(future.storeName).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.home_recurring_show_all)).assertIsDisplayed().performClick()
+        selectTab(R.string.home_fixed_remaining, 4)
+        show(last.storeName)
+    }
+
+    @Test
+    fun shortPreviewUsesOnlyAvailableRowsAndHidesTheSectionWhenNoneRemain() {
+        val second = due.copy(sourceExpenseId = 4, storeName = "기간 말", date = period.endInclusive)
+        val state = mutableStateOf(forecast.copy(period = period.copy(payments = listOf(due, second))))
+        compose.setContent {
+            MoneyTalkTheme(ThemeMode.DARK) { RecurringExpenseForecastCard(state.value, {}) }
+        }
+        compose.onNodeWithText(due.storeName).assertIsDisplayed()
+        compose.onNodeWithText(second.storeName).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_fixed_upcoming)).assertIsDisplayed()
+        compose.onNodeWithText(future.storeName).assertDoesNotExist()
+        compose.runOnIdle { state.value = forecast.copy(period = period.copy(payments = listOf(check))) }
+        compose.onNodeWithText(context.getString(R.string.home_fixed_unconfirmed, 1)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_fixed_upcoming)).assertDoesNotExist()
+        compose.runOnIdle { state.value = forecast.copy(period = period.copy(payments = emptyList())) }
+        compose.onNodeWithText(context.getString(R.string.home_fixed_all)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.home_fixed_upcoming)).assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(items = emptyList()) }
+        compose.onNodeWithText(context.getString(R.string.home_fixed_all)).assertDoesNotExist()
     }
 
     @Test
@@ -240,6 +306,7 @@ class RecurringPeriodInteractionTest {
                 }
             }
         }
+        compose.onNodeWithText(context.getString(R.string.home_fixed_upcoming)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.home_remaining_fixed)).performClick()
         selectTab(R.string.home_fixed_remaining, 0)
         show(context.getString(R.string.home_fixed_empty_remaining))
