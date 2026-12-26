@@ -113,7 +113,7 @@ status: draft
 | `feature/home/recurring/FixedSuggestionEntry.kt` | `FixedSuggestionEntry`, `FixedSuggestionList`, `FixedPhraseHeader` | 고정지출 추천 목록·문구 관리·AI 확인 동의 |
 | `feature/home/recurring/FixedSelectionDialog.kt` | `FixedSelectionDialog`, `FixedCheck` | 3개월 근거와 개별 선택, 별도 자동 적용 |
 | `feature/home/ui/component/MonthlyOverviewSection.kt` | `MonthlyOverviewSection`, `MonthlySummary` | 월 이동, 기간, 지출과 수입만 표시 |
-| `feature/home/ui/component/HomeTrendSection.kt` | `HomeTrendSection`, `MonthlyPlot` | 회계월 전체 축, 경과일 비교, 전월 실적, 비교선 선택과 날짜 탭·길게 누르기. 비교 기준과 선택 버튼 사이에 12dp를 확보할 수 없으면 버튼을 다음 줄로 배치 |
+| `feature/home/ui/component/HomeTrendSection.kt` | `HomeTrendSection`, `MonthlyPlot` | 회계월 전체 축, 경과일 비교, 전월 실적, 비교선 선택과 날짜 탭·길게 누르기. 모든 선의 끝과 선택일에 추가 마커 없이 세로 가이드는 선 뒤에 표시. 비교 기준과 선택 버튼 사이에 12dp를 확보할 수 없으면 버튼을 다음 줄로 배치 |
 | `feature/review/TransactionReviewSheet.kt` | `TransactionReviewSheet`, `ReviewList` | 설정의 문자 관리에서 현재 및 수집 완료 월의 문자 대조·수동 복구와 이체 확인. 분석에서 이체 확인 |
 | `feature/review/OwnTransferEntry.kt` | `transferEntries` → `TransferToggle`, `OwnTransferEntry` → `TransferSummary` → `TransferSide` | 두 원문 대조, 중복 후보와 문자 시각 확인, 이체 묶기·해제, 후보 거절·복원 |
 | `feature/review/ReviewEntry.kt` | `ReviewHeader`, `ReviewHint`, `ReviewEntry`, `RawMessage`, `MessageEntry` | 문자 대조 결과와 원문·수동 추가 |

@@ -165,7 +165,6 @@ private fun MonthlyPlot(
     val todayText = today?.let { stringResource(R.string.home_axis_today, date(it)) }
     val measurer = rememberTextMeasurer()
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
-    val paper = MaterialTheme.colorScheme.surfaceVariant
     val accent = primary.color
     val style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, color = ink)
     val hint = stringResource(R.string.chart_inspection_hint)
@@ -219,7 +218,16 @@ private fun MonthlyPlot(
         }
         today?.let { drawLine(accent.copy(alpha = 0.55f), Offset(x(it), top), Offset(x(it), bottom),
             1.dp.toPx(), pathEffect = dash) }
+        selection?.let { day ->
+            drawLine(ink, Offset(x(day), top), Offset(x(day), bottom), 1.dp.toPx())
+        }
         fun series(line: CumulativeChartLine, until: Int, width: Float) {
+            if (until == 1) {
+                // 첫날은 연결할 앞 날짜가 없으므로 첫날 선택 영역 안에서 실제 값까지 짧게 긋는다.
+                val first = point(line, 1)
+                drawLine(line.color, first - Offset(dx / 2, 0f), first, width, cap = StrokeCap.Round)
+                return
+            }
             fun segment(first: Int, last: Int, alpha: Float) {
                 if (last <= first) return
                 val path = Path()
@@ -234,35 +242,10 @@ private fun MonthlyPlot(
             }
             val split = if (line == previous && today != null) minOf(today, until) else until
             segment(1, split, 1f)
-            if (split < until) {
-                segment(split, until, 0.4f)
-                drawCircle(line.color.copy(alpha = 0.55f), 2.5.dp.toPx(), point(line, until))
-            }
+            if (split < until) segment(split, until, 0.4f)
         }
-        others.forEach { line ->
-            series(line, line.points.lastIndex, 2.dp.toPx())
-            val marker = minOf(today ?: line.points.lastIndex, line.points.lastIndex)
-            if (marker > 0) {
-                drawCircle(paper, 5.dp.toPx(), point(line, marker))
-                drawCircle(line.color, 4.dp.toPx(), point(line, marker))
-            }
-        }
+        others.forEach { line -> series(line, line.points.lastIndex, 2.dp.toPx()) }
         series(primary, end, 2.8.dp.toPx())
-        if (end > 0) {
-            val center = point(primary, end)
-            val radius = 5.dp.toPx()
-            drawCircle(paper, radius + 1.dp.toPx(), center)
-            drawRoundRect(accent, center - Offset(radius, radius), Size(radius * 2, radius * 2), CornerRadius(2.dp.toPx()))
-        }
-        selection?.let { day ->
-            drawLine(ink, Offset(x(day), top), Offset(x(day), bottom), 1.dp.toPx())
-            (others + primary).forEach { line ->
-                if (day <= line.points.lastIndex && (line != primary || day <= end)) {
-                    drawCircle(paper, 6.dp.toPx(), point(line, day))
-                    drawCircle(line.color, 4.dp.toPx(), point(line, day))
-                }
-            }
-        }
         val occupied = mutableListOf<ClosedFloatingPointRange<Float>>()
         for (day in listOfNotNull(today, 1, days, (days + 1) / 2).distinct()) {
             val label = if (day == today && todayText != null) {
