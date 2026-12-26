@@ -82,7 +82,7 @@ SmsInstantProcessor.shouldShowExpenseNotification()
 | KSNET/매출접수 N건 집계 | SKIP | 저장 없음 |
 | 승인/결제/사용 금액 0원 | SKIP | 저장 없음 |
 | 쇼핑 금액과 입금계좌만 있는 미완료 안내 | SKIP | 저장 없음 |
-| 취소/환불 | INCOME | 수입 파서로 저장 |
+| 승인 취소·환불 통지 | SKIP | 신규 거래 생성 없이 종료 |
 
 ## SMS 입력 제외
 

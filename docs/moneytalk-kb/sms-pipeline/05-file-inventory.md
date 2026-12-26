@@ -22,8 +22,8 @@ status: draft
 | `TransactionMessagePolicy.kt` | 거래 상태·방향 판정 | 문자와 앱 알림의 공통 판정 | 핵심 |
 | `PaymentAmountPolicy.kt` | 거래액과 정규식 캡처 위치 검증 | 잔액·외화·모의 응답 검증 | 핵심 |
 | `SmsIncomeFilter.kt` | PAYMENT/INCOME/SKIP 분류 | 수입/결제 분류 문제 | 핵심 |
-| `RefundSmsPolicy.kt`, `IncomeAmountParser.kt` | 환불 상태·거래액·잔액 분리 | 부분취소와 금액 없는 안내 | 핵심 |
-| `RefundIncomeSemanticDedupe.kt`, `KbCheckCardPayments.kt` | 서로 다른 발신 경로의 거래 대응 | 문자·알림 및 국민체크 이중 수신 | 핵심 |
+| `CancellationNotice.kt`, `IncomeAmountParser.kt` | 취소 통지 제외와 입금액 추출 | 실시간·재수집 공통 | 핵심 |
+| `KbCheckCardPayments.kt` | 서로 다른 발신 경로의 거래 대응 | 문자·알림 및 국민체크 이중 수신 | 핵심 |
 | `SmsReviewService.kt` | 기간별 기기 대조와 선택 복구 | 예약 처리·실패·누락 구분, 확인 직전 재검증 | 핵심 |
 | `SmsRegexRuleMatcher.kt` | sender regex Fast Path | 룰 매칭 문제 | 핵심 |
 | `SmsPatternMatcher.kt` | 벡터 패턴 매칭 | 유사도/regex fallback | 핵심 |
@@ -36,7 +36,7 @@ status: draft
 | `SmsReaderV2.kt` | SMS/MMS/RCS 원본 읽기 | provider read 문제 | 핵심 |
 | `SmsSyncMessageReader.kt` | 동기화 기간 원본 읽기 래퍼 | 기간 동기화 문제 | 핵심 후보 |
 | `SmsInstantProcessor.kt` | 실시간 1건 처리 | receiver/notification 즉시 저장 | 핵심 후보 |
-| `SmsIngestionWriter.kt` | 화면/백그라운드 공통 저장 정책 | 중복·수입/환불 보정, 저장 결과 | 핵심 |
+| `SmsIngestionWriter.kt` | 화면/백그라운드 공통 저장 정책 | 중복·수입 보정, 저장 결과 | 핵심 |
 | `SmsFallbackQueue.kt` | 미확정 후보와 재시도 예산 영속화 | 재시작/중복 enqueue/전체 삭제 | 핵심 후보 |
 | `SmsFallbackScheduler.kt` | JobScheduler 예약과 세대 관리 | 화면 밖 후속 처리 | 핵심 후보 |
 | `SmsFallbackProcessor.kt` | 후보 파싱과 공통 writer 실행 | 네트워크 재시도/분류 소유권 | 핵심 후보 |

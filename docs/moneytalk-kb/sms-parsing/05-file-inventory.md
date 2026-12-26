@@ -19,7 +19,7 @@ status: draft
 | `TransactionMessagePolicy.kt` | 거래 상태와 송금 방향 판정 | 거절·예정, 입금계좌 라벨 | 핵심 |
 | `DepositDedupe.kt` | 문자와 앱 알림의 일반 입금 중복 판정 | 수신 순서, 계좌·잔액, 삭제 이력 | 핵심 |
 | `SmsSyncCoordinator.kt` | batch parsing 외부 진입점 | 파싱 단계 순서 | 핵심 |
-| `SmsIngestionWriter.kt` | 화면/백그라운드 공통 저장 및 보정 | 중복, 환불/수입 정본, 저장 건수 | 핵심 |
+| `SmsIngestionWriter.kt` | 화면/백그라운드 공통 저장 및 보정 | 중복, 수입 정본, 저장 건수 | 핵심 |
 | `SmsFallbackQueue/Scheduler/Processor.kt` | 미확정 후보 영속화와 백그라운드 후속 처리 | 화면을 열어야 반영되는 지연 | 핵심 |
 | `SmsPipeline.kt` | Vector/LLM fallback | 미매칭 처리 | 핵심 |
 | `CategoryClassifierService.kt` | 저장 전/후 카테고리 분류 | 분류 누락 | 핵심 |

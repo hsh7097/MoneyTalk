@@ -43,7 +43,7 @@ SMS provider 읽기 실패는 `SmsSyncMessageReader.read`에서 예외로 종료
 
 - 발신자·비거래 구조·사용자 제외 키워드·삭제 기록·in-flight 중복을 확인한 뒤 수입/지출을 나눈다.
 - 지출은 sender regex가 맞으면 로컬 카테고리와 거래처 규칙을 적용하고 `ExpenseRepository.insertIngested`로 저장한다. regex 미매칭은 `Deferred`다.
-- 수입은 `SmsIncomeParser`로 추출하고 [IncomeRepository](../../../../app/src/main/java/com/sanha/moneytalk/feature/home/data/IncomeRepository.kt)의 `insertIngested` → [IncomeDao](../../../../app/src/main/java/com/sanha/moneytalk/core/database/dao/IncomeDao.kt)의 동명 transaction으로 저장한다. 환불 정본 보정은 기존 행 ID와 사용자 메타데이터 보존 분기를 갖는다.
+- 수입은 `SmsIncomeParser`로 추출하고 [IncomeRepository](../../../../app/src/main/java/com/sanha/moneytalk/feature/home/data/IncomeRepository.kt)의 `insertIngested` → [IncomeDao](../../../../app/src/main/java/com/sanha/moneytalk/core/database/dao/IncomeDao.kt)의 동명 transaction으로 저장한다. 이전 보존 전용 행은 자동 대체하지 않는다.
 - 저장 성공은 `TRANSACTION_ADDED`만 발행한다. 다음 앱 resume의 증분 동기화가 즉시 저장 결과를 보정한다. 성공하지 않은 결과는 `SMS_RECEIVED`로 활성 화면의 증분 동기화를 유도한다.
 - `Deferred`만 [SmsFallbackScheduler](../../../../app/src/main/java/com/sanha/moneytalk/core/sms/SmsFallbackScheduler.kt)의 `enqueue`로 보존한다. `Skipped`는 재처리 후보가 아니다.
 
@@ -86,7 +86,7 @@ SMS provider 읽기 실패는 `SmsSyncMessageReader.read`에서 예외로 종료
 
 | 변경 지점 | 사실로 확인한 경계 / 추론한 위험 |
 |---|---|
-| regex·필터·날짜 해석 | **추론:** 배치와 즉시 경로의 제외/추출 결과가 어긋날 수 있다. 완료 카드대금 출금의 통계 제외와 취소/환불의 수입 분기도 함께 확인한다. |
+| regex·필터·날짜 해석 | **추론:** 배치와 즉시 경로의 제외/추출 결과가 어긋날 수 있다. 완료 카드대금 출금의 통계 제외와 취소 통지 제외도 함께 확인한다. |
 | 자동 저장/중복 기준 | [ExpenseDao](../../../../app/src/main/java/com/sanha/moneytalk/core/database/dao/ExpenseDao.kt)의 `insertIngested`가 저장 transaction 안에서 ID/재전달/교차 출처를 재확인한다. 수동 입력/복원용 `insert`와 구분한다. |
 | 비슷한 SMS를 합치는 조건 | [TransactionSemanticDedupe](../../../../app/src/main/java/com/sanha/moneytalk/core/sms/TransactionSemanticDedupe.kt)의 `isSameSmsRedelivery`는 동일 발신자·원문·숫자 잔액 근거·거래 필드·수신시각 창을 요구한다. **추론:** 상호/금액/분 단위 시각만으로 합치면 정상 반복 결제를 잃는다. |
 | 정본 교체·삭제 | [DeletedSmsTracker](../../../../app/src/main/java/com/sanha/moneytalk/core/sms/DeletedSmsTracker.kt)의 `linkSameTransaction`은 확인한 출처 연결을 보존한다. Room commit과 SharedPreferences 기록은 단일 원자 transaction이 아니므로 프로세스 중단 경계를 별도로 검증한다. |
@@ -115,7 +115,7 @@ MoneyTalk `git rev-parse HEAD`로 `95b419e8b98e374a991f3210a194a88959937ee8`을 
 | asset regex 실제 matcher 연결 | [SmsRegexRuleMatcherAssetIntegrationTest](../../../../app/src/test/java/com/sanha/moneytalk/core/sms/SmsRegexRuleMatcherAssetIntegrationTest.kt) |
 | 큐 복원·횟수 제한·삭제 세대 | [SmsFallbackQueueTest](../../../../app/src/test/java/com/sanha/moneytalk/core/sms/SmsFallbackQueueTest.kt) |
 | 월별 순서·수신월/거래월 차이 | [MonthlySmsSyncOrderRegressionTest](../../../../app/src/test/java/com/sanha/moneytalk/core/sync/MonthlySmsSyncOrderRegressionTest.kt) — 합성 동기화 시뮬레이션 |
-| 동시 수집·정본/메모 보존·환불 | [ExpenseIngestionInstrumentedTest](../../../../app/src/androidTest/java/com/sanha/moneytalk/core/database/ExpenseIngestionInstrumentedTest.kt) |
+| 동시 수집·정본/메모 보존·취소 제외 | [ExpenseIngestionInstrumentedTest](../../../../app/src/androidTest/java/com/sanha/moneytalk/core/database/ExpenseIngestionInstrumentedTest.kt) |
 | 연결된 출처 삭제 후 재수집 | [TransactionSourceDeletionInstrumentedTest](../../../../app/src/androidTest/java/com/sanha/moneytalk/core/sms/TransactionSourceDeletionInstrumentedTest.kt) |
 | 편집과 알림의 경합 | [TransactionEditNotificationRaceTest](../../../../app/src/androidTest/java/com/sanha/moneytalk/feature/transactionedit/TransactionEditNotificationRaceTest.kt) — disposable emulator만 허용하는 setup |
 | 최신 행 삭제·타입/ID·실패 rollback | [TransactionQuickActionServiceTest](../../../../app/src/androidTest/java/com/sanha/moneytalk/feature/transactionactions/TransactionQuickActionServiceTest.kt) |

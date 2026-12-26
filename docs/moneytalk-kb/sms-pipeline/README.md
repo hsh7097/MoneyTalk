@@ -59,5 +59,5 @@ Fast Path 룰 운영은 [06-rule-json-guide.md](06-rule-json-guide.md)를 기준
 룰이 miss되면 embedding/vector/LLM 폴백이 계속 동작하므로, 파싱 실패와 성능 저하를 구분해서 본다.
 RTDB `sms_origin` export를 반영한 실제 작업 이력은 [07-rtdb-sms-origin-import-log.md](07-rtdb-sms-origin-import-log.md)를 먼저 확인한다.
 Gemini 요청은 `SmsSensitiveDataSanitizer`로 직접 식별정보를 최소화한다. 문자 규칙 진단은 release·personal의 `SmsRuleCounters`가 RTDB에 고정 금융사·처리 단계별 건수만 기록한다. 문자 표본은 보내지 않으며 debug에서는 건수도 보내지 않는다. [진단 정책](06-rule-json-guide.md)에서 허용 항목과 과거 표본의 범위를 확인한다.
-취소/환불은 수입 경로, 완료 카드대금 출금은 저장 후 통계 제외, 교통/KSNET/매출접수 N건 요약은 입력 SKIP이 현재 계약이다.
+취소·환불 통지는 SKIP, 완료 카드대금 출금은 저장 후 통계 제외, 교통/KSNET/매출접수 N건 요약은 입력 SKIP이 현재 계약이다.
 2026-07-11 export 재감사 기준 지출 Fast Path 165개, 수입 경로 11개, 고신뢰 SKIP 10개로 전체 `186/192`(96.9%)를 처리한다. 미처리 6개는 통화 모델이 필요한 외화 승인이다.

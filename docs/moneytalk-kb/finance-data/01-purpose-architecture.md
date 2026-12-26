@@ -47,7 +47,7 @@ DB schema가 바뀌면 migration과 영향 repository를 같이 본다.
 
 ## 화면 밖 SMS 저장
 
-`SmsIngestionWriter`는 MainViewModel에서 사용하던 정확/fuzzy snapshot, 사용자 삭제 목록, StoreRule, 사전 카테고리 분류, 수입 복원/환불·교차 타입 보정 정책을 공유한다. UI 상태 대신 `SaveProgress`를 전달한다.
+`SmsIngestionWriter`는 MainViewModel에서 사용하던 정확/fuzzy snapshot, 사용자 삭제 목록, StoreRule, 사전 카테고리 분류, 수입 복원·교차 타입 보정 정책을 공유한다. UI 상태 대신 `SaveProgress`를 전달한다.
 
 동일 smsId는 기존처럼 정확히 비교한다. ID가 다른 fuzzy 비교는 입력 필터, 현재 배치, DB 저장 보정, pending 완료에서 모두 같은 원문 전체와 숫자 잔액 근거를 요구한다. pending 후보도 DB snapshot의 원문으로 검증하며 원문을 조회하지 못한 후보는 정확한 ID로만 처리한다. 본문 해시는 검색 인덱스이고 중복 판정의 충분조건이 아니다.
 

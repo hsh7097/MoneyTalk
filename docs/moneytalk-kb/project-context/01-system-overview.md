@@ -88,7 +88,7 @@ Feature 전용 `Activity`, `ViewModel`, 화면 모델은 `feature/<name>/ui` 또
 
 | 흐름 | 요약 |
 |---|---|
-| 배치 SMS 저장 | `MainViewModel.syncSmsV2` -> `SmsSyncRangeCalculator` -> `SmsSyncMessageReader` -> 중복/발신자 필터 -> `SmsSyncCoordinator` -> 지출/환불·수입 저장 -> coverage 기록 -> 잔여 카테고리 분류 재개 |
+| 배치 SMS 저장 | `MainViewModel.syncSmsV2` -> `SmsSyncRangeCalculator` -> `SmsSyncMessageReader` -> 중복/발신자 필터 -> `SmsSyncCoordinator` -> 지출·수입 저장 -> coverage 기록 -> 잔여 카테고리 분류 재개 |
 | 실시간 SMS 저장 | `SmsReceiver`/observer/notification 보완 -> `SmsInstantProcessor` -> 중복 방지 -> 거래 저장 |
 | 카테고리 확정 | StoreRule·기존 매핑·로컬 판정 우선. 증분 동기화는 저장 후 미분류를 보완한다. 명시적인 월 열기만 저장 전 원격 분류를 허용한다 |
 | 채팅 조회 | `ChatViewModel.sendMessage` -> Local Fast Path 또는 Gemini query analyzer -> `executeQuery`/`executeAction`/`executeAnalytics` -> final answer 저장 |

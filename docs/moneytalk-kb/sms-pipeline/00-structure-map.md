@@ -21,7 +21,7 @@ status: draft
 | vector/llm | 임베딩, 패턴 매칭, LLM 추출, regex 생성 | `SmsPipeline.kt`, `SmsPatternMatcher.kt`, `SmsGroupClassifier.kt`, `GeminiSmsExtractor.kt` |
 | privacy | Gemini 문자 분석 전 식별정보 최소화. release·personal의 문자 규칙 진단은 금융사·처리 단계별 건수만 집계 | `SmsSensitiveDataSanitizer.kt`, `GeminiSmsExtractor.kt`, `SmsRuleCounters.kt` |
 | review | 월별 원문 대조, 확인 후 개별 추가 | `SmsReviewService.kt`, `feature/review/**` |
-| reconciliation | 승인·출금과 환불의 출처 대조 | `KbCheckCardPayments.kt`, `RefundIncomeSemanticDedupe.kt`, `DeletedSmsTracker.kt` |
+| reconciliation | 승인·출금 및 일반 입금의 출처 대조 | `KbCheckCardPayments.kt`, `DepositDedupe.kt`, `DeletedSmsTracker.kt` |
 | realtime | 실시간 1건 처리 | `SmsInstantProcessor.kt`, `receiver/*` |
 | sync coverage | 동기화 기간과 coverage 기록 | `core/sync/*` |
 

@@ -30,7 +30,7 @@ storeName
 MainViewModel 또는 SmsFallbackProcessor
 → initCategoryCache() → SmsSyncCoordinator 처리
 → SmsIngestionWriter.write() → StoreRule, 기존 매핑, 키워드와 이체 판정
-→ 지출과 환불·수입 저장 → 카드 등록 및 화면 갱신
+→ 지출과 수입 저장 → 카드 등록 및 화면 갱신
 ```
 
 앱 시작, 복귀, 새 문자 동기화와 수신 재시도에서는 `classifyStoreNamesInMemory(allowRemote = false)`를 호출한다. 가게 분류를 위해 서버 설정, 임베딩이나 Gemini를 기다리지 않는다. `MainViewModel`은 동기화 작업을 마치면 기존 `tryResumeClassification()`에서 남은 미분류를 정리한다. 수신 재시도 작업에서 남은 미분류도 이후 앱의 분류 재개 대상이다.
@@ -52,7 +52,7 @@ History/Home action
 ## 수입 분류
 
 ```text
-미분류 수입에서 환불과 연결된 내 계좌 이체 제외
+미분류 수입에서 보존 전용 행과 내 계좌 이체 제외
 → 유형과 이체 판정
 → 출처·유형·설명별 같은 과거 분류 재사용
 → 남은 묶음만 GeminiCategoryRepository.classifyIncomeSources(...)

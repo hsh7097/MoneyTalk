@@ -65,7 +65,7 @@ MainActivity.onCreate()
 |---|---|
 | `MainActivity.kt` | Android 진입/권한/테마/강제 업데이트, onResume 수집 및 알림 정리 |
 | `MoneyTalkApp.kt` | 탭과 NavGraph, 전역 snackbar/화면 추적, 광고 표시 플랫폼 콜백과 BackHandler |
-| `SmsSyncDialogs.kt` | 동기화 진행 표시와 신규 거래 요약. 초기 다이얼로그와 이후 스낵바는 같은 지출·환불·수입 건수를 사용 |
+| `SmsSyncDialogs.kt` | 동기화 진행 표시와 신규 거래 요약. 초기 다이얼로그와 이후 스낵바는 같은 지출·수입 건수를 사용 |
 | `MainViewModel.kt` | 수집·분류·크레딧 orchestration과 취소/세대/진행 상태 소유 |
 | `core/sms/SmsSyncResultFilter.kt` | 파싱 거래 시각으로 요청한 월의 저장 범위 필터 |
 | `core/sms/StoredIncomeSourceRepairer.kt` | 원문 기반 기존 수입 출처 보정 |
