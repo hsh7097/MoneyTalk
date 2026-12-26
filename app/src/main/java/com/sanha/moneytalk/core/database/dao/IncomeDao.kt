@@ -189,6 +189,9 @@ interface IncomeDao {
 
     // 백업용 - 모든 수입 한번에 가져오기
     @Query("SELECT * FROM incomes ORDER BY dateTime DESC")
+    suspend fun getIncomesForBackup(): List<IncomeEntity>
+
+    @Query("SELECT * FROM incomes ORDER BY dateTime DESC")
     suspend fun getAllIncomesOnce(): List<IncomeEntity>
 
     // 여러 건 삽입

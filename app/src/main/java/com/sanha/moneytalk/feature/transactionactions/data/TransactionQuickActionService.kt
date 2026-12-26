@@ -41,7 +41,7 @@ class TransactionQuickActionService @Inject constructor(
     private val dataRefreshEvent: DataRefreshEvent
 ) {
     internal val splitLedger = com.sanha.moneytalk.feature.splitbill.data.SplitBillLedger(
-        database, incomeRepository, dataRefreshEvent
+        database, dataRefreshEvent
     )
 
     suspend fun load(target: TransactionTarget): QuickTransaction? = withContext(Dispatchers.IO) {
@@ -95,7 +95,7 @@ class TransactionQuickActionService @Inject constructor(
             return@withContext result
         }
         val result = database.withTransaction {
-            if (!selection.matchesVisibleRows(database, incomeRepository)) return@withTransaction BulkTransactionResult.Stale
+            if (!selection.matchesVisibleRows(database)) return@withTransaction BulkTransactionResult.Stale
             val capabilities = bulkCapabilities(distinct)
             val patch = when (action) {
                 is BulkTransactionAction.Category -> {
@@ -110,12 +110,6 @@ class TransactionQuickActionService @Inject constructor(
                 }
                 is BulkTransactionAction.StatsExcluded -> {
                     if (!capabilities.canSetStats) return@withTransaction BulkTransactionResult.Unsupported
-                    if (action.value) {
-                        val affected = selection.expenses.filterNot { it.isExcludedFromStats }.map { it.smsId }
-                        if (incomeRepository.refundsForExpenses(affected).isNotEmpty()) {
-                            return@withTransaction BulkTransactionResult.Unsupported
-                        }
-                    }
                     TransactionQuickPatch(isExcludedFromStats = action.value)
                 }
                 BulkTransactionAction.Delete -> error("Delete is handled separately")
@@ -135,7 +129,7 @@ class TransactionQuickActionService @Inject constructor(
         var committed = false
         val result = try {
             database.withTransaction {
-                if (!selection.matchesVisibleRows(database, incomeRepository)) return@withTransaction BulkTransactionResult.Stale
+                if (!selection.matchesVisibleRows(database)) return@withTransaction BulkTransactionResult.Stale
                 if (!selection.canDeleteTogether(database)) return@withTransaction BulkTransactionResult.Unsupported
                 selection.expenses.forEach { expenseRepository.deleteById(it.id) }
                 selection.incomes.forEach { incomeRepository.deleteById(it.id) }

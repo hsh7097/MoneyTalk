@@ -405,7 +405,7 @@ class TransactionQuickActionServiceTest {
     }
 
     @Test
-    fun bulkDeleteProtectsUnselectedRefundThenBlocksReingestionOfAllReviewedSources() = runBlocking<Unit>(Dispatchers.IO) {
+    fun archivedRowsDoNotBlockUserActionsOrChangeWithThePurchase() = runBlocking<Unit>(Dispatchers.IO) {
         val purchase = expense(1)
         val unrelated = expense(2)
         val refund = income(1).copy(type = "환불", refundExpenseSmsId = purchase.smsId)
@@ -413,16 +413,9 @@ class TransactionQuickActionServiceTest {
         expenses.insert(unrelated)
         incomes.insert(refund)
         val selectedExpense = SelectedTransaction.Expense(purchase)
-        val refundAlias = "refund-alias-fixture"
-        DeletedSmsTracker.linkSameTransaction(refund.smsId, refundAlias)
-        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(listOf(selectedExpense, SelectedTransaction.Expense(unrelated)), BulkTransactionAction.Delete))
-        assertEquals(BulkTransactionResult.Unsupported, service.applyBulk(listOf(selectedExpense), BulkTransactionAction.StatsExcluded(true)))
-        assertFalse(DeletedSmsTracker.isDeleted(purchase.smsId))
-        assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(listOf(selectedExpense, SelectedTransaction.Income(refund)), BulkTransactionAction.Delete))
+        assertEquals(BulkTransactionResult.Applied(1), service.applyBulk(listOf(selectedExpense), BulkTransactionAction.Delete))
         assertTrue(DeletedSmsTracker.isDeleted(purchase.smsId))
-        assertTrue(DeletedSmsTracker.isDeleted(requireNotNull(refund.smsId)))
-        assertTrue(DeletedSmsTracker.isDeleted(refundAlias))
-        assertNull(incomes.insertIngested(refund.copy(id = 0, smsId = refundAlias)))
+        assertEquals(refund, database.incomeDao().getIncomesForBackup().single())
         database.expenseDao().insertIngested(purchase.copy(id = 0))
         assertEquals(unrelated, expenses.getExpenseById(unrelated.id))
         assertEquals(1, expenses.getExpenseCount())
@@ -468,21 +461,21 @@ class TransactionQuickActionServiceTest {
     }
 
     @Test
-    fun bulkRechecksReviewAmountAndCardVisibilityInTheWriterTransaction() = runBlocking<Unit>(Dispatchers.IO) {
+    fun bulkRechecksAmountAndCardVisibilityInTheWriterTransaction() = runBlocking<Unit>(Dispatchers.IO) {
         val purchase = expense(1)
         val other = expense(2)
         expenses.insert(purchase)
         expenses.insert(other)
         val refund = income(1).copy(amount = 500, type = "환불", refundExpenseSmsId = purchase.smsId)
         incomes.insert(refund)
-        val stale = listOf(SelectedTransaction.Expense(purchase, returnedAmount = 0), SelectedTransaction.Expense(other))
-        val reviewed = listOf(SelectedTransaction.Expense(purchase, returnedAmount = 500), SelectedTransaction.Expense(other))
+        val stale = listOf(SelectedTransaction.Expense(purchase.copy(amount = 1)), SelectedTransaction.Expense(other))
+        val reviewed = listOf(SelectedTransaction.Expense(purchase), SelectedTransaction.Expense(other))
         assertEquals(BulkTransactionResult.Stale, service.applyBulk(stale, BulkTransactionAction.Fixed(true)))
         database.ownedCardDao().upsert(OwnedCardEntity(cardName = purchase.cardName, isOwned = false))
         assertEquals(BulkTransactionResult.Stale, service.applyBulk(reviewed, BulkTransactionAction.Fixed(true)))
         database.ownedCardDao().updateOwnership(purchase.cardName, true)
         assertEquals(BulkTransactionResult.Applied(2), service.applyBulk(reviewed, BulkTransactionAction.Fixed(true)))
-        assertEquals(refund, incomes.getIncomeById(1))
+        assertEquals(refund, database.incomeDao().getIncomesForBackup().single())
     }
 
     @Test

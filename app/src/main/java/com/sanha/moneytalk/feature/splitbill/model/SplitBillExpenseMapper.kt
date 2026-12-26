@@ -5,13 +5,13 @@ import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryType
 import java.text.Normalizer
 
-/** 내역 화면이 확인한 연결 환불을 차감한다. 취소/환불 수입 행은 이 입력 타입에 포함되지 않는다. */
-fun ExpenseEntity.toSplitBillExpense(returnedAmount: Int): SplitBillExpense? {
+/** 정산 한도는 원결제액이다. */
+fun ExpenseEntity.toSplitBillExpense(): SplitBillExpense? {
     if (id <= 0 || transactionType != "EXPENSE" || transferDirection.isNotEmpty() || transferPeerSmsId != null ||
         Category.fromDisplayName(category).categoryType != CategoryType.EXPENSE ||
-        category == "취소" || category == "환불" || returnedAmount < 0 || amount <= returnedAmount
+        category == "취소" || category == "환불" || amount <= 0
     ) return null
-    return SplitBillExpense(id, shareableMerchant(storeName), (amount - returnedAmount).toLong(), amount.toLong())
+    return SplitBillExpense(id, shareableMerchant(storeName), amount.toLong())
 }
 
 // 구형 데이터에서 상호 필드에 섞일 수 있는 문자 전문·잔액·계좌/카드번호는 공유하지 않는다.

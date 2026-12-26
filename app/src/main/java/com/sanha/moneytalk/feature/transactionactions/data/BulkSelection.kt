@@ -3,8 +3,7 @@ package com.sanha.moneytalk.feature.transactionactions.data
 import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.VisibleTransactions
-import com.sanha.moneytalk.feature.home.data.IncomeRepository
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
 
 /** Called under the same Room writer transaction as the subsequent mutations. */
@@ -15,7 +14,7 @@ internal class BulkSelection(rows: Collection<SelectedTransaction>) {
 
     val smsIds get() = expenses.map { it.smsId } + incomes.mapNotNull { it.smsId }
 
-    suspend fun matchesVisibleRows(database: AppDatabase, incomeRepository: IncomeRepository): Boolean {
+    suspend fun matchesVisibleRows(database: AppDatabase): Boolean {
         val visible = VisibleTransactions(
             database.smsExclusionKeywordDao().getAllKeywords().toSet(),
             database.ownedCardDao().getExcludedCardNames().toSet()
@@ -23,14 +22,11 @@ internal class BulkSelection(rows: Collection<SelectedTransaction>) {
         val currentExpenses = expenses.map { it.id }.chunked(500).flatMap { database.expenseDao().getExpensesByIds(it) }
         if (visible.expenses(currentExpenses).toSet() != expenses.toSet()) return false
         val currentIncomes = incomes.map { it.id }.chunked(500).flatMap { database.incomeDao().getIncomesByIds(it) }
-        if (visible.incomes(currentIncomes).toSet() != incomes.toSet()) return false
-        val returned = incomeRepository.returnedByPurchase(expenses, visible::incomes)
-        return reviewedExpenses.all { it.returnedAmount == (returned[it.row.smsId] ?: 0) }
+        return visible.incomes(currentIncomes).toSet() == incomes.toSet()
     }
 
     suspend fun canDeleteTogether(database: AppDatabase): Boolean {
         val selectedIncomeIds = incomes.mapTo(mutableSetOf()) { it.id }
-        // Each expense key is bound twice (refund and own-account transfer).
         if (expenses.map { it.smsId }.chunked(400).any { keys ->
                 database.incomeDao().dependentsOfExpenses(keys).any { it !in selectedIncomeIds }
             }) return false

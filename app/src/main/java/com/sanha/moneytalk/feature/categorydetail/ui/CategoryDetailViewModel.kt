@@ -11,10 +11,8 @@ import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.dao.BudgetDao
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
-import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.datastore.SettingsDataStore
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.VisibleTransactions
+import com.sanha.moneytalk.core.util.VisibleTransactions
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryProvider
 import com.sanha.moneytalk.core.ui.component.MonthKey
@@ -27,7 +25,6 @@ import com.sanha.moneytalk.feature.categorydetail.ui.model.CategoryDetailPageDat
 import com.sanha.moneytalk.feature.categorydetail.ui.model.CategoryTransactionItem
 import com.sanha.moneytalk.feature.home.data.CategoryClassifierService
 import com.sanha.moneytalk.feature.home.data.ExpenseRepository
-import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,7 +82,6 @@ data class CategoryDetailUiState(
 class CategoryDetailViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val expenseRepository: ExpenseRepository,
-    private val incomeRepository: IncomeRepository,
     private val settingsDataStore: SettingsDataStore,
     private val dataRefreshEvent: DataRefreshEvent,
     private val smsExclusionRepository: SmsExclusionRepository,
@@ -316,11 +310,6 @@ class CategoryDetailViewModel @Inject constructor(
                 val visible = withContext(Dispatchers.IO) {
                     VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
                 }
-                suspend fun categoryRefunds(rows: List<IncomeEntity>): RefundLedger {
-                    val ledger = incomeRepository.refundLedger(visible.incomes(rows), visible::expenses)
-                    return RefundLedger(ledger.records.filter { it.purchase?.category?.let(categoryNames::contains) == true })
-                }
-
                 val now = System.currentTimeMillis()
                 val daysInMonth = ((monthEnd - monthStart) / (24L * 60 * 60 * 1000)).toInt() + 1
                 val todayDayIndex = if (now in monthStart..monthEnd) {
@@ -340,8 +329,7 @@ class CategoryDetailViewModel @Inject constructor(
                 val loadFilteredExpenses: suspend (Long, Long) -> List<ExpenseEntity> = { start, end ->
                     periods.getOrPut(start to end) {
                         val raw = expenseRepository.getExpensesByCategoriesAndDateRangeOnce(categoryNames, start, end)
-                        val refunds = categoryRefunds(incomeRepository.refundsInPeriod(start, end))
-                        CategoryDetailExpenseFilters.filterStatsExpenses(visible.expenses(raw)) + refunds.adjustments()
+                    CategoryDetailExpenseFilters.filterStatsExpenses(visible.expenses(raw))
                     }
                 }
                 val lastMonthCumulative = withContext(Dispatchers.IO) {
@@ -386,10 +374,7 @@ class CategoryDetailViewModel @Inject constructor(
                 )
 
                 // Flow로 실시간 거래 목록 + 이번 달 누적 갱신
-                combine(
-                    expenseRepository.getExpensesFilteredByCategories(null, categoryNames, monthStart, monthEnd),
-                    incomeRepository.getIncomesByDateRange(monthStart, monthEnd)
-                ) { expenses, incomes -> visible.expenses(expenses) to categoryRefunds(incomes) }
+                expenseRepository.getExpensesFilteredByCategories(null, categoryNames, monthStart, monthEnd)
                     .catch { e ->
                         MoneyTalkLogger.e("Flow 수집 오류: ${e.message}")
                         updatePageCache(
@@ -398,10 +383,9 @@ class CategoryDetailViewModel @Inject constructor(
                                 .copy(isLoading = false)
                         )
                     }
-                    .collect { (displayExpenses, ledger) ->
-                        val statsExpenses = CategoryDetailExpenseFilters.filterStatsExpenses(displayExpenses) +
-                            ledger.adjustments()
-                        val returned = incomeRepository.returnedByPurchase(displayExpenses, visible::incomes)
+                    .collect { rows ->
+                        val displayExpenses = visible.expenses(rows)
+                        val statsExpenses = CategoryDetailExpenseFilters.filterStatsExpenses(displayExpenses)
                         val totalExpense = statsExpenses.sumOf { it.spendingAmount }
 
                         // 이번 달 일별 누적 지출
@@ -411,7 +395,7 @@ class CategoryDetailViewModel @Inject constructor(
 
                         // 날짜별 그룹핑 거래 목록 (정렬 적용)
                         val transactionItems = transactionListMapper.build(
-                            displayExpenses, _uiState.value.sortOrder, ledger, returned
+                            displayExpenses, _uiState.value.sortOrder
                         )
 
                         val current =
@@ -420,7 +404,6 @@ class CategoryDetailViewModel @Inject constructor(
                             key, current.copy(
                                 isLoading = false,
                                 monthlyExpense = totalExpense,
-                                linkedRefundAmount = ledger.linkedAmount,
                                 dailyCumulativeExpenses = dailyCumulative,
                                 transactionItems = transactionItems
                             )

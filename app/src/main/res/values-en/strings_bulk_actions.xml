@@ -17,7 +17,7 @@
     <string name="bulk_done">Updated the selected transactions.</string>
     <string name="bulk_unchanged">The selected transactions already have this value.</string>
     <string name="bulk_stale">The transactions changed. Review the list and select them again.</string>
-    <string name="bulk_unsupported">This action is unavailable for the selection. Check for linked refunds or transfers.</string>
+    <string name="bulk_unsupported">Check the selection for linked transfers or unsupported entries.</string>
     <string name="bulk_select_all">Select all</string>
     <string name="bulk_clear_all">Deselect all</string>
     <string name="bulk_delete">Delete selected transactions</string>

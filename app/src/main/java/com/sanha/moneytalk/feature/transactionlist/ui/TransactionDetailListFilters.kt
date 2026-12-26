@@ -3,8 +3,7 @@ package com.sanha.moneytalk.feature.transactionlist.ui
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.model.Category
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.isRefund
+import com.sanha.moneytalk.core.database.entity.isArchivedIncome
 import com.sanha.moneytalk.core.util.CardVisibilityFilter
 import com.sanha.moneytalk.feature.history.ui.FixedExpenseFilter
 import com.sanha.moneytalk.feature.history.ui.SortOrder
@@ -21,7 +20,6 @@ internal object TransactionDetailListFilters {
         filter: TransactionDetailFilter?,
         exclusionKeywords: Set<String>,
         excludedCardNames: Set<String>,
-        ledger: RefundLedger = RefundLedger()
     ): List<TransactionDetailListItem> {
         val selection = filter ?: TransactionDetailFilter()
         val keywords = if (filter != null) exclusionKeywords else emptySet()
@@ -42,21 +40,12 @@ internal object TransactionDetailListFilters {
                 matchesKeywords(expense.originalSms, keywords)
         }
         val filteredExpenses = expenses.filter(::included)
-        val originals = ledger.records.associate { it.refund.id to it.purchase }
         val filteredIncomes = incomes.filter { income ->
-            if (!matchesKeywords(income.originalSms, keywords)) return@filter false
+            if (income.isArchivedIncome || !matchesKeywords(income.originalSms, keywords)) return@filter false
             if (income.transferPeerSmsId != null) {
                 selection.showTransfers && selection.cardNames.isEmpty() &&
                     (selection.transferCategories.isEmpty() || Category.TRANSFER_SELF.displayName in selection.transferCategories) &&
                     matchesFixed(income.isRecurring, selection.fixedExpenseFilter)
-            } else if (income.isRefund) {
-                val purchase = originals[income.id]
-                selection.showExpenses && if (purchase != null) {
-                    included(purchase)
-                } else {
-                    selection.cardNames.isEmpty() && selection.expenseCategories.isEmpty() &&
-                        selection.fixedExpenseFilter != FixedExpenseFilter.FIXED_ONLY
-                }
             } else {
                 selection.showIncomes && selection.cardNames.isEmpty() &&
                     (selection.incomeCategories.isEmpty() || income.category in selection.incomeCategories) &&

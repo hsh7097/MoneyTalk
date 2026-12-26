@@ -28,6 +28,5 @@ internal fun HistoryPageData?.selectedRows(keys: Set<TransactionTarget>?) =
             keys,
             page.transactionListItems.asSequence().filterIsInstance<TransactionListItem.ExpenseItem>().map { it.expense },
             page.transactionListItems.asSequence().filterIsInstance<TransactionListItem.IncomeItem>().map { it.income },
-            page.returnedByPurchase
         )
     }

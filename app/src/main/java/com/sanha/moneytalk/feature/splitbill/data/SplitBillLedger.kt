@@ -5,16 +5,14 @@ import com.sanha.moneytalk.core.database.AppDatabase
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.ExpenseSplit
 import com.sanha.moneytalk.core.util.DataRefreshEvent
-import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.splitbill.model.SplitBillResult
 import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
 import com.sanha.moneytalk.feature.transactionactions.data.BulkSelection
 import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
 
-/** 확인한 원금·환불·기존 정산을 다시 대조한 뒤 한 번에 반영한다. 입금 행을 생성하지 않는다. */
+/** 확인한 원금·기존 정산을 다시 대조한 뒤 한 번에 반영한다. 입금 행을 생성하지 않는다. */
 internal class SplitBillLedger(
     private val database: AppDatabase,
-    private val incomes: IncomeRepository,
     private val refresh: DataRefreshEvent
 ) {
     suspend fun apply(expected: List<ExpenseEntity>, result: SplitBillResult): Boolean {
@@ -23,13 +21,11 @@ internal class SplitBillLedger(
         if (charges.size != expected.size || charges.keys != expected.map { it.id }.toSet()) return false
         val selected = expected.map { row ->
             val source = charges.getValue(row.id).line.expense
-            if (source.amount !in 1L..row.amount.toLong()) return false
-            val returned = row.amount - source.amount.toInt()
-            if (row.toSplitBillExpense(returned) != source) return false
-            SelectedTransaction.Expense(row, returned)
+            if (row.toSplitBillExpense() != source) return false
+            SelectedTransaction.Expense(row)
         }
         val saved = database.withTransaction {
-            if (!BulkSelection(selected).matchesVisibleRows(database, incomes)) return@withTransaction false
+            if (!BulkSelection(selected).matchesVisibleRows(database)) return@withTransaction false
             for (row in expected) {
                 val charge = charges.getValue(row.id)
                 val split = ExpenseSplit(

@@ -36,7 +36,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,9 +52,6 @@ import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionDialog
 import com.sanha.moneytalk.feature.transactionactions.ui.TransactionQuickActionViewModel
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
-import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.feature.review.ReviewPeriod
-import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import androidx.compose.ui.platform.LocalContext
 import com.sanha.moneytalk.core.ui.component.BannerAdCompose
 import com.sanha.moneytalk.core.ui.component.BannerAdIds
@@ -236,9 +232,6 @@ private fun CategoryDetailPageContent(
         return
     }
 
-    var review by remember(year, month) { mutableStateOf<ReviewPeriod?>(null) }
-    review?.let { TransactionReviewSheet(period = it, onDismiss = { review = null }) }
-    val openRefund: (IncomeEntity) -> Unit = { review = ReviewPeriod.forRefund(it, monthStartDay) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -306,7 +299,7 @@ private fun CategoryDetailPageContent(
                     items = transactionItems.filterIsInstance<CategoryTransactionItem.Entry>(),
                     key = { it.key }
                 ) { item ->
-                    CategoryTransactionRow(item, onExpenseSelected, onExpenseLongClick, openRefund)
+                    CategoryTransactionRow(item, onExpenseSelected, onExpenseLongClick)
                 }
             } else {
                 headerIndices.forEachIndexed { groupIndex, headerIndex ->
@@ -323,7 +316,7 @@ private fun CategoryDetailPageContent(
                     ) { index ->
                         CategoryTransactionRow(
                             transactionItems[headerIndex + 1 + index] as CategoryTransactionItem.Entry,
-                            onExpenseSelected, onExpenseLongClick, openRefund
+                            onExpenseSelected, onExpenseLongClick
                         )
                     }
                 }
@@ -342,17 +335,12 @@ private fun CategoryTransactionRow(
     item: CategoryTransactionItem.Entry,
     onExpenseSelected: (ExpenseEntity) -> Unit,
     onExpenseLongClick: (ExpenseEntity) -> Unit,
-    onRefund: (IncomeEntity) -> Unit
 ) {
     when (item) {
         is CategoryTransactionItem.ExpenseItem -> TransactionCardCompose(
             info = item.cardInfo,
             onLongClick = { onExpenseLongClick(item.expense) },
             onClick = { onExpenseSelected(item.expense) }
-        )
-        is CategoryTransactionItem.RefundItem -> TransactionCardCompose(
-            info = item.cardInfo,
-            onClick = { onRefund(item.refund) }
         )
     }
 }
@@ -410,17 +398,6 @@ private fun CategoryDetailHeroCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (pageData.linkedRefundAmount > 0) {
-                    Text(
-                        text = stringResource(
-                            R.string.category_refund_summary,
-                            numberFormat.format(pageData.monthlyExpense + pageData.linkedRefundAmount),
-                            numberFormat.format(pageData.linkedRefundAmount)
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
                 if (pageData.periodLabel.isNotBlank()) {
                     Text(
                         text = pageData.periodLabel,

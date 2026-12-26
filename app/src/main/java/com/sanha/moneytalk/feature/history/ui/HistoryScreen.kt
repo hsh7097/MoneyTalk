@@ -31,10 +31,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
-import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.isRefund
-import com.sanha.moneytalk.feature.review.ReviewPeriod
-import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -132,11 +128,7 @@ fun HistoryScreen(
     val selection = viewModel.splitBillSelection
     val currentPage = uiState.pageCache[MonthKey(uiState.selectedYear, uiState.selectedMonth)]
     HistoryPaymentSelectionMenu(quickActions, selection, currentPage)
-    var reviewPeriod by remember(context) { mutableStateOf<ReviewPeriod?>(null) }
-    BackHandler(enabled = uiState.isSearchMode && reviewPeriod == null && !selection.isActive) { viewModel.exitSearchMode() }
-    reviewPeriod?.let { range ->
-        TransactionReviewSheet(period = range, onDismiss = { reviewPeriod = null })
-    }
+    BackHandler(enabled = uiState.isSearchMode && !selection.isActive) { viewModel.exitSearchMode() }
     var viewMode by remember { mutableStateOf(ViewMode.LIST) }
     var headerResetGeneration by remember { mutableIntStateOf(0) }
     // showAddDialog 제거됨 — "+" 버튼은 TransactionEditActivity로 직접 이동
@@ -250,8 +242,6 @@ fun HistoryScreen(
                                 monthStartDay = uiState.monthStartDay,
                                 totalExpense = uiState.filteredExpenseTotal,
                                 totalIncome = uiState.filteredIncomeTotal,
-                                linkedAmount = uiState.pageCache[MonthKey(uiState.selectedYear, uiState.selectedMonth)]
-                                    ?.refundLedger?.linkedAmount ?: 0,
                                 onPreviousMonth = {
                                     coroutineScope.launch {
                                         pagerState.animateScrollToPage(pagerState.currentPage - 1)
@@ -373,9 +363,6 @@ fun HistoryScreen(
                                     }
                                 }
                             },
-                            onRefund = { refund ->
-                                reviewPeriod = ReviewPeriod.forRefund(refund, uiState.monthStartDay)
-                            },
                             onTransactionLongClick = quickActions::open,
                             onScrollToTop = restoreHeader,
                             scrollResetKey = Triple(
@@ -476,7 +463,6 @@ internal fun TransactionListView(
     onRequestFullSync: () -> Unit = {},
     scrollResetKey: Any? = null,
     onTransactionLongClick: ((TransactionTarget) -> Unit)? = null,
-    onRefund: ((IncomeEntity) -> Unit)? = null,
     splitBillSelection: SplitBillSelection? = null,
     onScrollToTop: () -> Unit = {}
 ) {
@@ -667,8 +653,7 @@ internal fun TransactionListView(
                                     { open(TransactionTarget.Income(item.income.id)) }
                                 },
                                 onClick = {
-                                    if (item.income.isRefund && onRefund != null) onRefund(item.income)
-                                    else TransactionEditActivity.open(context, incomeId = item.income.id)
+                                    TransactionEditActivity.open(context, incomeId = item.income.id)
                                 }
                             )
                         }

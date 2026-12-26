@@ -32,8 +32,8 @@ import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
 
 internal data class SelectedListRow(val source: SelectedTransaction, val payment: SplitBillExpense? = null)
 
-internal fun ExpenseEntity.selectionRow(returned: Int) =
-    SelectedListRow(SelectedTransaction.Expense(this, returned), toSplitBillExpense(returned))
+internal fun ExpenseEntity.selectionRow() =
+    SelectedListRow(SelectedTransaction.Expense(this), toSplitBillExpense())
 
 internal fun IncomeEntity.selectionRow() = SelectedListRow(SelectedTransaction.Income(this))
 
@@ -41,12 +41,11 @@ internal fun selectedRows(
     keys: Set<TransactionTarget>?,
     expenses: Sequence<ExpenseEntity>,
     incomes: Sequence<IncomeEntity>,
-    returned: Map<String, Int>
 ): Map<TransactionTarget, SelectedListRow> = buildMap {
     if (keys != null && keys.isEmpty()) return@buildMap
     expenses.forEach { expense ->
         val key = TransactionTarget.Expense(expense.id)
-        if (keys == null || key in keys) put(key, expense.selectionRow(returned[expense.smsId] ?: 0))
+        if (keys == null || key in keys) put(key, expense.selectionRow())
     }
     incomes.forEach { income ->
         val key = TransactionTarget.Income(income.id)
@@ -226,7 +225,7 @@ internal fun SelectablePaymentCard(
         },
         onClick = {
             selection.toggle(when (source) {
-                is SelectedTransaction.Expense -> source.row.selectionRow(info.returnedAmount)
+                    is SelectedTransaction.Expense -> source.row.selectionRow()
                 is SelectedTransaction.Income -> source.row.selectionRow()
             })
         },

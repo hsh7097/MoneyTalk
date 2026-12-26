@@ -127,7 +127,7 @@ internal fun SearchSummary(query: String, count: Int?, filtered: Boolean, onQuer
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                R.string.history_refund_plain, R.string.history_search_kakao,
+                R.string.history_search_kakao,
                 R.string.history_search_kb_bank, R.string.history_search_kb_card
             ).forEach { id ->
                 val label = stringResource(id)
@@ -189,7 +189,6 @@ fun PeriodSummaryCard(
     totalIncome: Int,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    linkedAmount: Int = 0
 ) {
     val numberFormat = NumberFormat.getNumberInstance(Locale.KOREA)
 
@@ -271,22 +270,15 @@ fun PeriodSummaryCard(
                 }
                 if (stacked) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PeriodAmount(stringResource(R.string.home_net_spending), expense, MaterialTheme.moneyTalkColors.expense)
+                        PeriodAmount(stringResource(R.string.home_expense), expense, MaterialTheme.moneyTalkColors.expense)
                         PeriodAmount(stringResource(R.string.home_income), income, MaterialTheme.moneyTalkColors.income)
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PeriodAmount(stringResource(R.string.home_net_spending), expense, MaterialTheme.moneyTalkColors.expense, Modifier.weight(1f))
+                        PeriodAmount(stringResource(R.string.home_expense), expense, MaterialTheme.moneyTalkColors.expense, Modifier.weight(1f))
                         PeriodAmount(stringResource(R.string.home_income), income, MaterialTheme.moneyTalkColors.income, Modifier.weight(1f))
                     }
                 }
-            }
-            if (linkedAmount > 0) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.history_month_refund, stringResource(R.string.review_money, linkedAmount)),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
-                )
             }
             Spacer(modifier = Modifier.height(8.dp))
         }

@@ -93,20 +93,16 @@ private fun SpendingChange(charge: SplitBillCharge) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.split_paid), style = type.bodySmall, color = muted)
-                    FittedText(formatSplitWon(payment.originalAmount),
+                    FittedText(formatSplitWon(payment.amount),
                         type.titleLarge.copy(color = FriendlyMoneyColors.textPrimary), TextAlign.Start)
                 }
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = muted)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Text(stringResource(R.string.split_ledger_amount), style = type.bodySmall, color = muted)
-                    FittedText(formatSplitWon(payment.originalAmount - charge.deduction),
+                    FittedText(formatSplitWon(payment.amount - charge.deduction),
                         type.titleLarge.copy(fontWeight = FontWeight.Bold, color = FriendlyMoneyColors.action),
                         TextAlign.End)
                 }
-            }
-            if (payment.originalAmount != payment.amount) {
-                Text(stringResource(R.string.split_after_refund, formatSplitWon(charge.remainingShare)),
-                    style = type.bodySmall, color = muted)
             }
         }
     }

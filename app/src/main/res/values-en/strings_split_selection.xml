@@ -2,7 +2,7 @@
 <resources>
     <string name="split_selection_action">Select</string>
     <string name="split_selection_summary">%1$d selected · ₩%2$s</string>
-    <string name="split_selection_ineligible">To split a bill, select only eligible expenses with an amount remaining.</string>
+    <string name="split_selection_ineligible">Only eligible purchases were selected.</string>
     <string name="split_selection_loading">Checking the ledger. Your %1$d selections will be available when it loads.</string>
     <string name="split_selection_changed">The selected transactions changed. Review the remaining selection.</string>
     <string name="split_selection_recheck">The latest payments could not be confirmed. Review the selection and open Split bill again.</string>

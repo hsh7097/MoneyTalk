@@ -23,7 +23,6 @@ internal data class LedgerSearchTerm(val text: String, val amount: Int?, val sen
 
         fun parse(raw: String): LedgerSearchTerm {
             val text = when (val normalized = raw.trim().lowercase().replace(" ", "")) {
-                "refund" -> "환불"
                 "betweenmyaccounts", "selftransfer", "내계좌" -> "내계좌이체"
                 else -> normalized
             }

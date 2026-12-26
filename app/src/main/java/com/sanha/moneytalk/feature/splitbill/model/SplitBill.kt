@@ -9,7 +9,6 @@ data class SplitBillExpense(
     val id: Long,
     val merchant: String,
     val amount: Long,
-    val originalAmount: Long = amount
 ) : Serializable
 
 data class SplitBillMember(val id: Int, val name: String = defaultSplitBillName(id)) : Serializable
@@ -46,7 +45,7 @@ class SplitBillResult internal constructor(
     val selfShare: Long get() = shares.getValue(0)
     val receivable: Long get() = total - selfShare
 
-    // 공유용 금액은 자유롭게 바꿀 수 있지만 원금이나 환불 차감 잔액을 넘겨 저장하지 않는다.
+    // 원금을 넘는 요청은 공유만 가능하다.
     val canApply: Boolean get() = receivable > 0 && charges.all { it.line.amountToSplit <= it.line.expense.amount }
     val spendingAfterSplit: Long get() = charges.sumOf { it.remainingShare }
     internal val equalShare = members.filter { it.id != 0 }.map { shares.getValue(it.id) }

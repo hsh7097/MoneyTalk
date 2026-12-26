@@ -42,7 +42,7 @@ internal fun BulkTransactionMenu(
         val total = remember(rows) {
             val net = rows.values.sumOf { item ->
                 val source = item.source as SelectedTransaction.Expense
-                source.row.spendingAmount.toLong() - source.returnedAmount
+                source.row.spendingAmount.toLong()
             }
             NumberFormat.getIntegerInstance(Locale.KOREA).format(net)
         }

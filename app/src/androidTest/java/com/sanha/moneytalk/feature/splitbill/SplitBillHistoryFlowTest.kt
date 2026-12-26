@@ -104,7 +104,7 @@ class SplitBillHistoryFlowTest {
         actions = TransactionQuickActionViewModel(TransactionQuickActionService(
             database, expenses, incomes, CategoryProvider(categories), categories, DataRefreshEvent()
         ))
-        source = SplitBillSourceCheck(expenses, incomes, SmsExclusionRepository(database.smsExclusionKeywordDao()),
+        source = SplitBillSourceCheck(expenses, SmsExclusionRepository(database.smsExclusionKeywordDao()),
             OwnedCardRepository(database.ownedCardDao()))
         runBlocking { rows.forEach { database.expenseDao().insert(it) } }
         restoration.setContent {

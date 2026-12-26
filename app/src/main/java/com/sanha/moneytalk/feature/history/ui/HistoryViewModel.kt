@@ -36,10 +36,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import com.sanha.moneytalk.core.database.entity.isIncludedInTransferIncomeStats
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.VisibleTransactions
-import com.sanha.moneytalk.core.refund.earnedIncome
-import com.sanha.moneytalk.core.refund.isRefund
+import com.sanha.moneytalk.core.util.VisibleTransactions
+import com.sanha.moneytalk.core.database.entity.earnedIncome
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -78,7 +76,7 @@ class HistoryViewModel @Inject constructor(
 
     internal val splitBillSelection = SplitBillSelection()
     private val splitBillSource = SplitBillSourceCheck(
-        expenseRepository, incomeRepository, smsExclusionRepository, ownedCardRepository
+        expenseRepository, smsExclusionRepository, ownedCardRepository
     )
 
     internal suspend fun validateSplitBillForShare(): Boolean {
@@ -94,7 +92,6 @@ class HistoryViewModel @Inject constructor(
         if (!verified) refreshCurrentPages()
         return verified
     }
-
 
     private val transactionListMapper = HistoryTransactionListMapper(context)
 
@@ -312,7 +309,7 @@ class HistoryViewModel @Inject constructor(
                 incomeRepository.getIncomesByDateRange(startTime, endTime)
             ) { expenses, incomes ->
                 val rows = visible.expenses(expenses)
-                val page = buildPage(rows, visible.incomes(incomes), visible, _uiState.value)
+                val page = buildPage(rows, visible.incomes(incomes), _uiState.value)
                 rows to page
             }.flowOn(Dispatchers.Default)
                 .catch {
@@ -326,11 +323,10 @@ class HistoryViewModel @Inject constructor(
         }
     }
 
-    /** 월별 목록과 전체 기간 검색에서 같은 필터와 환불 검증을 사용한다. */
-    private suspend fun buildPage(
+    /** 월별 목록과 전체 기간 검색에서 같은 필터를 사용한다. */
+    private fun buildPage(
         expenses: List<ExpenseEntity>,
         incomes: List<IncomeEntity>,
-        visible: VisibleTransactions,
         state: HistoryUiState
     ): HistoryPageData {
         val expenseCategories = resolveExpenseFilterCategories(state)
@@ -355,25 +351,13 @@ class HistoryViewModel @Inject constructor(
                     state.showTransfers && (state.selectedTransferCategories.isEmpty() ||
                         Category.TRANSFER_SELF.displayName in state.selectedTransferCategories)
                 } else {
-                    state.showIncomes && !row.isRefund &&
+                    state.showIncomes &&
                         (state.selectedIncomeCategories.isEmpty() || row.category in state.selectedIncomeCategories)
                 }
             }.filterIncomesByFixed(state.fixedExpenseFilter)
         }
-        // 원결제가 다른 달이어도 환불일에 차감하고 원결제의 카드·분류·고정 여부를 따른다.
-        val refunds = incomeRepository.refundLedger(incomes, visible::expenses)
-        val ledger = RefundLedger(refunds.records.filter { record ->
-            if (!state.showExpenses) return@filter false
-            val purchase = record.purchase
-            if (purchase != null) {
-                included(purchase) && listOf(purchase).filterExpensesByFixed(state.fixedExpenseFilter).isNotEmpty()
-            } else {
-                state.selectedCardNames.isEmpty() && expenseCategories == null &&
-                    state.fixedExpenseFilter != FixedExpenseFilter.FIXED_ONLY
-            }
-        })
-        val history = (receipts + ledger.records.map { it.refund }).sortedByDescending { it.dateTime }
-        val net = filtered.filter { it.isIncludedInExpenseStats() } + ledger.adjustments()
+        val history = receipts.sortedByDescending { it.dateTime }
+        val net = filtered.filter { it.isIncludedInExpenseStats() }
         val deposits = filtered.filter { it.isIncludedInTransferIncomeStats() }
         val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA)
         fun key(time: Long) = format.format(java.util.Date(time))
@@ -382,20 +366,17 @@ class HistoryViewModel @Inject constructor(
             val date = key(row.dateTime)
             dailyIncome[date] = dailyIncome.getOrDefault(date, 0) + row.amount
         }
-        val returned = incomeRepository.returnedByPurchase(sorted, visible::incomes)
         return HistoryPageData(
             isLoading = false,
             expenses = sorted,
-            returnedByPurchase = returned,
             incomes = history,
-            refundLedger = ledger,
             monthlyIncomeTotal = receipts.earnedIncome() + deposits.sumOf { it.amount },
             dailyIncomeTotals = dailyIncome,
             monthlyTotal = net.sumOf { it.spendingAmount },
             dailyTotals = net.groupBy { key(it.dateTime) }.mapValues { it.value.sumOf { row -> row.spendingAmount } },
             transactionListItems = transactionListMapper.build(
                 sorted, history, state.sortOrder, state.showExpenses, state.showIncomes,
-                state.showTransfers, state.fixedExpenseFilter, ledger, returned
+                state.showTransfers, state.fixedExpenseFilter
             )
         )
     }
@@ -602,9 +583,7 @@ class HistoryViewModel @Inject constructor(
                     val visible = VisibleTransactions.load(smsExclusionRepository, ownedCardRepository)
                     val results = visible.expenses(expenseRepository.searchExpenses(query))
                     val incomes = incomeRepository.searchIncomes(query)
-                    val linked = incomeRepository.refundsForExpenses(results.map { it.smsId })
-                    val rows = visible.incomes((incomes + linked).distinctBy { it.id })
-                    buildPage(results, rows, visible, _uiState.value)
+                    buildPage(results, visible.incomes(incomes), _uiState.value)
                 }
                 currentCoroutineContext().ensureActive()
                 updatePageCache(key, page)
@@ -843,7 +822,6 @@ class HistoryViewModel @Inject constructor(
                 transactionListItems = transactionListMapper.build(
                     sortedExpenses, incomesForList, state.sortOrder,
                     state.showExpenses, state.showIncomes, state.showTransfers, state.fixedExpenseFilter,
-                    pageData.refundLedger, pageData.returnedByPurchase
                 )
             )
         }

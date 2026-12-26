@@ -14,9 +14,9 @@ class SplitBillExpenseMapperTest {
         senderAddress = "01000000000", memo = "계좌 000-1111-2222"
     )
 
-    @Test fun partiallyRefundedPurchaseUsesItsRemainingValueAndOnlyTheMerchantInSharedText() {
-        val snapshot = expense.toSplitBillExpense(returnedAmount = 500)!!
-        assertEquals(SplitBillExpense(7, "가상 카페 2호점", 3_500, 4_000), snapshot)
+    @Test fun purchaseUsesOriginalAmountAndOnlyTheMerchantInSharedText() {
+        val snapshot = requireNotNull(expense.toSplitBillExpense())
+        assertEquals(SplitBillExpense(7, "가상 카페 2호점", 4_000), snapshot)
         assertEquals(4_000, expense.amount)
         val result = calculateSplitBill(listOf(SplitBillMember(0), SplitBillMember(1)), listOf(SplitBillLine(snapshot)))!!
         for (privateField in listOf(expense.cardName, expense.originalSms, expense.memo!!, expense.smsId, expense.senderAddress)) {
@@ -32,8 +32,8 @@ class SplitBillExpenseMapperTest {
         val renamed = members.map { if (it.id == 1) it.copy(name = "지우") else it }
         val expected = listOf(0 to 26_667L, 1 to 26_667L, 2 to 26_666L, 3 to 20_000L)
         val lines = listOf(
-            SplitBillLine(first.toSplitBillExpense(0)!!),
-            SplitBillLine(second.toSplitBillExpense(0)!!, linkedSetOf(2, 1, 0))
+            SplitBillLine(first.toSplitBillExpense()!!),
+            SplitBillLine(second.toSplitBillExpense()!!, linkedSetOf(2, 1, 0))
         )
         for (order in listOf(lines, lines.reversed())) {
             for (group in listOf(members, renamed)) {
@@ -63,15 +63,13 @@ class SplitBillExpenseMapperTest {
             expense.copy(transactionType = "INCOME"), expense.copy(transactionType = "TRANSFER"),
             expense.copy(category = "계좌이체"), expense.copy(category = "카드대금"), expense.copy(category = "환불"),
             expense.copy(transferDirection = "WITHDRAWAL"), expense.copy(transferPeerSmsId = "synthetic-pair")
-        )) assertNull(ineligible.toSplitBillExpense(0))
-        assertNull(expense.toSplitBillExpense(4_000))
-        assertNull(expense.toSplitBillExpense(4_001))
+        )) assertNull(ineligible.toSplitBillExpense())
     }
 
     @Test fun malformedMerchantWithFinancialInformationBecomesAGenericLabel() {
         for (raw in listOf(
             "카드 0000-1111-2222-3333", "000-111-222222", "잔액 10원", "결제\n가상 원문",
             "은행 12**", "계좌번호", "승인번호 12", "카드번호 000", " "
-        )) assertEquals("결제 내역", expense.copy(storeName = raw).toSplitBillExpense(0)!!.merchant)
+        )) assertEquals("결제 내역", expense.copy(storeName = raw).toSplitBillExpense()!!.merchant)
     }
 }

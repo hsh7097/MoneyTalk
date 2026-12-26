@@ -252,7 +252,7 @@ fun BillingCycleCalendarView(
                                         lineHeight = 12.sp,
                                         letterSpacing = 0.toDpTextUnit
                                     ),
-                                    color = if (weekTotal < 0) MaterialTheme.colorScheme.primary else MaterialTheme.moneyTalkColors.expense,
+                                    color = MaterialTheme.moneyTalkColors.expense,
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip,
                                     softWrap = false
@@ -397,10 +397,8 @@ fun CalendarDayCell(
                 )
                 CalendarAmountText(
                     text = calendarNet(dayTotal, compactNumberFormat),
-                    exactAmountDescription = if (dayTotal < 0) {
-                        stringResource(R.string.history_refund_net, expenseDescription)
-                    } else "-$expenseDescription",
-                    color = if (dayTotal < 0) MaterialTheme.colorScheme.primary else MaterialTheme.moneyTalkColors.expense
+                    exactAmountDescription = "-$expenseDescription",
+                    color = MaterialTheme.moneyTalkColors.expense
                 )
             }
         }
@@ -453,8 +451,7 @@ private fun CalendarAmountText(
 }
 
 private fun calendarNet(amount: Int, format: NumberFormat): String {
-    val value = formatCompactCalendarAmount(kotlin.math.abs(amount), format)
-    return if (amount < 0) "↩$value" else "-$value"
+    return "-" + formatCompactCalendarAmount(amount, format)
 }
 
 private fun formatCompactCalendarAmount(amount: Int, numberFormat: NumberFormat): String {

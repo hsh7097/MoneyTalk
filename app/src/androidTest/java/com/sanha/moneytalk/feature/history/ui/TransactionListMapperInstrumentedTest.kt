@@ -4,8 +4,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.refund.RefundRecord
 import com.sanha.moneytalk.feature.categorydetail.ui.CategorySortOrder
 import com.sanha.moneytalk.feature.categorydetail.ui.CategoryTransactionListMapper
 import com.sanha.moneytalk.feature.categorydetail.ui.model.CategoryTransactionItem
@@ -128,20 +126,15 @@ class TransactionListMapperInstrumentedTest {
     }
 
     @Test
-    fun categoryShowsLinkedPartialRefundsOnTheirOwnDateAndKeepsThemAfterSorting() {
-        val purchase = expense(1, 12, 30000)
-        val partial = income(2, 16, 5000).copy(type = "환불", refundExpenseSmsId = purchase.smsId)
-        val later = partial.copy(id = 3, amount = 2500, dateTime = at(9, 10))
-        val ledger = RefundLedger(listOf(RefundRecord(partial, purchase), RefundRecord(later, purchase)))
-        val rows = category.build(listOf(purchase), ledger = ledger, returnedByPurchase = mapOf(purchase.smsId to 7500))
-        assertEquals(listOf(-2500, 25000), rows.filterIsInstance<CategoryTransactionItem.Header>().map { it.expenseTotal })
+    fun categoryUsesTheSameSettledAmountForSortingAndDailyTotals() {
+        val purchase = expense(1, 12, 30000).copy(
+            split = com.sanha.moneytalk.core.database.entity.ExpenseSplit(24_000, 8_000, 3)
+        )
+        val rows = category.build(listOf(purchase))
+        assertEquals(14000, rows.filterIsInstance<CategoryTransactionItem.Header>().single().expenseTotal)
         val entries = rows.filterIsInstance<CategoryTransactionItem.Entry>()
-        assertEquals(22500, entries.sumOf { it.net })
-        assertEquals(7500, entries.filterIsInstance<CategoryTransactionItem.ExpenseItem>().single().cardInfo.returnedAmount)
-        val sorted = category.sort(entries, CategorySortOrder.AMOUNT_DESC)
-        assertEquals(listOf("expense_1", "refund_2", "refund_3"), sorted.map { (it as CategoryTransactionItem.Entry).key })
-        val refundsOnly = category.build(emptyList(), ledger = ledger)
-        assertEquals(listOf(-2500, -5000), refundsOnly.filterIsInstance<CategoryTransactionItem.Header>().map { it.expenseTotal })
+        assertEquals(14000, entries.single().amount)
+        assertEquals(entries, category.sort(entries, CategorySortOrder.AMOUNT_DESC))
     }
 
     private fun build(expenses: List<ExpenseEntity>, incomes: List<IncomeEntity>, sort: SortOrder = SortOrder.DATE_DESC) =

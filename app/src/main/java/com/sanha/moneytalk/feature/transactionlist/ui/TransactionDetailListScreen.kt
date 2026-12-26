@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -27,8 +26,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +49,6 @@ import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
 import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
 import com.sanha.moneytalk.feature.transactionactions.ui.BulkTransactionMenu
 import com.sanha.moneytalk.feature.splitbill.ui.selectedRows
-import com.sanha.moneytalk.core.refund.isRefund
-import com.sanha.moneytalk.feature.review.ReviewPeriod
-import com.sanha.moneytalk.feature.review.TransactionReviewSheet
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
 
 /**
@@ -82,8 +76,6 @@ fun TransactionDetailListScreen(
     LaunchedEffect(uiState, selection.isActive, selection.isSaving) {
         selection.refresh(uiState.selectedRows(selection.rows.keys))
     }
-    var review by remember(uiState.dateString) { mutableStateOf<ReviewPeriod?>(null) }
-    review?.let { TransactionReviewSheet(period = it, onDismiss = { review = null }) }
 
     SplitBillListHost(
         selection, validateForShare = viewModel::validateSplitBillForShare,
@@ -100,7 +92,6 @@ fun TransactionDetailListScreen(
             selection = selection,
             onBack = if (selection.isActive) selection::cancel else onBack,
             onLongClick = quickActions::open,
-            onRefund = { id -> review = uiState.reviewPeriod?.copy(focusRefundId = id) }
         )
     }
 }
@@ -112,7 +103,6 @@ private fun TransactionDetailListContent(
     selection: SplitBillSelection,
     onBack: () -> Unit,
     onLongClick: (TransactionTarget) -> Unit,
-    onRefund: (Long) -> Unit
 ) {
     val context = LocalContext.current
     Column(
@@ -200,7 +190,7 @@ private fun TransactionDetailListContent(
                         source = SelectedTransaction.Expense(item.expense),
                         selection = selection,
                         info = ExpenseTransactionCardInfo(
-                            item.expense, uiState.returnedByPurchase[item.expense.smsId] ?: 0,
+                            item.expense,
                             includeDate = uiState.fromSpendingAlert
                         ),
                         onLongClick = { onLongClick(TransactionTarget.Expense(item.expense.id)) },
@@ -211,14 +201,10 @@ private fun TransactionDetailListContent(
                     is TransactionDetailListItem.Income -> SelectablePaymentCard(
                         source = SelectedTransaction.Income(item.income),
                         selection = selection,
-                        info = IncomeTransactionCardInfo(item.income, item.income.id in uiState.linkedRefundIds),
+                        info = IncomeTransactionCardInfo(item.income),
                         onLongClick = { onLongClick(TransactionTarget.Income(item.income.id)) },
                         onClick = {
-                            if (item.income.isRefund) {
-                                onRefund(item.income.id)
-                            } else {
-                                TransactionEditActivity.open(context, incomeId = item.income.id)
-                            }
+                            TransactionEditActivity.open(context, incomeId = item.income.id)
                         }
                     )
                 }
@@ -234,5 +220,4 @@ private fun TransactionDetailListUiState.selectedRows(keys: Set<TransactionTarge
         keys,
         items.asSequence().filterIsInstance<TransactionDetailListItem.Expense>().map { it.expense },
         items.asSequence().filterIsInstance<TransactionDetailListItem.Income>().map { it.income },
-        returnedByPurchase
     )

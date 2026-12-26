@@ -59,7 +59,7 @@ internal fun SplitBillApplyButton(
             Text(
                 stringResource(
                     R.string.split_confirm_note,
-                    formatSplitWon(result.charges.sumOf { it.line.expense.originalAmount }),
+                    formatSplitWon(result.charges.sumOf { it.line.expense.amount }),
                     formatSplitWon(result.spendingAfterSplit)
                 )
             )

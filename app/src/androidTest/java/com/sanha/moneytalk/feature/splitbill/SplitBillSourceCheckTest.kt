@@ -10,7 +10,6 @@ import com.sanha.moneytalk.core.database.OwnedCardRepository
 import com.sanha.moneytalk.core.database.SmsExclusionRepository
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
-import com.sanha.moneytalk.core.refund.RefundLedger
 import com.sanha.moneytalk.core.util.DataRefreshEvent
 import com.sanha.moneytalk.feature.history.ui.HistoryTransactionListMapper
 import com.sanha.moneytalk.feature.history.ui.SortOrder
@@ -58,18 +57,18 @@ class SplitBillSourceCheckTest {
         expenses = ExpenseRepository(db.expenseDao())
         incomes = IncomeRepository(db.incomeDao())
         cards = OwnedCardRepository(db.ownedCardDao())
-        check = SplitBillSourceCheck(expenses, incomes, SmsExclusionRepository(db.smsExclusionKeywordDao()), cards)
+        check = SplitBillSourceCheck(expenses, SmsExclusionRepository(db.smsExclusionKeywordDao()), cards)
         runBlocking { expenses.insertAll(listOf(first, second)) }
     }
 
     @After fun tearDown() { db.close() }
 
     @Test fun perPaymentSharesDriveSearchAndTotalsWithoutCompoundingOrAddingIncome() = runBlocking {
-        val ledger = SplitBillLedger(db, incomes, DataRefreshEvent())
+        val ledger = SplitBillLedger(db, DataRefreshEvent())
         val rows = listOf(first, second)
         val result = requireNotNull(calculateSplitBill(List(4) { SplitBillMember(it) }, listOf(
-            SplitBillLine(requireNotNull(first.toSplitBillExpense(0))),
-            SplitBillLine(requireNotNull(second.toSplitBillExpense(0)), setOf(0, 1, 2))
+            SplitBillLine(requireNotNull(first.toSplitBillExpense())),
+            SplitBillLine(requireNotNull(second.toSplitBillExpense()), setOf(0, 1, 2))
         )))
         assertTrue(ledger.apply(rows, result))
         val applied = db.expenseDao().getAllExpensesOnce().sortedBy { it.id }
@@ -77,7 +76,7 @@ class SplitBillSourceCheckTest {
         assertEquals(listOf(20_000, 6_667), applied.map { it.spendingAmount })
         assertEquals(listOf(4, 3), applied.map { it.split?.people })
         assertEquals(26_667, expenses.getTotalExpenseByDateRange(0, 500))
-        assertEquals(26_667, expenses.getExpenseSumByCategory(0, 500).single().total)
+        assertEquals(26_667L, expenses.getExpenseSumByCategory(0, 500).single().total)
         assertEquals(listOf(applied.last()), expenses.searchExpenses("6667"))
         assertTrue(db.incomeDao().getAllIncomesOnce().isEmpty())
         assertFalse(ledger.apply(rows, result))
@@ -89,7 +88,7 @@ class SplitBillSourceCheckTest {
     }
 
     @Test fun resplitReplacesPriorShareAndUndoRestoresFullPayment() = runBlocking {
-        val ledger = SplitBillLedger(db, incomes, DataRefreshEvent())
+        val ledger = SplitBillLedger(db, DataRefreshEvent())
         val purchase = first.copy(amount = 60_000)
         val dao = db.expenseDao()
         dao.update(purchase)
@@ -98,7 +97,7 @@ class SplitBillSourceCheckTest {
             val row = read()
             val result = requireNotNull(calculateSplitBill(
                 List(count) { SplitBillMember(it) },
-                listOf(SplitBillLine(requireNotNull(row.toSplitBillExpense(0))))
+                listOf(SplitBillLine(requireNotNull(row.toSplitBillExpense())))
             ))
             assertEquals(cost.toLong(), result.spendingAfterSplit)
             assertTrue(ledger.apply(listOf(row), result))
@@ -111,10 +110,10 @@ class SplitBillSourceCheckTest {
     }
 
     @Test fun changedRowBlocksWholeSelectionAndPartialSplitSurvivesReparsing() = runBlocking {
-        val ledger = SplitBillLedger(db, incomes, DataRefreshEvent())
+        val ledger = SplitBillLedger(db, DataRefreshEvent())
         val rows = listOf(first, second)
         val result = requireNotNull(calculateSplitBill(List(2) { SplitBillMember(it) },
-            rows.map { SplitBillLine(requireNotNull(it.toSplitBillExpense(0)), amountOverride = 12_000) }))
+            rows.map { SplitBillLine(requireNotNull(it.toSplitBillExpense()), amountOverride = 12_000) }))
         expenses.updateMemo(second.id, "수정 메모")
         assertFalse(ledger.apply(rows, result))
         assertEquals(first, db.expenseDao().getExpenseById(first.id))
@@ -128,22 +127,20 @@ class SplitBillSourceCheckTest {
         assertEquals(6_000, row.split?.mine)
     }
 
-    @Test fun linkedRefundIsSubtractedExactlyOnceAndLateRefundBlocksStalePreview() = runBlocking {
-        val ledger = SplitBillLedger(db, incomes, DataRefreshEvent())
-        fun result(returned: Int) = requireNotNull(calculateSplitBill(List(2) { SplitBillMember(it) },
-            listOf(SplitBillLine(requireNotNull(second.toSplitBillExpense(returned))))))
+    @Test fun archivedReceiptDoesNotAffectPreviewOrPosting() = runBlocking {
+        val ledger = SplitBillLedger(db, DataRefreshEvent())
+        val result = requireNotNull(calculateSplitBill(List(2) { SplitBillMember(it) },
+            listOf(SplitBillLine(requireNotNull(second.toSplitBillExpense())))))
         val refund = IncomeEntity(
             amount = 2_000, type = "환불", description = "합성 부분 환불", isRecurring = false, dateTime = 400,
             smsId = "fixture-refund", refundExpenseSmsId = second.smsId
         )
         incomes.insert(refund)
-        assertFalse(ledger.apply(listOf(second), result(0)))
-        assertTrue(ledger.apply(listOf(second), result(2_000)))
+        assertTrue(ledger.apply(listOf(second), result))
         val applied = requireNotNull(db.expenseDao().getExpenseById(second.id))
-        assertEquals(11_000, applied.spendingAmount)
-        val adjustment = RefundLedger.reconcile(listOf(refund), listOf(applied), listOf(refund)).adjustments().single()
-        assertEquals(9_000, applied.spendingAmount + adjustment.spendingAmount)
-        assertEquals(1, db.incomeDao().getAllIncomesOnce().size)
+        assertEquals(10_000, applied.spendingAmount)
+        assertTrue(db.incomeDao().getAllIncomesOnce().isEmpty())
+        assertEquals(second.smsId, db.incomeDao().getIncomesForBackup().single().refundExpenseSmsId)
     }
 
     @Test fun upgradingAnExistingLedgerKeepsAllOriginalFieldsAndDoesNotInventASplit() = runBlocking {
@@ -195,7 +192,7 @@ class SplitBillSourceCheckTest {
         assertEquals(expected.filterKeys { it == second.id }, check.read(ids) { narrowerPeriod.asSequence() })
     }
 
-    @Test fun staleSearchRowsWithChangedAmountOrMetadataWaitForFreshDataAndApplyLinkedRefunds() = runBlocking {
+    @Test fun staleSearchRowsWithChangedAmountOrMetadataWaitForFreshData() = runBlocking {
         val cached = expenses.searchExpenses(merchant)
         expenses.updateAmount(first.id, 70_000)
         expenses.updateMemo(second.id, "새 합성 메모")
@@ -208,7 +205,7 @@ class SplitBillSourceCheckTest {
         val fresh = expenses.searchExpenses(merchant)
         assertEquals(mapOf(
             first.id to SplitBillExpense(first.id, merchant, 70_000),
-            second.id to SplitBillExpense(second.id, merchant, 18_000, 20_000)
+            second.id to SplitBillExpense(second.id, merchant, 20_000)
         ), check.read(ids) { fresh.asSequence() })
     }
 

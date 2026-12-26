@@ -17,7 +17,7 @@
     <string name="bulk_done">선택한 거래에 적용했어요.</string>
     <string name="bulk_unchanged">선택한 거래에 이미 같은 값이 적용되어 있어요.</string>
     <string name="bulk_stale">거래가 바뀌어 작업을 중단했어요. 목록을 확인하고 다시 선택해 주세요.</string>
-    <string name="bulk_unsupported">연결된 환불이나 이체 등 이 작업을 적용할 수 없는 거래가 있어요. 선택한 내역을 확인해 주세요.</string>
+    <string name="bulk_unsupported">연결된 이체 등 이 작업을 적용할 수 없는 거래가 있어요. 선택한 내역을 확인해 주세요.</string>
     <string name="bulk_select_all">전체 선택</string>
     <string name="bulk_clear_all">선택 해제</string>
     <string name="bulk_delete">선택한 거래 삭제</string>

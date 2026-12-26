@@ -9,7 +9,7 @@ import com.sanha.moneytalk.core.model.CategoryType
 sealed interface SelectedTransaction {
     val target: TransactionTarget
 
-    data class Expense(val row: ExpenseEntity, val returnedAmount: Int = 0) : SelectedTransaction {
+    data class Expense(val row: ExpenseEntity) : SelectedTransaction {
         override val target get() = TransactionTarget.Expense(row.id)
     }
 

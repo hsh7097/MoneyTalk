@@ -132,7 +132,7 @@ class HistorySearchViewModelTest {
     }
 
     @Test
-    fun linkedRefundAppearsWithPaymentButNeverInEarnedIncome() = runBlocking<Unit>(Dispatchers.IO) {
+    fun searchFindsFullPurchaseAndNeverReturnsArchivedIncome() = runBlocking<Unit>(Dispatchers.IO) {
         val payment = expense().copy(storeName = "합성상점")
         expenses.insert(payment)
         val refund = income().copy(
@@ -142,12 +142,11 @@ class HistorySearchViewModelTest {
         incomes.insert(refund)
         startViewModel()
         val page = search("합성상점")
-        assertEquals(7_000, page.monthlyTotal)
+        assertEquals(12_000, page.monthlyTotal)
         assertEquals(0, page.monthlyIncomeTotal)
-        assertEquals(5_000, page.refundLedger.linkedAmount)
-        assertEquals(listOf(refund), page.incomes)
+        assertTrue(page.incomes.isEmpty())
         val only = search("환불")
-        assertEquals(-5_000, only.monthlyTotal)
+        assertEquals(0, only.monthlyTotal)
         assertEquals(0, only.monthlyIncomeTotal)
     }
 
@@ -198,8 +197,8 @@ class HistorySearchViewModelTest {
 
         val selection = viewModel.splitBillSelection
         onMain {
-            selection.toggle(small.selectionRow(0))
-            selection.toggle(large.selectionRow(0))
+            selection.toggle(small.selectionRow())
+            selection.toggle(large.selectionRow())
             selection.edit()
             viewModel.setSortOrder(SortOrder.AMOUNT_DESC)
         }

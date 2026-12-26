@@ -16,15 +16,15 @@ import org.junit.Test
 class SplitBillSelectionTest {
     private val first = SplitBillExpense(1, "합성 식당", 80_000)
     private val second = SplitBillExpense(2, "합성 카페", 60_000)
-    private val selection = SplitBillSelection().apply { toggle(row(first).selectionRow(0)); toggle(row(second).selectionRow(0)); edit() }
+    private val selection = SplitBillSelection().apply { toggle(row(first).selectionRow()); toggle(row(second).selectionRow()); edit() }
 
-    @Test fun reorderingKeepsTheDraftButPartialRefundOrIneligibleRowRequiresReview() {
+    @Test fun reorderingKeepsTheDraftButAmountChangeOrIneligibleRowRequiresReview() {
         val a = row(first)
         val b = row(second)
-        refresh(b.selectionRow(0), a.selectionRow(0))
+        refresh(b.selectionRow(), a.selectionRow())
         assertTrue(selection.isEditing)
         assertEquals(listOf(1L, 2L), selection.expenses.keys.toList())
-        refresh(b.copy(transactionType = "TRANSFER").selectionRow(0), a.selectionRow(20_000))
+        refresh(b.copy(transactionType = "TRANSFER").selectionRow(), a.copy(amount = 60_000).selectionRow())
         assertFalse(selection.isEditing)
         assertEquals(R.string.split_selection_changed, selection.reviewNotice)
         assertEquals(mapOf(1L to first.copy(amount = 60_000)), selection.expenses)
@@ -62,12 +62,12 @@ class SplitBillSelectionTest {
     @Test fun confirmationIsBoundToDisplayedRowsAndNotToTheirOrder() {
         selection.returnToList()
         val confirmed = selection.rows
-        refresh(row(second).selectionRow(0), row(first).selectionRow(0))
+        refresh(row(second).selectionRow(), row(first).selectionRow())
         assertTrue(selection.beginBulk(confirmed, selection.rows))
-        selection.toggle(row(first).selectionRow(0))
+        selection.toggle(row(first).selectionRow())
         assertEquals(2, selection.rows.size)
         selection.finishBulk(R.string.quick_transaction_save_failed)
-        val changed = row(first).copy(isFixed = true).selectionRow(0)
+        val changed = row(first).copy(isFixed = true).selectionRow()
         assertFalse(selection.beginBulk(confirmed, mapOf(changed.source.target to changed)))
         assertEquals(1, selection.rows.size)
         assertFalse(selection.isSaving)
@@ -81,7 +81,7 @@ class SplitBillSelectionTest {
         selection.clearChecked()
         assertTrue(selection.isActive)
         assertTrue(selection.rows.isEmpty())
-        val payment = row(first).selectionRow(0)
+        val payment = row(first).selectionRow()
         val income = IncomeEntity(
             id = first.id, amount = 100, type = "급여", description = "합성 수입",
             isRecurring = false, dateTime = 100
@@ -90,7 +90,7 @@ class SplitBillSelectionTest {
         selection.selectAllVisible(visible)
         assertEquals(2, selection.rows.size)
         assertFalse(selection.canSplit)
-        refresh(income, payment, row(second).selectionRow(0))
+        refresh(income, payment, row(second).selectionRow())
         assertEquals(visible, selection.rows)
         selection.clearChecked()
         assertTrue(selection.isActive)

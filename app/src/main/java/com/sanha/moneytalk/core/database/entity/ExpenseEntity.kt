@@ -99,7 +99,7 @@ data class ExpenseEntity(
     @Embedded(prefix = "split_")
     val split: ExpenseSplit? = null
 ) {
-    /** 환불은 기존대로 환불일에 한 번만 차감한다. */
+    /** 원금에서 더치페이의 다른 참여자 몫만 제외한다. */
     @get:Ignore
     val spendingAmount: Int
         get() = amount - (split?.deduction ?: 0)

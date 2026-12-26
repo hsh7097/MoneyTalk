@@ -78,9 +78,9 @@ class TransactionEditViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val splitBillSource = SplitBillSourceCheck(
-        expenseRepository, incomeRepository, smsExclusionRepository, ownedCardRepository
+        expenseRepository, smsExclusionRepository, ownedCardRepository
     )
-    private val splitLedger = SplitBillLedger(database, incomeRepository, dataRefreshEvent)
+    private val splitLedger = SplitBillLedger(database, dataRefreshEvent)
 
     private val expenseId: Long = savedStateHandle[TransactionEditArgs.EXPENSE_ID] ?: -1L
     private val incomeId: Long = savedStateHandle[TransactionEditArgs.INCOME_ID] ?: -1L
@@ -184,7 +184,7 @@ class TransactionEditViewModel @Inject constructor(
                 val hasCategoryRule = matchingRule?.category != null
                 val hasFixedRule = supportsFixedExpense(type) && matchingRule?.isFixed != null
                 val hasStatsExcludeRule = matchingRule?.isExcludedFromStats != null
-                val hasSplitBillSource = expense.toSplitBillExpense(0) != null &&
+                val hasSplitBillSource = expense.toSplitBillExpense() != null &&
                     splitBillSource.read(setOf(id)) { sequenceOf(expense) }?.containsKey(id) == true
                 displayedSplitExpense = expense.takeIf { hasSplitBillSource || it.split != null }
 
@@ -738,7 +738,6 @@ class TransactionEditViewModel @Inject constructor(
                         val updated = orig.copy(
                             amount = amount,
                             type = type,
-                            refundExpenseSmsId = orig.refundExpenseSmsId.takeIf { type == "환불" },
                             source = state.source.trim(),
                             description = state.storeName.trim(),
                             isRecurring = state.isFixed,

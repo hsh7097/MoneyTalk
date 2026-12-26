@@ -8,14 +8,14 @@ import com.sanha.moneytalk.feature.spendingalert.SpendingAlertOptions
 import com.sanha.moneytalk.feature.spendingalert.SpendingAlertPolicy
 import com.sanha.moneytalk.feature.spendingalert.SpendingBasis
 
-/** 알림에 집계된 ID 중 수정·환불로 더 이상 집계 대상이 아닌 거래를 걸러낸다. */
+/** 알림에 집계된 ID 중 수정으로 더 이상 집계 대상이 아닌 거래를 걸러낸다. */
 internal class SpendingHistoryFilter private constructor(
     val group: String,
     private val period: LongRange,
     private val options: SpendingAlertOptions
 ) {
-    fun includes(row: ExpenseEntity, returned: Map<String, Int>): Boolean =
-        row.dateTime in period && row.spendingAmount > (returned[row.smsId] ?: 0) &&
+    fun includes(row: ExpenseEntity): Boolean =
+        row.dateTime in period && row.spendingAmount > 0 &&
             SpendingAlertPolicy.group(row, options) != null
 
     companion object {

@@ -37,7 +37,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -89,25 +88,24 @@ class TransactionEditSplitBillTest {
         assertTrue(db.incomeDao().getAllIncomesOnce().isEmpty())
     }
 
-    @Test fun newIncomeTransferZeroAndFullyRefundedRowsNeverOfferAnOriginalPayment() = runBlocking {
-        incomes.insert(refund(purchase.amount).copy(id = purchase.id))
+    @Test fun newIncomeTransferAndZeroRowsNeverOfferAnOriginalPayment() = runBlocking {
+        incomes.insert(refund(purchase.amount).copy(id = purchase.id, type = "입금", refundExpenseSmsId = null))
         val transfer = purchase.copy(id = 22, smsId = "test-22", transactionType = "TRANSFER")
         val zero = purchase.copy(id = 23, smsId = "test-23", amount = 0)
         expenses.insertAll(listOf(transfer, zero))
         for (model in listOf(open(), open(incomeId = purchase.id), open(expenseId = transfer.id),
-            open(expenseId = zero.id), open(expenseId = purchase.id))) {
+            open(expenseId = zero.id))) {
             withContext(Dispatchers.Main) { model.setTransactionType(TransactionType.EXPENSE) }
             assertFalse(model.isSplitBillCandidate(model.uiState.value))
             assertNull(model.readSplitBillExpense())
         }
     }
 
-    @Test fun refreshUsesCurrentRefundAndVisibilityAndRejectsMetadataChangesAndDeletion() = runBlocking {
+    @Test fun refreshIgnoresLegacyMetadataAndRejectsHiddenOrChangedPayments() = runBlocking {
         val model = open(expenseId = purchase.id)
         val displayed = requireNotNull(model.readSplitBillExpense())
         incomes.insert(refund(15_000))
-        assertEquals(displayed.copy(amount = 65_000), model.readSplitBillExpense())
-        assertNotEquals(displayed, model.readSplitBillExpense())
+        assertEquals(displayed, model.readSplitBillExpense())
         cards.addManualCard(purchase.cardName, isOwned = false)
         assertNull(model.readSplitBillExpense())
         assertFalse(open(expenseId = purchase.id).let { it.isSplitBillCandidate(it.uiState.value) })
@@ -115,7 +113,7 @@ class TransactionEditSplitBillTest {
         expenses.updateMemo(purchase.id, "원장에서 변경")
         assertNull(model.readSplitBillExpense())
         val reopened = open(expenseId = purchase.id)
-        assertEquals(65_000L, reopened.readSplitBillExpense()?.amount)
+        assertEquals(80_000L, reopened.readSplitBillExpense()?.amount)
         expenses.deleteById(purchase.id)
         expenses.insert(purchase.copy(id = 24, smsId = "test-24"))
         assertNull(reopened.readSplitBillExpense())

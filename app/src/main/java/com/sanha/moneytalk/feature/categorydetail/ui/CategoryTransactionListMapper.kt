@@ -3,8 +3,6 @@ package com.sanha.moneytalk.feature.categorydetail.ui
 import android.content.Context
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
-import com.sanha.moneytalk.core.refund.RefundLedger
-import com.sanha.moneytalk.core.ui.component.transaction.card.ExpenseTransactionCardInfo
 import com.sanha.moneytalk.feature.categorydetail.ui.model.CategoryTransactionItem
 import java.util.Calendar
 import java.util.Date
@@ -16,12 +14,8 @@ internal class CategoryTransactionListMapper(private val context: Context) {
     fun build(
         expenses: List<ExpenseEntity>,
         sortOrder: CategorySortOrder = CategorySortOrder.DATE_DESC,
-        ledger: RefundLedger = RefundLedger(),
-        returnedByPurchase: Map<String, Int> = emptyMap()
     ): List<CategoryTransactionItem> {
-        val entries = expenses.map {
-            CategoryTransactionItem.ExpenseItem(it, ExpenseTransactionCardInfo(it, returnedByPurchase[it.smsId] ?: 0))
-        } + ledger.records.filter { it.isLinked }.map { CategoryTransactionItem.RefundItem(it.refund) }
+        val entries = expenses.map { CategoryTransactionItem.ExpenseItem(it) }
         return sort(entries, sortOrder)
     }
 
