@@ -9,6 +9,7 @@ import com.sanha.moneytalk.core.database.entity.BudgetEntity
 import com.sanha.moneytalk.core.database.entity.CategoryMappingEntity
 import com.sanha.moneytalk.core.database.entity.CustomCategoryEntity
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.ExpenseSplit
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.OwnedCardEntity
 import com.sanha.moneytalk.core.database.entity.SmsExclusionKeywordEntity
@@ -110,7 +111,9 @@ data class ExpenseBackup(
     @SerializedName("transferPeerSmsId")
     val transferPeerSmsId: String? = null,
     @SerializedName("dismissedTransferKeys")
-    val dismissedTransferKeys: List<String>? = null
+    val dismissedTransferKeys: List<String>? = null,
+    @SerializedName("split")
+    val split: ExpenseSplit? = null
 )
 
 data class IncomeBackup(
@@ -341,7 +344,8 @@ object DataBackupManager {
                     transferDirection = expense.transferDirection,
                     createdAt = expense.createdAt,
                     transferPeerSmsId = expense.transferPeerSmsId?.takeIf { deposits[it]?.transferPeerSmsId == expense.smsId },
-                    dismissedTransferKeys = dismissed[expense.smsId]
+                    dismissedTransferKeys = dismissed[expense.smsId],
+                    split = expense.split
                 )
             },
             incomes = incomes.map { income ->
@@ -594,6 +598,7 @@ object DataBackupManager {
                 isExcludedFromStats = backup.isExcludedFromStats,
                 transactionType = backup.transactionType.orDefaultIfBlank("EXPENSE"),
                 transferDirection = backup.transferDirection.orEmpty(),
+                split = backup.split?.takeIf { it.validFor(backup.amount) && backup.transactionType == "EXPENSE" },
                 createdAt = backup.createdAt ?: System.currentTimeMillis()
             )
         }

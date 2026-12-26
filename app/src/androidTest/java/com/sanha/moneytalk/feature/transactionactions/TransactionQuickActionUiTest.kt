@@ -5,8 +5,10 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
@@ -167,14 +169,14 @@ class TransactionQuickActionUiTest {
 
     @Test fun mainHistoryTabSetsTwoSelectedExpensesFixed() {
         val settings = EntryPointAccessors.fromApplication(context, NotificationTestDependencies::class.java).settings()
-        val first = "합성 고정 A"
-        val second = "합성 고정 B"
+        val first = "예시 식당"
+        val second = "예시 분식"
         val originals = runBlocking {
             settings.setOnboardingCompleted(alertsIntroduced = true)
             listOf("home", "history").forEach { settings.setScreenOnboardingSeen(it) }
             val now = System.currentTimeMillis()
-            listOf(first, second, "합성 미선택 C").mapIndexed { index, name ->
-                val id = seedExpense(name, dateTime = now - index)
+            listOf(first to 80_000, second to 20_000, "예시 베이커리" to 12_000).mapIndexed { index, (name, amount) ->
+                val id = seedExpense(name, dateTime = now - index, amount = amount, card = "테스트카드")
                 requireNotNull(database.expenseDao().getExpenseById(id))
             }
         }
@@ -202,7 +204,7 @@ class TransactionQuickActionUiTest {
             val menu = hasText(context.getString(R.string.bulk_actions)) and isEnabled()
             awaitMainHistoryNode(menu)
             compose.onNode(menu).performClick()
-            val option = hasText(context.getString(R.string.bulk_fixed_on)) and hasAnyAncestor(isDialog()) and isEnabled()
+            val option = hasContentDescription(context.getString(R.string.bulk_fixed_on)) and isEnabled()
             awaitMainHistoryNode(option)
             compose.onNode(option).performScrollTo().performClick()
             waitForText(context.getString(R.string.bulk_confirm_apply, 2))
@@ -252,11 +254,16 @@ class TransactionQuickActionUiTest {
         launchDate().use {
             selectTwo(expenseTitle, incomeTitle)
             compose.onNodeWithText(context.getString(R.string.split_bill_title)).assertIsNotEnabled()
-            chooseBulk(R.string.common_delete)
+            compose.onNodeWithText(context.getString(R.string.bulk_actions)).performClick()
+            compose.onNodeWithText(context.getString(R.string.bulk_category)).assertIsNotEnabled()
+            compose.onNodeWithText(context.getString(R.string.bulk_category_limit)).assertIsDisplayed()
+            compose.onNodeWithText(context.getString(R.string.bulk_stats_limit)).assertIsDisplayed()
+            compose.onNodeWithContentDescription(context.getString(R.string.bulk_stats_out)).assertDoesNotExist()
+            compose.onNodeWithText(context.getString(R.string.bulk_delete)).performScrollTo().performClick()
             clickMenu(R.string.common_cancel)
             assertEquals(expenseTitle, runBlocking { database.expenseDao().getExpenseById(id)?.storeName })
             assertEquals(incomeTitle, runBlocking { database.incomeDao().getIncomeById(id)?.source })
-            chooseBulk(R.string.common_delete)
+            chooseBulk(R.string.bulk_delete)
             clickMenu(R.string.common_delete)
             waitForDatabase {
                 database.expenseDao().getExpenseById(id) == null && database.incomeDao().getIncomeById(id) == null
@@ -390,7 +397,9 @@ class TransactionQuickActionUiTest {
 
     private suspend fun seedExpense(
         title: String,
-        dateTime: Long = testDate.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        dateTime: Long = testDate.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
+        amount: Int = 12_340,
+        card: String = "${prefix}card"
     ): Long {
         // 두 테이블에 같은 ID를 안전하게 만들 수 있도록 양쪽에서 비어 있는 ID를 선택한다.
         val maxExpenseId = database.expenseDao().getAllExpensesOnce().maxOfOrNull { it.id } ?: 0L
@@ -399,8 +408,8 @@ class TransactionQuickActionUiTest {
         check(database.expenseDao().getExpenseById(id) == null && database.incomeDao().getIncomeById(id) == null)
         return database.expenseDao().insert(
             ExpenseEntity(
-                id = id, amount = 12_340, storeName = title, category = Category.FOOD.displayName,
-                cardName = "${prefix}card", dateTime = dateTime,
+                id = id, amount = amount, storeName = title, category = Category.FOOD.displayName,
+                cardName = card, dateTime = dateTime,
                 originalSms = prefix, smsId = "$prefix${UUID.randomUUID()}"
             )
         ).also(expenseIds::add)

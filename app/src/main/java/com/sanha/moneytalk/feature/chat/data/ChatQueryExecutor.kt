@@ -119,7 +119,7 @@ class ChatQueryExecutor @Inject constructor(
     private fun categoryTotals(expenses: List<ExpenseEntity>): List<Pair<String, Int>> {
         return expenses
             .groupBy { it.category }
-            .map { (category, items) -> category to items.sumOf { expense -> expense.amount } }
+            .map { (category, items) -> category to items.sumOf { expense -> expense.spendingAmount } }
             .sortedByDescending { it.second }
     }
 
@@ -181,8 +181,8 @@ class ChatQueryExecutor @Inject constructor(
                 QueryResult(
                     queryType = QueryType.TOTAL_EXPENSE,
                     data = context.getString(
-                        R.string.lookup_net, won(rows.sumOf { it.amount.toLong() }), label,
-                        rows.count { it.amount > 0 }, rows.count { it.amount < 0 }
+                        R.string.lookup_net, won(rows.sumOf { it.spendingAmount.toLong() }), label,
+                        rows.count { it.spendingAmount > 0 }, rows.count { it.spendingAmount < 0 }
                     )
                 )
             }
@@ -206,7 +206,7 @@ class ChatQueryExecutor @Inject constructor(
                     val cat = Category.fromDisplayName(query.category)
                     val categoryNames = cat.displayNamesIncludingSub
                     val filteredExpenses = expenses.filter { it.category in categoryNames }
-                    val total = filteredExpenses.sumOf { it.amount }
+                    val total = filteredExpenses.sumOf { it.spendingAmount }
                     val scopedLabel = if (cat.subCategories.isNotEmpty()) {
                         "${cat.displayName} (하위 포함)"
                     } else {
@@ -239,12 +239,12 @@ class ChatQueryExecutor @Inject constructor(
                     .sortedByDescending { it.dateTime }
                 val selected = rows.take((query.limit ?: 50).coerceIn(1, 100))
                 val entries = selected.joinToString("\n") { row ->
-                    val store = if (row.amount < 0) context.getString(R.string.lookup_refund, row.storeName)
+                    val store = if (row.spendingAmount < 0) context.getString(R.string.lookup_refund, row.storeName)
                         else row.storeName
                     val details = listOfNotNull(row.category, row.cardName, row.memo).filter { it.isNotBlank() }
                     context.getString(
                         R.string.lookup_row, DateUtils.formatDateTime(row.dateTime), store,
-                        won(row.amount.toLong()), details.joinToString(" · ")
+                        won(row.spendingAmount.toLong()), details.joinToString(" · ")
                     )
                 }.ifEmpty { context.getString(R.string.lookup_none) }
                 val label = listOfNotNull(periodLabel, query.cardName, query.category).joinToString(" · ")
@@ -258,7 +258,7 @@ class ChatQueryExecutor @Inject constructor(
                 val dailyDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA)
                 val dailyTotals = getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp)
                     .groupBy { dailyDateFormat.format(it.dateTime) }
-                    .mapValues { (_, expenses) -> expenses.sumOf { it.amount } }
+                    .mapValues { (_, expenses) -> expenses.sumOf { it.spendingAmount } }
                     .toSortedMap()
                 val totalsStr = dailyTotals.entries.joinToString("\n") { (date, total) ->
                     "$date: ${numberFormat.format(total)}원"
@@ -274,7 +274,7 @@ class ChatQueryExecutor @Inject constructor(
                 val monthDateFormat = SimpleDateFormat("yyyy-MM", Locale.KOREA)
                 val monthlyTotals = getVisibleStatsExpensesByDateRange(startTimestamp, endTimestamp)
                     .groupBy { monthDateFormat.format(it.dateTime) }
-                    .mapValues { (_, expenses) -> expenses.sumOf { it.amount } }
+                    .mapValues { (_, expenses) -> expenses.sumOf { it.spendingAmount } }
                     .toSortedMap()
                 val totalsStr = monthlyTotals.entries.joinToString("\n") { (month, total) ->
                     "$month: ${numberFormat.format(total)}원"
@@ -303,11 +303,11 @@ class ChatQueryExecutor @Inject constructor(
                     .filter { row -> aliases.any { row.storeName.contains(it, ignoreCase = true) } }
                     .sortedByDescending { it.dateTime }
 
-                val total = allExpenses.sumOf { it.amount }
+                val total = allExpenses.sumOf { it.spendingAmount }
                 val expenseList = allExpenses.take(10).joinToString("\n") { expense ->
                     "${DateUtils.formatDateTime(expense.dateTime)} - ${expense.storeName}: ${
                         numberFormat.format(
-                            expense.amount
+                            expense.spendingAmount
                         )
                     }원"
                 }.ifEmpty { "해당 가게 지출 내역이 없습니다." }
@@ -333,7 +333,7 @@ class ChatQueryExecutor @Inject constructor(
                 val expenseList = expenses.joinToString("\n") { expense ->
                     "[ID:${expense.id}] ${DateUtils.formatDateTime(expense.dateTime)} - ${expense.storeName}: ${
                         numberFormat.format(
-                            expense.amount
+                            expense.spendingAmount
                         )
                     }원"
                 }.ifEmpty { "미분류 항목이 없습니다." }
@@ -358,11 +358,11 @@ class ChatQueryExecutor @Inject constructor(
                     allExpenses
                 }
 
-                val totalExpense = allExpenses.sumOf { it.amount }
+                val totalExpense = allExpenses.sumOf { it.spendingAmount }
                 val positiveTotal = categoryTotals(allExpenses).sumOf { it.second.coerceAtLeast(0) }
 
                 val ratioBreakdown = if (selectedCategory != null) {
-                    val categoryTotal = categoryExpenses.sumOf { it.amount }
+                    val categoryTotal = categoryExpenses.sumOf { it.spendingAmount }
                     val incomeRatio =
                         if (monthlyIncome > 0) (categoryTotal * 100.0 / monthlyIncome) else 0.0
                     val expenseRatio =
@@ -434,12 +434,12 @@ class ChatQueryExecutor @Inject constructor(
                         .filter { LedgerSearchTerm.parse(cardName).matchesIssuer(it.cardName, it.senderAddress) }
                         .sortedByDescending { it.dateTime }
 
-                val total = allExpenses.sumOf { it.amount }
+                val total = allExpenses.sumOf { it.spendingAmount }
                 val limit = query.limit ?: 20
                 val expenseList = allExpenses.take(limit).joinToString("\n") { expense ->
                     "${DateUtils.formatDateTime(expense.dateTime)} - ${expense.storeName}: ${
                         numberFormat.format(
-                            expense.amount
+                            expense.spendingAmount
                         )
                     }원 (${expense.category})${expense.memo?.let { " [메모: $it]" } ?: ""}"
                 }.ifEmpty { "해당 카드 지출 내역이 없습니다." }
@@ -462,7 +462,7 @@ class ChatQueryExecutor @Inject constructor(
                 val resultList = results.joinToString("\n") { expense ->
                     "[ID:${expense.id}] ${DateUtils.formatDateTime(expense.dateTime)} - ${expense.storeName}: ${
                         numberFormat.format(
-                            expense.amount
+                            expense.spendingAmount
                         )
                     }원 (${expense.category}, ${expense.cardName})${expense.memo?.let { " [메모: $it]" } ?: ""}"
                 }.ifEmpty { "'$keyword' 검색 결과가 없습니다." }
@@ -517,7 +517,7 @@ class ChatQueryExecutor @Inject constructor(
                 val dupList = duplicates.take(20).joinToString("\n") { expense ->
                     "[ID:${expense.id}] ${DateUtils.formatDateTime(expense.dateTime)} - ${expense.storeName}: ${
                         numberFormat.format(
-                            expense.amount
+                            expense.spendingAmount
                         )
                     }원 (${expense.category})"
                 }.ifEmpty { "중복 항목이 없습니다." }
@@ -645,11 +645,11 @@ class ChatQueryExecutor @Inject constructor(
             val visibleExpenses = getVisibleStatsExpensesByDateRange(monthStart, monthEnd)
             for (budget in budgets) {
                 val spent = if (budget.category == "전체") {
-                    visibleExpenses.sumOf { it.amount }
+                    visibleExpenses.sumOf { it.spendingAmount }
                 } else {
                     val cat = Category.fromDisplayName(budget.category)
                     val categoryNames = cat.displayNamesIncludingSub
-                    visibleExpenses.filter { it.category in categoryNames }.sumOf { it.amount }
+                    visibleExpenses.filter { it.category in categoryNames }.sumOf { it.spendingAmount }
                 }
                 val remaining = budget.monthlyLimit - spent
                 val status = if (remaining >= 0) "남음" else "초과"
@@ -707,7 +707,7 @@ class ChatQueryExecutor @Inject constructor(
         val visibleMonthExpenses = getVisibleStatsExpensesByDateRange(monthStart, monthEnd)
 
         // 이번 달 총 지출
-        val totalExpense = visibleMonthExpenses.sumOf { it.amount }
+        val totalExpense = visibleMonthExpenses.sumOf { it.spendingAmount }
         results.add(
             QueryResult(
                 queryType = QueryType.TOTAL_EXPENSE,
@@ -737,7 +737,7 @@ class ChatQueryExecutor @Inject constructor(
         val expenseList = recentExpenses.joinToString("\n") { expense ->
             "${DateUtils.formatDateTime(expense.dateTime)} - ${expense.storeName}: ${
                 numberFormat.format(
-                    expense.amount
+                    expense.spendingAmount
                 )
             }원"
         }.ifEmpty { "최근 지출 내역이 없습니다." }

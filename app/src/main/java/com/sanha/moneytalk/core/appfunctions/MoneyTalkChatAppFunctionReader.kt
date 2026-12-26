@@ -83,8 +83,8 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         return MoneyTalkAmountSummary(
             periodStart = range.start,
             periodEnd = range.end,
-            totalAmount = filtered.sumOf { it.amount },
-            transactionCount = filtered.count { it.amount > 0 }
+            totalAmount = filtered.sumOf { it.spendingAmount },
+            transactionCount = filtered.count { it.spendingAmount > 0 }
         )
     }
 
@@ -111,8 +111,8 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         val range = parseDateRange(startDate, endDate)
         val expenses = netSpending(range)
         val filtered = category?.takeIf { it.isNotBlank() }?.let { filterByCategory(expenses, it) } ?: expenses
-        val total = filtered.sumOf { it.amount }
-        val totals = filtered.groupBy { it.category }.mapValues { (_, rows) -> rows.sumOf { it.amount } }
+        val total = filtered.sumOf { it.spendingAmount }
+        val totals = filtered.groupBy { it.category }.mapValues { (_, rows) -> rows.sumOf { it.spendingAmount } }
         val positiveTotal = totals.values.sumOf { it.coerceAtLeast(0) }
         val categories = totals.map { (categoryName, amount) ->
                 MoneyTalkCategoryTotal(
@@ -183,7 +183,7 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         return MoneyTalkDailyTotalsResponse(
             days = netSpending(range).groupBy { DateUtils.formatDateTime(it.dateTime).take(10) }
                 .toSortedMap(reverseOrder())
-                .map { (date, rows) -> MoneyTalkDailyTotal(date, rows.sumOf { it.amount }) }
+                .map { (date, rows) -> MoneyTalkDailyTotal(date, rows.sumOf { it.spendingAmount }) }
         )
     }
 
@@ -192,7 +192,7 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
             months = netSpending(TimestampRange(0L, Long.MAX_VALUE))
                 .groupBy { DateUtils.formatDateTime(it.dateTime).take(7) }
                 .toSortedMap(reverseOrder())
-                .map { (month, rows) -> MoneyTalkMonthlyTotal(month, rows.sumOf { it.amount }) }
+                .map { (month, rows) -> MoneyTalkMonthlyTotal(month, rows.sumOf { it.spendingAmount }) }
         )
     }
 
@@ -220,14 +220,14 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         val monthlyIncome = settingsDataStore.getMonthlyIncome()
         val expenses = netSpending(range)
         val filtered = category?.takeIf { it.isNotBlank() }?.let { filterByCategory(expenses, it) } ?: expenses
-        val totalExpense = expenses.sumOf { it.amount }
+        val totalExpense = expenses.sumOf { it.spendingAmount }
         val positiveTotal = expenses.groupBy { it.category }.values.sumOf { rows ->
-            rows.sumOf { it.amount }.coerceAtLeast(0)
+            rows.sumOf { it.spendingAmount }.coerceAtLeast(0)
         }
 
         val items = filtered.groupBy { it.category }
             .map { (categoryName, transactions) ->
-                val amount = transactions.sumOf { it.amount }
+                val amount = transactions.sumOf { it.spendingAmount }
                 MoneyTalkCategoryRatioItem(
                     category = categoryName,
                     amount = amount,
@@ -325,9 +325,9 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         val net = netSpending(range)
         val items = budgets.map { budget ->
             val spent = if (budget.category == TOTAL_BUDGET_CATEGORY) {
-                net.sumOf { it.amount }
+                net.sumOf { it.spendingAmount }
             } else {
-                filterByCategory(net, budget.category).sumOf { it.amount }
+                filterByCategory(net, budget.category).sumOf { it.spendingAmount }
             }
             MoneyTalkBudgetStatusItem(
                 category = budget.category,
@@ -388,7 +388,7 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         return MoneyTalkExpenseListResponse(
             totalCount = size,
             returnedCount = limited.size,
-            returnedAmount = limited.sumOf { it.amount },
+            returnedAmount = limited.sumOf { it.spendingAmount },
             expenses = limited.map { it.toExpenseRecord() }
         )
     }
@@ -407,7 +407,7 @@ class MoneyTalkChatAppFunctionReader @Inject constructor(
         return MoneyTalkExpenseRecord(
             id = id,
             storeName = storeName,
-            amount = amount,
+            amount = spendingAmount,
             category = category,
             cardName = cardName,
             dateMillis = dateTime,

@@ -34,7 +34,7 @@ status: draft
 |---|---|---|
 | Category Detail | `CategoryDetailActivity`, `CategoryDetailScreen`, `CategoryDetailHeroCard`, `CategorySpendingTrendInfo`, `CategoryTransactionRow` → `TransactionReviewSheet` | [category-detail](../category-detail/README.md) |
 | Transaction Edit | `TransactionEditActivity`, `TransactionEditScreen`, `TransactionEditDetailContent`, 기능별 `Transaction*Card`, `TransactionEditViewModel` | [transaction-edit](../transaction-edit/README.md), [transaction-mutation](../transaction-mutation/README.md) |
-| 더치페이 | `SplitBillListHost`와 `SelectablePaymentCard`에서 다중 선택, `TransactionDetailSplitBillHost`는 상세에서 단건 정산 진입. `SplitBillScreen`에서 인원·별명과 거래별 참여자를 변경하고, 정산 금액을 수정하면 요약·미리보기에서 정산 대상 합계와 정산 내 몫을 표시. `SplitBillShareButton`에서 미리보기 문구 공유 | [history](../history/package-reference/03-rendering-action.md) |
+| 더치페이 | `SplitBillListHost`와 `SelectablePaymentCard`에서 다중 선택, `TransactionDetailSplitBillHost`는 상세에서 단건 정산 진입. `SplitBillScreen`에서 인원·별명과 거래별 참여자를 변경하고, 정산 금액을 수정하면 요약·미리보기에서 정산 대상 합계와 정산 내 몫을 표시. `SplitBillPreview`에서 공유 문구와 가계부 표시를 구분하고 `SplitBillPreviewActions`에서 카카오톡 공유·내 몫 반영을 선택 | [history](../history/package-reference/03-rendering-action.md) |
 | Transaction Detail List | `TransactionDetailListActivity`, `TransactionDetailListScreen` — 달력 조건과 원결제 필터, 전면 알림의 묶음 또는 월 누적 내역 표시. 월 누적 내역에서는 카테고리·가게명을 제목에 표시 | [transaction-list](../transaction-list/README.md) |
 | SMS Settings | `SmsSettingsActivity`, `SmsSettingsScreen`, `SmsSettingsMainContent`, `BlockedPhraseManageScreen`, `BlockedSenderManageScreen`, `ExcludedCardManageScreen` | [sms-settings](../sms-settings/README.md) |
 | AI Credit | `AiCreditActivity`, `AiCreditScreen`, AI credit repository state | [ai-credit-screen](../ai-credit-screen/README.md), [budget-credit-monetization](../budget-credit-monetization/README.md) |
@@ -125,7 +125,7 @@ status: draft
 | `feature/home/ui/component/AiInsightCard.kt` | `AiInsightCard`, `AiCoachMascot` | 기존 선언 유지, 현재 홈 자동 표시 경로에서는 미호출 |
 | `feature/home/ui/component/EmptyExpenseSection.kt` | `EmptyExpenseSection` | 기존 빈 지출 표시 |
 | `feature/home/ui/component/SpendingTrendSection.kt` | `SpendingTrendSection` | 공통 차트 연결. 기본 `showCard = true`/`scaleToVisibleLines = false`/`inspectionPeriodStart = null`, HomePageContent만 false/true와 활성 페이지의 실제 회계 시작일 지정 |
-| `feature/splitbill/ui/` | `SplitBillSelectionBar`, `MemberCountSection`, `SplitBillExpenseRow`, `SplitBillSummary`, `SplitBillNamesDialog`, `SplitBillParticipantsDialog`, `SplitBillAmountsDialog` | 목록 선택, 금액 분배, 편집 다이얼로그와 메시지 미리보기 |
+| `feature/splitbill/ui/` | `SplitBillListHost`, `SelectablePaymentCard`, `MemberCountSection`, `SplitBillExpenseRow`, `SplitBillSummary`, `SplitBillNamesDialog`, `SplitBillParticipantsDialog`, `SplitBillAmountsDialog`, `SplitBillPreview`, `SplitBillPreviewActions` | 선택 목록 유지, 금액 분배, 편집 다이얼로그와 메시지 미리보기 |
 | `feature/history/ui/HistoryScreen.kt` | `HistoryScreen`, `rememberHistoryPagerState`, `TransactionListView` | 탭 진입·월 시작일 변경·기간 전환 시 최신 월 선택, 현재 필터/검색/보기, 날짜별 거래 행과 롱클릭 메뉴 연결. `HistoryPaymentSelectionMenu`는 선택·수정·삭제 작업을 연결한다. 검색어가 있을 때 빈 목록은 검색 결과 안내를 표시하고 월별 수집 CTA를 숨김 |
 | `feature/history/ui/HistoryHeader.kt` | `SearchBar`, `SearchSummary`, `HistoryTitleBar`, `PeriodSummaryCard`, `PeriodAmount`, `FilterTabRow`, `FilterActionButton` | 접히는 제목/월 요약과 고정 보기·필터 한 줄, 활성 조건명·별도 X 초기화 |
 | `feature/history/ui/HistoryScrollLayout.kt` | `HistoryScrollLayout` | 기존 월별 목록/달력의 nested scroll을 받아 요약만 접고 도구 행은 고정. 월/검색/탭 재클릭/FAB 복원 |
@@ -169,7 +169,7 @@ status: draft
 | `feature/storerulesettings/ui/StoreRuleSettingsScreen.kt` | `StoreRuleSettingsScreen`, `StoreRuleListItem` | 거래처 규칙 목록/화면 조합 |
 | `feature/storerulesettings/ui/StoreRuleEditorDialog.kt` | `AddEditRuleDialog` | 규칙 추가/편집 입력 |
 | `feature/transactionedit/ui/TransactionEditScreen.kt` | `TransactionEditScreen`, `TransactionEditForm`, `TimePickerDialog` | 상태 수집, 로딩/없는 거래 안내, picker/저장 결과 |
-| `feature/transactionedit/ui/TransactionDetailSplitBill.kt` | `TransactionDetailSplitBillHost`, `TransactionDetailSplitAction` | 기존 지출 상세의 1/N 정산 버튼, 원본 스냅샷 재확인, 공유 전 검증과 원상세 복귀 |
+| `feature/transactionedit/ui/TransactionDetailSplitBill.kt` | `TransactionDetailSplitBillHost`, `TransactionDetailSplitAction` | 기존 지출의 상세 하단 1/N 정산·재정산·정산 취소, 공유와 반영 전 원본 검증 및 상세 복귀 |
 | `feature/transactionedit/ui/TransactionEditDetailContent.kt` | `TransactionEditDetailContent` | 기능 카드 배치 |
 | `feature/transactionedit/ui/TransactionEditChrome.kt` | `TransactionEditTopBar`, `TransactionEditBottomActions`, `TransactionEditSystemBars` | 상하단 액션과 시스템 바 |
 | `feature/transactionedit/ui/TransactionHeroCard.kt` | `TransactionHeroCard`, `EditableHeroText`, `EditableHeroAmount`, `TransactionTypeSegmentedControl`, `TransactionType.accentColor` | 거래명 행 아래 전체 폭의 금액 입력, 사용자 글자 배율과 실제 표시 폭으로 크기 조정. 유형 Composable 확장 함수가 테마의 의미 색상 반환 |
@@ -178,7 +178,9 @@ status: draft
 | `feature/transactionedit/ui/TransactionSameStoreRuleCard.kt` | `TransactionSameStoreRuleCard`, `RuleKeywordInput`, `KeywordGuideCard` | 동일 거래처 적용 키워드 |
 | `feature/transactionedit/ui/TransactionOriginalSmsCard.kt` | `TransactionOriginalSmsCard` | 원본 문자 표시 |
 | `feature/transactionedit/ui/TransactionEditComponents.kt` | `TransactionSectionCard`, `TransactionDivider` | 거래 편집 카드 공통 요소 |
-| `feature/transactionactions/ui/BulkTransactionMenu.kt` | `BulkTransactionMenu`, `BulkOption` | 표시 범위의 전체 선택·해제, 선택 조합별 카테고리·고정·통계 작업과 삭제 확인 |
+| `feature/transactionactions/ui/TransactionSelectionBar.kt` | `TransactionSelectionBar` | 선택 건수·적격 지출 합계, 현재 목록 전체 선택과 선택 해제, 취소·일괄 작업·더치페이 진입 |
+| `feature/transactionactions/ui/BulkTransactionMenu.kt` | `BulkTransactionMenu` | 선택 상태에 맞는 작업 시트와 카테고리 선택, 변경·삭제 확인 및 적용 |
+| `feature/transactionactions/ui/BulkActionSheet.kt` | `BulkActionSheet`, `ActionLabel`, `ChoiceRow`, `Choice` | 선택 요약, 카테고리·고정 거래·통계 반영의 현재 값과 혼합 상태, 분리된 삭제 행 |
 | `feature/transactionactions/ui/TransactionQuickActionDialog.kt` | `TransactionQuickActionDialog`, `TransactionQuickActionContent`, `QuickTransactionMenuItem` | 중앙 모달의 거래명·닫기와 아이콘 포함 세로 수정/삭제 행, 기존 편집 화면 진입과 삭제 확인 |
 
 알림 진입의 거래 식별/삭제 후 처리 계약은 [notification-display](../notification-display/README.md)와 [transaction-edit](../transaction-edit/README.md)를 따른다. 상태/서비스/mapper 분리의 전체 감사는 [화면과 기능 책임 감사](../project-context/03-screen-function-architecture-audit.md)를 본다.

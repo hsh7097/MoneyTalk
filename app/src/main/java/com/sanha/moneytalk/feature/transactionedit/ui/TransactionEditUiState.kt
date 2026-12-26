@@ -2,6 +2,7 @@ package com.sanha.moneytalk.feature.transactionedit.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
+import com.sanha.moneytalk.core.database.entity.ExpenseSplit
 import com.sanha.moneytalk.core.model.Category
 import com.sanha.moneytalk.core.model.CategoryInfo
 import com.sanha.moneytalk.core.model.TransferDirection
@@ -45,7 +46,8 @@ data class TransactionEditUiState(
     @StringRes val addCategoryErrorResId: Int? = null,
     val isSaved: Boolean = false,
     val isDeleted: Boolean = false,
-    val hasSplitBillSource: Boolean = false
+    val hasSplitBillSource: Boolean = false,
+    val split: ExpenseSplit? = null
 ) {
     /** 하위 호환용 계산 프로퍼티 */
     val isIncome: Boolean get() = transactionType == TransactionType.INCOME

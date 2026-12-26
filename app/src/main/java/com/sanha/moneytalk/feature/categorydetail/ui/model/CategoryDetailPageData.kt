@@ -35,8 +35,8 @@ sealed interface CategoryTransactionItem {
     ) : Entry {
         override val key get() = "expense_${expense.id}"
         override val dateTime get() = expense.dateTime
-        override val amount get() = expense.amount
-        override val net get() = if (expense.isIncludedInExpenseStats()) expense.amount else 0
+        override val amount get() = expense.spendingAmount
+        override val net get() = if (expense.isIncludedInExpenseStats()) expense.spendingAmount else 0
     }
 
     data class RefundItem(val refund: IncomeEntity) : Entry {

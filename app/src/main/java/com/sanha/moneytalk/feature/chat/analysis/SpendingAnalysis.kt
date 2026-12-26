@@ -10,7 +10,7 @@ import com.sanha.moneytalk.core.refund.earnedIncome
 
 /** 원본을 가리키는 근거 행. 차감 행을 별도 지출로 저장하거나 편집하지 않는다. */
 data class SpendingEntry(val payment: ExpenseEntity, val refund: IncomeEntity? = null) {
-    val amount get() = if (refund != null) -refund.amount.toLong() else payment.amount.toLong()
+    val amount get() = if (refund != null) -refund.amount.toLong() else payment.spendingAmount.toLong()
     val date get() = refund?.dateTime ?: payment.dateTime
 }
 

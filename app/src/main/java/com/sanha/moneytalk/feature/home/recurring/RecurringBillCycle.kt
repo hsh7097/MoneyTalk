@@ -14,7 +14,7 @@ internal data class DatedExpense(
     val date: LocalDate,
     val cycleDate: LocalDate = date
 ) {
-    val isForecastEvidence: Boolean get() = expense.isFixed && expense.amount > 0 &&
+    val isForecastEvidence: Boolean get() = expense.isFixed && expense.spendingAmount > 0 &&
         expense.transactionType == "EXPENSE" && expense.isIncludedInExpenseStats() && expense.category.isNotBlank()
 }
 

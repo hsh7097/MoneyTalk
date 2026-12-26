@@ -72,11 +72,11 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
         val expenseLikeTransactions = expenses.filter { it.isIncludedInExpenseStats() }
         val incomeLikeTransferTransactions = expenses.filter { it.isIncludedInTransferIncomeStats() }
 
-        val monthlyExpense = expenseLikeTransactions.sumOf { it.amount } - refunds.linkedAmount
+        val monthlyExpense = expenseLikeTransactions.sumOf { it.spendingAmount } - refunds.linkedAmount
         val monthlyIncome = incomes.sumOf { it.amount } + incomeLikeTransferTransactions.sumOf { it.amount }
         val previousPeriodExpense = previousExpenses
             .filter { it.isIncludedInExpenseStats() }
-            .sumOf { it.amount } - previousRefunds.linkedAmount
+            .sumOf { it.spendingAmount } - previousRefunds.linkedAmount
 
         return MoneyTalkMonthlyFinanceSummary(
             summaryYear = targetYear,
@@ -157,7 +157,7 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
     private fun List<ExpenseEntity>.toTopCategorySummaries(
         categoryBudgets: Map<String, Int>
     ): List<MoneyTalkCategorySummary> {
-        val totals = groupBy { it.category }.mapValues { (_, rows) -> rows.sumOf { it.amount } }
+        val totals = groupBy { it.category }.mapValues { (_, rows) -> rows.sumOf { it.spendingAmount } }
         val positiveTotal = totals.values.sumOf { it.coerceAtLeast(0) }
         if (positiveTotal == 0) return emptyList()
 
@@ -191,7 +191,7 @@ class MoneyTalkFinanceSummaryReader @Inject constructor(
             transactionType = transactionType,
             title = storeName,
             category = category,
-            amount = amount,
+            amount = spendingAmount,
             dateMillis = dateTime,
             dateText = formatDateTime(dateTime),
             paymentMethod = cardName

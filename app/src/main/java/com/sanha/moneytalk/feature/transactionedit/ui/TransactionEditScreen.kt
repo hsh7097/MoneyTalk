@@ -185,6 +185,8 @@ private fun TransactionEditForm(
                     R.string.transaction_split_save_first
                 } else splitBillNotice,
                 onSplitBill = onSplitBill,
+                onUndoSplit = { viewModel.changeSplit(null) },
+                canUndoSplit = !hasPendingChanges && !checkingSplitBill,
                 onClose = onRequestClose,
                 onSave = { viewModel.save() },
                 onDelete = { showDeleteConfirm = true },

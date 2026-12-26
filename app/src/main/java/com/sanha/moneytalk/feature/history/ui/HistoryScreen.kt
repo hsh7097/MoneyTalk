@@ -193,11 +193,14 @@ fun HistoryScreen(
     val hasSeenFilterOnboarding by viewModel.hasSeenScreenOnboardingFlow("history_filter")
         .collectAsStateWithLifecycle(initialValue = true)
 
-    SplitBillListHost(selection, validateForShare = viewModel::validateSplitBillForShare, bulkActions = {
-        BulkTransactionMenu(selection, quickActions, visibleRows = { keys ->
-            val latest = viewModel.uiState.value
+    fun currentRows(keys: Set<com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget>?) =
+        viewModel.uiState.value.let { latest ->
             latest.pageCache[MonthKey(latest.selectedYear, latest.selectedMonth)].selectedRows(keys)
-        }, onReload = viewModel::refreshCurrentPages)
+        }
+    SplitBillListHost(selection, validateForShare = viewModel::validateSplitBillForShare, applySplit = {
+        quickActions.applySplit(selection, it, currentRows(selection.rows.keys), viewModel::refreshCurrentPages)
+    }, selectionBar = {
+        BulkTransactionMenu(selection, quickActions, visibleRows = ::currentRows, onReload = viewModel::refreshCurrentPages)
     }) {
     Column(
         modifier = Modifier

@@ -130,10 +130,10 @@ internal object SpendingAlertPolicy {
 
     private fun eligible(row: ExpenseEntity, options: SpendingAlertOptions) =
         row.transactionType == "EXPENSE" && row.isIncludedInExpenseStats() &&
-            row.amount > 0 && !(options.excludeFixed && row.isFixed)
+            row.spendingAmount > 0 && !(options.excludeFixed && row.isFixed)
 
     fun group(row: ExpenseEntity, options: SpendingAlertOptions, onUnknownCategoryMismatch: () -> Unit = {}): String? {
-        if (!options.enabled || !eligible(row, options) || row.amount < options.minimumAmount) return null
+        if (!options.enabled || !eligible(row, options) || row.spendingAmount < options.minimumAmount) return null
         return when (options.basis) {
             SpendingBasis.MERCHANT -> {
                 val name = AlertMerchant.display(row.storeName)
@@ -183,7 +183,7 @@ internal object SpendingAlertPolicy {
                 if (AlertMerchant.key(row.storeName) != storeKey) continue
             } else if (categoryOf(row.category) !in categories) continue
             if (row.smsId.isNotBlank() && !seen.add(row.smsId)) continue
-            val amount = row.amount - (returned[row.smsId] ?: 0)
+            val amount = row.spendingAmount - (returned[row.smsId] ?: 0)
             if (amount <= 0) continue
             when (row.dateTime) {
                 in period.start..period.through -> {
@@ -201,7 +201,7 @@ internal object SpendingAlertPolicy {
         return SpendingAlert(
             purchase.id, purchase.storeName, categoryOf(purchase.category), remaining, options.basis,
             label, period, SpendingTally(monthlyIds.size, net), SpendingTally(previousCount, previousNet),
-            purchase.dateTime, remaining < purchase.amount, monthlyIds, options.excludeFixed
+            purchase.dateTime, remaining < purchase.spendingAmount, monthlyIds, options.excludeFixed
         )
     }
 }

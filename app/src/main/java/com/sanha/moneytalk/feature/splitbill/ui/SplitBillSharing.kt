@@ -7,10 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,15 +29,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sanha.moneytalk.R
+import com.sanha.moneytalk.feature.splitbill.model.SplitBillResult
+import com.sanha.moneytalk.feature.splitbill.model.formatSplitWon
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun SplitBillShareButton(message: String, validateForShare: suspend () -> Boolean, previewEnabled: Boolean) {
+internal fun SplitBillPreviewActions(
+    message: String,
+    result: SplitBillResult,
+    validateForShare: suspend () -> Boolean,
+    previewEnabled: Boolean,
+    onApply: (SplitBillResult) -> Unit
+) {
     val context = LocalContext.current
     var showFallback by rememberSaveable { mutableStateOf(false) }
     var otherAppsUnavailable by rememberSaveable { mutableStateOf(false) }
@@ -40,14 +55,18 @@ internal fun SplitBillShareButton(message: String, validateForShare: suspend () 
     val currentMessage by rememberUpdatedState(message)
     val currentPreviewEnabled by rememberUpdatedState(previewEnabled)
     var checking by remember { mutableStateOf(false) }
+    var confirming by remember(result) { mutableStateOf(false) }
+    val currentResult by rememberUpdatedState(result)
 
     fun shareIfCurrent(action: () -> Unit) {
         if (checking) return
         val fromFallback = showFallback
+        val fromConfirmation = confirming
         checking = true
         scope.launch {
             try {
                 if (validateForShare() && message == currentMessage && currentPreviewEnabled &&
+                    currentResult === result && fromConfirmation == confirming &&
                     fromFallback == showFallback && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 ) action()
             } finally {
@@ -56,15 +75,49 @@ internal fun SplitBillShareButton(message: String, validateForShare: suspend () 
         }
     }
 
-    Button(
-        enabled = !checking,        onClick = {
-            shareIfCurrent {
-                otherAppsUnavailable = false
-                showFallback = !context.openShareTarget(splitBillTextIntent(message).setPackage("com.kakao.talk"))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        val button = Modifier.weight(1f).heightIn(min = 52.dp)
+        OutlinedButton(
+            enabled = previewEnabled && !checking && result.canApply,
+            onClick = { confirming = true },
+            modifier = button.testTag("split_apply"),
+            shape = MaterialTheme.shapes.large, contentPadding = ButtonDefaults.TextButtonContentPadding
+        ) { Text(stringResource(R.string.split_apply), style = MaterialTheme.typography.titleSmall) }
+        Button(
+            enabled = previewEnabled && !checking, onClick = {
+                shareIfCurrent {
+                    otherAppsUnavailable = false
+                    showFallback = !context.openShareTarget(splitBillTextIntent(message).setPackage("com.kakao.talk"))
+                }
+            },
+            modifier = button, shape = MaterialTheme.shapes.large,
+            contentPadding = ButtonDefaults.TextButtonContentPadding
+        ) { Text(stringResource(R.string.split_bill_share_kakao), style = MaterialTheme.typography.titleSmall) }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.split_confirm_title, result.charges.size),
+                style = MaterialTheme.typography.titleLarge) },
+            text = { Text(stringResource(R.string.split_confirm_note,
+                formatSplitWon(result.charges.sumOf { it.line.expense.originalAmount }),
+                formatSplitWon(result.spendingAfterSplit))) },
+            confirmButton = {
+                TextButton(enabled = !checking, modifier = Modifier.testTag("split_confirm"), onClick = {
+                    shareIfCurrent {
+                        confirming = false
+                        onApply(result)
+                    }
+                }) { Text(stringResource(R.string.split_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.common_cancel)) }
             }
-        },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-    ) { Text(stringResource(R.string.split_bill_share_kakao)) }
+        )
+    }
     if (showFallback) {
         AlertDialog(
             onDismissRequest = { showFallback = false },

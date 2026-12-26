@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -117,6 +119,12 @@ internal fun TransactionDetailSplitBillHost(
             SplitBillScreen(
                 transactions = listOf(source),
                 onBack = { returnToDetail() },
+                onApply = {
+                    if (original == source) {
+                        returnToDetail()
+                        viewModel.changeSplit(it)
+                    }
+                },
                 validateForShare = {
                     val generationAtTap = resumeGeneration
                     val fresh = viewModel.readSplitBillExpense()
@@ -136,14 +144,37 @@ internal fun TransactionDetailSplitAction(
     showAction: Boolean,
     enabled: Boolean,
     @StringRes notice: Int?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    applied: Boolean,
+    canUndo: Boolean,
+    onUndo: () -> Unit
 ) {
+    var confirmUndo by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (showAction) {
             OutlinedButton(
                 onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("detail_split_bill")
-            ) { Text(stringResource(R.string.transaction_split_action)) }
+            ) { Text(stringResource(if (applied) R.string.split_recalculate else R.string.transaction_split_action)) }
+        }
+        if (applied) {
+            TextButton(
+                onClick = { confirmUndo = true }, enabled = canUndo,
+                modifier = Modifier.fillMaxWidth().testTag("detail_split_undo")
+            ) { Text(stringResource(R.string.split_undo)) }
+            if (confirmUndo && canUndo) {
+                AlertDialog(
+                    onDismissRequest = { confirmUndo = false },
+                    title = { Text(stringResource(R.string.split_undo_title)) },
+                    text = { Text(stringResource(R.string.split_undo_note)) },
+                    confirmButton = {
+                        TextButton(onClick = { confirmUndo = false; onUndo() }) { Text(stringResource(R.string.split_restore)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmUndo = false }) { Text(stringResource(R.string.common_cancel)) }
+                    }
+                )
+            }
         }
         notice?.let {
             Text(stringResource(it), style = MaterialTheme.typography.bodyMedium,

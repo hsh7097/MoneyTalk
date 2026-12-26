@@ -402,7 +402,7 @@ class CategoryDetailViewModel @Inject constructor(
                         val statsExpenses = CategoryDetailExpenseFilters.filterStatsExpenses(displayExpenses) +
                             ledger.adjustments()
                         val returned = incomeRepository.returnedByPurchase(displayExpenses, visible::incomes)
-                        val totalExpense = statsExpenses.sumOf { it.amount }
+                        val totalExpense = statsExpenses.sumOf { it.spendingAmount }
 
                         // 이번 달 일별 누적 지출
                         val dailyCumulative = CumulativeChartDataBuilder.buildDailyCumulative(

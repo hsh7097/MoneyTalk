@@ -57,7 +57,7 @@ class MoneyTalkAppFunctionAnalyticsCalculator @Inject constructor() {
         val limitedGroups = sortedGroups.take(coerceLimit(topN, defaultLimit = sortedGroups.size))
 
         return MoneyTalkAnalyticsResponse(
-            filteredCount = expenses.count { it.amount > 0 },
+            filteredCount = expenses.count { it.spendingAmount > 0 },
             groupBy = normalizedGroupBy,
             sort = sortDirection,
             results = limitedGroups
@@ -73,7 +73,7 @@ class MoneyTalkAppFunctionAnalyticsCalculator @Inject constructor() {
                 FIELD_CATEGORY -> matchCategoryFilter(expense.category, filter)
                 FIELD_STORE_NAME -> matchStringFilter(expense.storeName, filter)
                 FIELD_CARD_NAME -> matchStringFilter(expense.cardName, filter)
-                FIELD_AMOUNT -> matchAmountFilter(expense.amount, filter)
+                FIELD_AMOUNT -> matchAmountFilter(expense.spendingAmount, filter)
                 FIELD_MEMO -> matchStringFilter(expense.memo.orEmpty(), filter)
                 FIELD_DAY_OF_WEEK -> matchStringFilter(getDayOfWeekString(expense.dateTime), filter)
                 else -> true
@@ -137,8 +137,8 @@ class MoneyTalkAppFunctionAnalyticsCalculator @Inject constructor() {
 
     private fun computeMetric(items: List<ExpenseEntity>, op: String): Int {
         // 환불은 합계에서 차감하며 건수·평균·최소·최대는 실제 결제만 집계한다.
-        if (op == METRIC_SUM) return items.sumOf { it.amount }
-        val values = items.map { it.amount }.filter { it > 0 }
+        if (op == METRIC_SUM) return items.sumOf { it.spendingAmount }
+        val values = items.map { it.spendingAmount }.filter { it > 0 }
         return when (op) {
             METRIC_AVG -> if (values.isEmpty()) 0 else values.sum() / values.size
             METRIC_COUNT -> values.size

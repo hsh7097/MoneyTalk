@@ -16,7 +16,7 @@ class SplitBillExpenseMapperTest {
 
     @Test fun partiallyRefundedPurchaseUsesItsRemainingValueAndOnlyTheMerchantInSharedText() {
         val snapshot = expense.toSplitBillExpense(returnedAmount = 500)!!
-        assertEquals(SplitBillExpense(7, "가상 카페 2호점", 3_500), snapshot)
+        assertEquals(SplitBillExpense(7, "가상 카페 2호점", 3_500, 4_000), snapshot)
         assertEquals(4_000, expense.amount)
         val result = calculateSplitBill(listOf(SplitBillMember(0), SplitBillMember(1)), listOf(SplitBillLine(snapshot)))!!
         for (privateField in listOf(expense.cardName, expense.originalSms, expense.memo!!, expense.smsId, expense.senderAddress)) {

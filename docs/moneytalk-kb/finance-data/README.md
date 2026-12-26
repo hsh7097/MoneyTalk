@@ -15,6 +15,11 @@ status: draft
 
 Finance Data는 지출/수입/예산/카테고리/거래처/크레딧 등 앱의 주요 금융 데이터를 저장하고 조회하는 영역이다.
 
+## 1/N 정산과 Room v12
+
+- `MIGRATION_11_12`는 지출에 선택적인 정산 대상액·내 몫·인원 열을 추가한다. 기존 거래의 원금과 지출은 그대로다.
+- 결제 원금과 문자 대조는 `amount`, 지출 합계는 `spendingAmount`를 사용한다. [내 몫 반영과 취소](03-extension-points.md#1n-정산-확정과-내-소비-반영)에서 부분 정산, 환불일 조정, 저장과 복원 조건을 확인한다.
+
 ## 환불 확인 제외와 Room v11
 
 - `MIGRATION_10_11`은 `incomes.refundReviewDismissed`를 기본값 0인 정수 열로 추가한다. 기존 거래 키, 원금, 메모, 연결과 이체는 유지한다. `DatabaseModule`에 이전 버전부터 순서대로 등록한다.

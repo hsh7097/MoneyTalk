@@ -4,8 +4,13 @@ import java.io.Serializable
 import java.text.NumberFormat
 import java.util.Locale
 
-/** 정산 화면에는 원장 대신 공유 가능한 세 필드의 스냅샷만 전달한다. */
-data class SplitBillExpense(val id: Long, val merchant: String, val amount: Long) : Serializable
+/** 정산 화면에는 원장 대신 결제 ID와 공유용 상호·금액의 스냅샷만 전달한다. */
+data class SplitBillExpense(
+    val id: Long,
+    val merchant: String,
+    val amount: Long,
+    val originalAmount: Long = amount
+) : Serializable
 
 data class SplitBillMember(val id: Int, val name: String = defaultSplitBillName(id)) : Serializable
 
@@ -22,17 +27,30 @@ fun defaultSplitBillName(id: Int): String = if (id == 0) "나" else "친구 $id"
 
 fun formatSplitWon(amount: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 
-internal data class SplitBillCharge(val line: SplitBillLine, val participantCount: Int)
+internal data class SplitBillCharge(
+    val line: SplitBillLine,
+    val participantCount: Int,
+    val selfShare: Long
+) {
+    val deduction: Long get() = line.amountToSplit - selfShare
+    val remainingShare: Long get() = line.expense.amount - deduction
+}
 
 class SplitBillResult internal constructor(
     val total: Long,
     val shares: Map<Int, Long>,
     private val members: List<SplitBillMember>,
-    private val charges: List<SplitBillCharge>
+    internal val charges: List<SplitBillCharge>
 ) {
     val hasAdjustedAmounts: Boolean = charges.any { it.line.amountToSplit != it.line.expense.amount }
     val selfShare: Long get() = shares.getValue(0)
     val receivable: Long get() = total - selfShare
+
+    // 공유용 금액은 자유롭게 바꿀 수 있지만 원금이나 환불 차감 잔액을 넘겨 저장하지 않는다.
+    val canApply: Boolean get() = receivable > 0 && charges.all { it.line.amountToSplit <= it.line.expense.amount }
+    val spendingAfterSplit: Long get() = charges.sumOf { it.remainingShare }
+    internal val equalShare = members.filter { it.id != 0 }.map { shares.getValue(it.id) }
+        .distinct().singleOrNull()?.takeIf { it > 0 }
 
     fun shareText(): String = buildString {
         appendLine("💰 오늘 정산")
@@ -42,20 +60,19 @@ class SplitBillResult internal constructor(
         appendLine()
         if (hasAdjustedAmounts) {
             appendLine("정산 대상 합계 ${formatSplitWon(total)} / 정산 내 몫 ${formatSplitWon(selfShare)}")
+        } else if (charges.size > 1) {
+            appendLine("총 결제 ${formatSplitWon(total)}")
+        }
+        if (equalShare != null) {
+            append("각 ${formatSplitWon(equalShare)}")
+        } else if (receivable == 0L) {
+            append("정산할 금액 없음")
         } else {
-            appendLine("총 결제 ${formatSplitWon(total)} / 내 몫 ${formatSplitWon(selfShare)}")
-        }
-        appendLine()
-        appendLine("보내줄 금액")
-        for (member in members) {
-            val amount = shares.getValue(member.id)
-            if (member.id != 0 && amount > 0) {
+            append(members.filter { it.id != 0 && shares.getValue(it.id) > 0 }.joinToString("\n") { member ->
                 val name = member.name.lineSequence().joinToString(" ").trim().ifBlank { defaultSplitBillName(member.id) }
-                appendLine("$name ${formatSplitWon(amount)}")
-            }
+                "$name ${formatSplitWon(shares.getValue(member.id))}"
+            })
         }
-        if (receivable == 0L) appendLine("없음")
-        append("총 받을 금액 ${formatSplitWon(receivable)}")
     }
 }
 
@@ -76,11 +93,12 @@ fun calculateSplitBill(members: List<SplitBillMember>, lines: List<SplitBillLine
 
         val portion = amount / participants.size
         val remainder = amount % participants.size
+        val before = shares.getValue(0)
         participants.forEachIndexed { index, member ->
             val share = portion + if (index < remainder) 1L else 0L
             shares[member.id] = shares.getValue(member.id) + share
         }
-        charges.add(SplitBillCharge(line, participants.size))
+        charges.add(SplitBillCharge(line, participants.size, shares.getValue(0) - before))
         total += amount
     }
     return SplitBillResult(total, shares, members.toList(), charges)

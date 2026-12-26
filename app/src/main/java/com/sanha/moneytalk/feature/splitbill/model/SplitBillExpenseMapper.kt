@@ -11,7 +11,7 @@ fun ExpenseEntity.toSplitBillExpense(returnedAmount: Int): SplitBillExpense? {
         Category.fromDisplayName(category).categoryType != CategoryType.EXPENSE ||
         category == "취소" || category == "환불" || returnedAmount < 0 || amount <= returnedAmount
     ) return null
-    return SplitBillExpense(id, shareableMerchant(storeName), (amount - returnedAmount).toLong())
+    return SplitBillExpense(id, shareableMerchant(storeName), (amount - returnedAmount).toLong(), amount.toLong())
 }
 
 // 구형 데이터에서 상호 필드에 섞일 수 있는 문자 전문·잔액·계좌/카드번호는 공유하지 않는다.

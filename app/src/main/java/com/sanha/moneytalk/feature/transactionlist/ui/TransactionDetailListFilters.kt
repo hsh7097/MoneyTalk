@@ -76,7 +76,7 @@ internal object TransactionDetailListFilters {
             SortOrder.DATE_DESC -> items.sortedByDescending { it.dateTime() }
             SortOrder.AMOUNT_DESC -> items.sortedByDescending {
                 when (it) {
-                    is TransactionDetailListItem.Expense -> it.expense.amount
+                    is TransactionDetailListItem.Expense -> it.expense.spendingAmount
                     is TransactionDetailListItem.Income -> it.income.amount
                 }
             }

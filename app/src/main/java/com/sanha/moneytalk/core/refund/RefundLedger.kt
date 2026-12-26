@@ -46,7 +46,7 @@ data class RefundLedger(val records: List<RefundRecord> = emptyList()) {
 
     /** 통계 계산 전용. 원거래 금액, 날짜 및 DB 행은 수정하지 않는다. */
     fun adjustments(): List<ExpenseEntity> = records.mapNotNull { record ->
-        record.purchase?.copy(amount = -record.refund.amount, dateTime = record.refund.dateTime)
+        record.purchase?.copy(amount = -record.refund.amount, dateTime = record.refund.dateTime, split = null)
     }
 
     companion object {
@@ -76,6 +76,6 @@ data class RefundLedger(val records: List<RefundRecord> = emptyList()) {
                 refund.amount > 0 &&
                 purchase.smsId.isNotBlank() && purchase.isIncludedInExpenseStats() &&
                 purchase.transactionType == "EXPENSE" && purchase.dateTime <= refund.dateTime &&
-                alreadyReturned >= 0 && refund.amount + alreadyReturned <= purchase.amount.toLong()
+                alreadyReturned >= 0 && refund.amount + alreadyReturned <= purchase.spendingAmount.toLong()
     }
 }

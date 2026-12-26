@@ -117,7 +117,7 @@ class ChatAnalyticsCalculator @Inject constructor() {
         // 기간 정보
         sb.appendLine("기간: $periodLabel")
         // 전체 건수
-        sb.appendLine("필터 후 총 건수: ${expenses.count { it.amount > 0 }}건")
+        sb.appendLine("필터 후 총 건수: ${expenses.count { it.spendingAmount > 0 }}건")
         // 필터 설명
         if (filterDescriptions.isNotEmpty()) {
             sb.appendLine("적용된 필터: ${filterDescriptions.joinToString(", ")}")
@@ -228,12 +228,12 @@ class ChatAnalyticsCalculator @Inject constructor() {
                 "amount" -> {
                     val targetAmount = toNumber(filter.value)
                     when (filter.op) {
-                        "==" -> expense.amount.toDouble() == targetAmount
-                        "!=" -> expense.amount.toDouble() != targetAmount
-                        ">" -> expense.amount > targetAmount
-                        ">=" -> expense.amount >= targetAmount
-                        "<" -> expense.amount < targetAmount
-                        "<=" -> expense.amount <= targetAmount
+                        "==" -> expense.spendingAmount.toDouble() == targetAmount
+                        "!=" -> expense.spendingAmount.toDouble() != targetAmount
+                        ">" -> expense.spendingAmount > targetAmount
+                        ">=" -> expense.spendingAmount >= targetAmount
+                        "<" -> expense.spendingAmount < targetAmount
+                        "<=" -> expense.spendingAmount <= targetAmount
                         else -> true
                     }
                 }
@@ -357,8 +357,8 @@ class ChatAnalyticsCalculator @Inject constructor() {
     /** 메트릭 연산 실행 */
     private fun computeMetric(items: List<ExpenseEntity>, op: String): Number {
         // 합계만 연결 환불을 차감한다. 결제 횟수·건별 금액에 환불을 넣지 않는다.
-        if (op == "sum") return items.sumOf { it.amount }
-        val values = items.map { it.amount }.filter { it > 0 }
+        if (op == "sum") return items.sumOf { it.spendingAmount }
+        val values = items.map { it.spendingAmount }.filter { it > 0 }
         return when (op) {
             "avg" -> if (values.isEmpty()) 0 else (values.sum().toDouble() / values.size).toInt()
             "count" -> values.size

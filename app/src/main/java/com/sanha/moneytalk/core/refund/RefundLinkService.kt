@@ -30,12 +30,12 @@ class RefundLinkService @Inject constructor(
         if (refund.refundReviewDismissed || refund.refundExpenseSmsId != null) return emptyList()
         val matcher = RefundPurchaseMatcher(refund, enteredStore)
         if (!matcher.canSearch) return emptyList()
-        val candidates = purchases.filter { it.amount >= refund.amount && matcher.matchesStore(it) }
+        val candidates = purchases.filter { it.spendingAmount >= refund.amount && matcher.matchesStore(it) }
         val totals = RefundLedger.totalsByPurchase(incomes.refundsForExpenses(candidates.map { it.smsId }))
         return candidates.mapNotNull { purchase ->
             val returned = totals[purchase.smsId] ?: 0L
             if (!RefundLedger.canApply(refund, purchase, returned)) return@mapNotNull null
-            matcher.choice(purchase, purchase.amount - returned.toInt())
+            matcher.choice(purchase, purchase.spendingAmount - returned.toInt())
         }.sortedWith(
             compareByDescending<RefundChoice> { it.remaining == refund.amount }
                 .thenByDescending { it.purchase.dateTime }

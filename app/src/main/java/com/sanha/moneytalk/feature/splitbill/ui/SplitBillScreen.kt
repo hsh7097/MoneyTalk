@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -64,6 +62,7 @@ private data class SplitBillDraft(
 fun SplitBillScreen(
     transactions: List<SplitBillExpense>,
     onBack: () -> Unit,
+    onApply: (SplitBillResult) -> Unit,
     validateForShare: suspend () -> Boolean
 ) {
     var draft by rememberSaveable { mutableStateOf(SplitBillDraft()) }
@@ -101,10 +100,8 @@ fun SplitBillScreen(
             }
             if (showPreview) {
                 val message = remember(result) { result.shareText() }
-                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    Text(message, Modifier.testTag("split_bill_message"), style = MaterialTheme.typography.bodyLarge)
-                }
-                SplitBillShareButton(message, validateForShare, previewEnabled = !editingAmounts)
+                SplitBillPreview(message, result, Modifier.weight(1f))
+                SplitBillPreviewActions(message, result, validateForShare, !editingAmounts, onApply)
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),

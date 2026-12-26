@@ -11,8 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -111,7 +115,9 @@ class SplitBillHistoryFlowTest {
                     selection.applyShareCheck(source.read(selection.expenses.keys) {
                         page?.takeUnless { it.isLoading }?.expenses?.asSequence()
                     }).also(afterRead)
-                }, bulkActions = {
+                }, applySplit = {
+                    actions.applySplit(selection, it, page.selectedRows(selection.rows.keys), onReload = {})
+                }, selectionBar = {
                     BulkTransactionMenu(selection, actions, visibleRows = { keys -> page.selectedRows(keys) }, onReload = {})
                 }) {
                     TransactionListView(
@@ -146,7 +152,7 @@ class SplitBillHistoryFlowTest {
         compose.onNodeWithTag("split_bill_person_3").performClick()
         click(R.string.common_apply)
         click(R.string.split_bill_preview)
-        assertTrue(previewText().contains("총 받을 금액 100,000원"))
+        assertFalse(previewText().contains("받을 금액"))
         assertTrue(previewText().contains("A 40,000원"))
         click(R.string.split_bill_edit_amounts)
         compose.onNodeWithTag("split_bill_amount_2").performTextReplacement("30000")
@@ -164,7 +170,7 @@ class SplitBillHistoryFlowTest {
         compose.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("split_bill_editor"))).performScrollToNode(hasText(totals))
         compose.onNodeWithText(totals).assertIsDisplayed()
         compose.onNodeWithContentDescription(label(R.string.action_back)).performClick()
-        click(R.string.common_cancel)
+        compose.onNodeWithContentDescription(label(R.string.common_cancel)).performClick()
         compose.onNodeWithText(label(R.string.split_bill_title)).assertDoesNotExist()
         selectFromMenu(rows.first().storeName)
         compose.onNodeWithText(context.getString(R.string.split_selection_summary, 1, "80,000")).assertIsDisplayed()
@@ -172,6 +178,30 @@ class SplitBillHistoryFlowTest {
             assertEquals(rows, database.expenseDao().getAllExpensesOnce().sortedBy { it.id })
             assertTrue(database.incomeDao().getAllIncomesOnce().isEmpty())
         }
+    }
+
+    @Test fun twoSelectedPaymentsApplyOnlyAfterConfirmationAndKeepOriginalReceipts() {
+        selectFromMenu(rows.first().storeName)
+        click(R.string.bulk_select_all)
+        click(R.string.split_bill_title)
+        click(R.string.split_bill_preview)
+        assertTrue(previewText().endsWith("각 70,000원"))
+        compose.onNodeWithTag("split_apply").performClick()
+        assertEquals(rows, runBlocking { database.expenseDao().getAllExpensesOnce().sortedBy { it.id } })
+        compose.onNodeWithTag("split_confirm").performClick()
+        compose.waitUntil(15_000) { !selection.isActive }
+        val saved = runBlocking { database.expenseDao().getAllExpensesOnce().sortedBy { it.id } }
+        assertEquals(rows, saved.map { it.copy(split = null) })
+        assertEquals(listOf(40_000, 30_000), saved.map { it.spendingAmount })
+        assertTrue(runBlocking { database.incomeDao().getAllIncomesOnce().isEmpty() })
+        compose.runOnIdle { page = pageOf(saved) }
+        compose.onNodeWithText(context.getString(R.string.split_card_original, "80,000")).assertIsDisplayed()
+        selectFromMenu(saved.first().storeName)
+        click(R.string.bulk_select_all)
+        compose.onNodeWithText(context.getString(R.string.split_selection_summary, 2, "70,000")).assertIsDisplayed()
+        click(R.string.split_bill_title)
+        click(R.string.split_bill_preview)
+        assertTrue(previewText().endsWith("각 70,000원"))
     }
 
     @Test fun liveChangesDiscardDraftPreserveIdsAndBlockSharingWhileLoading() {
@@ -203,15 +233,54 @@ class SplitBillHistoryFlowTest {
         compose.runOnIdle { assertEquals(listOf(2L), selection.expenses.keys.toList()) }
     }
 
-    @Test fun confirmationExpiresWhenSearchHidesOnePaymentBeforeBulkModification() {
+    @Test fun sheetShowsCurrentValuesAndClosingItKeepsSelectionWithoutApplyingChanges() {
         selectFromMenu(rows.first().storeName)
-        click(R.string.bulk_actions)
-        click(R.string.bulk_clear_all)
-        compose.onNodeWithText(label(R.string.split_bill_title)).assertIsNotEnabled()
-        click(R.string.bulk_actions)
         click(R.string.bulk_select_all)
         click(R.string.bulk_actions)
-        click(R.string.bulk_fixed_on)
+        compose.onNodeWithContentDescription(label(R.string.bulk_fixed_off)).assertIsSelected().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(label(R.string.bulk_stats_in)).assertIsSelected().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(label(R.string.bulk_stats_out)).assertIsNotSelected().assertIsEnabled()
+        compose.onNodeWithContentDescription(label(R.string.common_close)).performClick()
+        compose.onNodeWithText(label(R.string.bulk_category)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.split_selection_summary, 2, "140,000")).assertIsDisplayed()
+        click(R.string.bulk_actions)
+        compose.onNodeWithContentDescription(label(R.string.bulk_stats_out)).performClick()
+        compose.onNodeWithText(context.getString(R.string.bulk_confirm_apply, 2)).assertIsDisplayed()
+        compose.onNode(hasText(label(R.string.common_cancel)) and hasAnyAncestor(isDialog())).performClick()
+        compose.runOnIdle { assertEquals(2, selection.rows.size) }
+        assertEquals(rows, runBlocking { database.expenseDao().getAllExpensesOnce().sortedBy { it.id } })
+    }
+
+    @Test fun mixedSelectionDoesNotCopyFirstValueAndRequiresConfirmationToChangeStatistics() {
+        val second = rows.last().copy(
+            isFixed = true, isExcludedFromStats = true, category = Category.CAFE_SNACK.displayName
+        )
+        runBlocking { database.expenseDao().update(second) }
+        val original = listOf(rows.first(), second)
+        compose.runOnIdle { page = pageOf(original) }
+        selectFromMenu(rows.first().storeName)
+        click(R.string.bulk_select_all)
+        click(R.string.bulk_actions)
+        compose.onAllNodesWithText(label(R.string.bulk_mixed)).assertCountEquals(3)
+        listOf(R.string.bulk_fixed_on, R.string.bulk_fixed_off, R.string.bulk_stats_in, R.string.bulk_stats_out)
+            .forEach { compose.onNodeWithContentDescription(label(it)).assertIsNotSelected().assertIsEnabled() }
+        compose.onNodeWithContentDescription(label(R.string.bulk_stats_in)).performClick()
+        compose.onNodeWithText(context.getString(R.string.bulk_confirm_apply, 2)).assertIsDisplayed()
+        fun persisted() = runBlocking { database.expenseDao().getAllExpensesOnce().sortedBy { it.id } }
+        assertEquals(original, persisted())
+        click(R.string.common_apply)
+        compose.waitUntil(10_000) { !selection.isActive }
+        assertEquals(listOf(rows.first(), second.copy(isExcludedFromStats = false)), persisted())
+    }
+
+    @Test fun confirmationExpiresWhenSearchHidesOnePaymentBeforeBulkModification() {
+        selectFromMenu(rows.first().storeName)
+        click(R.string.bulk_clear_all)
+        compose.onNodeWithText(label(R.string.split_bill_title)).assertIsNotEnabled()
+        compose.onNodeWithText(label(R.string.bulk_actions)).assertIsNotEnabled()
+        click(R.string.bulk_select_all)
+        click(R.string.bulk_actions)
+        compose.onNodeWithContentDescription(label(R.string.bulk_fixed_on)).performClick()
         compose.onNodeWithText(context.getString(R.string.bulk_confirm_apply, 2)).assertIsDisplayed()
         compose.runOnIdle { page = pageOf(listOf(rows.last())) }
         waitForText(R.string.split_selection_changed)
@@ -219,7 +288,7 @@ class SplitBillHistoryFlowTest {
         assertEquals(rows, runBlocking { database.expenseDao().getAllExpensesOnce().sortedBy { it.id } })
 
         click(R.string.bulk_actions)
-        click(R.string.bulk_fixed_on)
+        compose.onNodeWithContentDescription(label(R.string.bulk_fixed_on)).performClick()
         click(R.string.common_apply)
         compose.waitUntil(10_000) { runBlocking { database.expenseDao().getExpenseById(rows.last().id)?.isFixed == true } }
         assertEquals(rows.first(), runBlocking { database.expenseDao().getExpenseById(rows.first().id) })
@@ -296,7 +365,7 @@ class SplitBillHistoryFlowTest {
 
     private fun pageOf(rows: List<ExpenseEntity>) = HistoryPageData(
         isLoading = false, expenses = rows,
-        transactionListItems = listOf(TransactionListItem.Header("테스트", rows.sumOf { it.amount })) +
+        transactionListItems = listOf(TransactionListItem.Header("테스트", rows.sumOf { it.spendingAmount })) +
             rows.map { TransactionListItem.ExpenseItem(it) }
     )
 

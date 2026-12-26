@@ -12,8 +12,8 @@ data class WeeklyEvidenceRecords(
     val recentByDate: Map<LocalDate, List<ExpenseEntity>> = emptyMap(),
     val previousByDate: Map<LocalDate, List<ExpenseEntity>> = emptyMap()
 ) {
-    val recentAmount: Long = recent.sumOf { it.amount.toLong() }
-    val previousAmount: Long = previous.sumOf { it.amount.toLong() }
+    val recentAmount: Long = recent.sumOf { it.spendingAmount.toLong() }
+    val previousAmount: Long = previous.sumOf { it.spendingAmount.toLong() }
 }
 
 /** 홈의 표시/통계 정책과 고정비 제외를 동일하게 적용한 카테고리별 비교 근거. */

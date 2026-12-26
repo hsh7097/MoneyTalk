@@ -20,4 +20,13 @@
     <string name="bulk_unsupported">This action is unavailable for the selection. Check for linked refunds or transfers.</string>
     <string name="bulk_select_all">Select all</string>
     <string name="bulk_clear_all">Deselect all</string>
+    <string name="bulk_delete">Delete selected transactions</string>
+    <string name="bulk_fixed">Fixed transaction</string>
+    <string name="bulk_statistics">Statistics</string>
+    <string name="bulk_set">On</string>
+    <string name="bulk_unset">Off</string>
+    <string name="bulk_include">Include</string>
+    <string name="bulk_exclude">Exclude</string>
+    <string name="bulk_mixed">Mixed</string>
+    <string name="bulk_fixed_limit">Some of these transactions cannot be marked as fixed.</string>
 </resources>

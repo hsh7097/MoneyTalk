@@ -26,15 +26,24 @@ class SplitBillTest {
             1차 식사 80,000원 (4명)
             2차 카페 60,000원 (3명)
 
-            총 결제 140,000원 / 내 몫 40,000원
-
-            보내줄 금액
+            총 결제 140,000원
             A 40,000원
             B 40,000원
             C 20,000원
-            총 받을 금액 100,000원
             """.trimIndent(), result.shareText()
         )
+    }
+
+    @Test fun equalAmountsAreSharedOnceAndPrivateTotalsStayInTheLedger() {
+        val payment = SplitBillLine(SplitBillExpense(1, "예시 식당", 20_000))
+        val split = calculateSplitBill(List(2) { SplitBillMember(it) }, listOf(payment))!!
+        assertEquals("💰 오늘 정산\n예시 식당 20,000원 (2명)\n\n각 10,000원", split.shareText())
+        assertEquals(10_000L, split.spendingAfterSplit)
+        assertTrue(split.canApply)
+        val partial = calculateSplitBill(four.take(2), listOf(payment.copy(amountOverride = 12_000)))!!
+        assertEquals(14_000L, partial.spendingAfterSplit)
+        val above = calculateSplitBill(four.take(2), listOf(payment.copy(amountOverride = 25_000)))!!
+        assertFalse(above.canApply)
     }
 
     @Test fun partialAmountLabelsTheSplitAndKeepsTheOriginalPayment() {
@@ -49,7 +58,7 @@ class SplitBillTest {
         val restored = partial.copy(amountOverride = dinner.expense.amount)
         val full = calculateSplitBill(four.take(2), listOf(restored))!!
         assertFalse(full.hasAdjustedAmounts)
-        assertTrue("총 결제 80,000원 / 내 몫 40,000원" in full.shareText())
+        assertTrue(full.shareText().endsWith("각 40,000원"))
     }
 
     @Test fun amountEditsAreDetectedPerCountedPaymentEvenWhenTheTotalStaysTheSame() {
@@ -62,7 +71,8 @@ class SplitBillTest {
         // Changes to participants or to an ignored duplicate do not change the amount basis.
         val full = calculateSplitBill(four, listOf(dinner.copy(participantIds = setOf(0, 1)), cafe, edited[0]))!!
         assertFalse(full.hasAdjustedAmounts)
-        assertTrue("총 결제 140,000원 / 내 몫 60,000원" in full.shareText())
+        assertTrue("총 결제 140,000원" in full.shareText())
+        assertEquals(60_000L, full.spendingAfterSplit)
     }
 
     @Test fun remainderUsesMemberOrderEvenIfParticipantsWereCheckedInReverseOrder() {

@@ -123,7 +123,7 @@ data class HistoryUiState(
                 } else {
                     showExpenses && expense.isIncludedInExpenseStats()
                 }
-            }.sumOf { it.amount } - if (showExpenses) currentPageData.refundLedger.linkedAmount else 0
+            }.sumOf { it.spendingAmount } - if (showExpenses) currentPageData.refundLedger.linkedAmount else 0
         }
 
     /** 필터 적용된 수입 총합 (수입 + 이체 입금) */

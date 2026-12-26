@@ -202,6 +202,13 @@ fun TransactionCardCompose(
                             color = amountColor
                         )
                     }
+                    info.originalSplitAmount?.let { original ->
+                        Text(
+                            text = stringResource(R.string.split_card_original, numberFormat.format(original)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentSecondary
+                        )
+                    }
                     if (metadata.isNotBlank()) {
                         Text(
                             text = metadata,

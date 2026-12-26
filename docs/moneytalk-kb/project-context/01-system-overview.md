@@ -58,7 +58,7 @@ Feature 전용 `Activity`, `ViewModel`, 화면 모델은 `feature/<name>/ui` 또
 
 ## DB 스키마 메모
 
-현재 DB v11에는 지출/수입/거절한 이체 조합/예산/채팅/세션/카테고리 매핑/SMS 패턴/가게 임베딩/카드/SMS 제외/regex 룰/custom category/store rule/sync coverage/금융앱 후보/AI 크레딧 잔액/원장 계열 entity가 포함된다. 스키마 변경은 migration 추가가 필수이고, 문서만 보고 entity를 변경하지 않는다.
+현재 DB v12에는 지출(선택적 1/N 정산 포함)/수입/거절한 이체 조합/예산/채팅/세션/카테고리 매핑/SMS 패턴/가게 임베딩/카드/SMS 제외/regex 룰/custom category/store rule/sync coverage/금융앱 후보/AI 크레딧 잔액/원장 계열 entity가 포함된다. 스키마 변경은 migration 추가가 필수이고, 문서만 보고 entity를 변경하지 않는다.
 
 최근 migration 축:
 

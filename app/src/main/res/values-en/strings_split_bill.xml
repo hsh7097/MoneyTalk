@@ -11,7 +11,7 @@
     <string name="split_bill_all_members">Everyone · %1$d people</string>
     <string name="split_bill_edit_participants">Change participants</string>
     <string name="split_bill_edit_amounts">Edit split amounts</string>
-    <string name="split_bill_amount_note">Enter the amounts to split. Your ledger keeps the original payment amounts.</string>
+    <string name="split_bill_amount_note">Edit how much to split. This only updates the preview until you apply your share.</string>
     <string name="split_bill_need_member">Select at least one person for each payment.</string>
     <string name="split_bill_invalid_amounts">Use whole amounts of at least 1 won. Check the amounts and their total.</string>
     <string name="split_bill_empty">Select a payment to split.</string>
@@ -28,4 +28,28 @@
     <string name="transaction_split_action">Split 1/N</string>
     <string name="transaction_split_save_first">Save your changes before splitting this payment.</string>
     <string name="transaction_split_recheck">The saved payment could not be verified. Reopen its details to check the amount.</string>
+    <string name="split_shared_text">Shared message</string>
+    <string name="split_private_summary">My ledger</string>
+    <string name="split_apply_note">Only you see the amounts below.</string>
+    <string name="split_apply_partial">Any amount outside the split stays in your spending.</string>
+    <string name="split_over_limit">You can share this amount. To update spending, reduce each split to the remaining purchase amount or less.</string>
+    <string name="split_no_change">There is no share to deduct.</string>
+    <string name="split_paid">Paid</string>
+    <string name="split_after_refund">Your share after refunds %1$s</string>
+    <string name="split_apply">Apply my share</string>
+    <string name="split_confirm_title">Update spending for %1$d transactions?</string>
+    <string name="split_confirm_note">Original total %1$s\nYour spending %2$s\n\nKeeps the original payments and counts only your share. Replaces prior splits. Undo from transaction details.</string>
+    <string name="split_home_deduction">Others’ shares %1$s KRW</string>
+    <string name="split_confirm">Apply</string>
+    <string name="split_applied">Your share has been applied.</string>
+    <string name="split_reverted">Split removed. Original payment restored.</string>
+    <string name="split_recalculate">Recalculate split</string>
+    <string name="split_undo">Undo split</string>
+    <string name="split_undo_title">Restore the original payment?</string>
+    <string name="split_undo_note">Only this split will be removed. Linked refunds and messages already shared will stay unchanged.</string>
+    <string name="split_restore">Restore</string>
+    <string name="split_ledger_amount">My spending</string>
+    <string name="split_original">Paid %1$s · Split among %2$d</string>
+    <string name="split_card_original">Paid ₩%1$s · Split</string>
+    <string name="split_edit_note">Undo the split below to edit the payment amount or type.</string>
 </resources>

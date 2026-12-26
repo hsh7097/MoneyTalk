@@ -167,6 +167,13 @@ private fun NetSpendingSummary(expense: Int, income: Int, grossExpense: Int, lin
                 stringResource(R.string.home_linked_amount, numberFormat.format(linkedAmount)),
                 color = HomeColors.Lime, style = MaterialTheme.typography.bodyMedium
             )
+            val splitDiscount = grossExpense.toLong() - linkedAmount - expense
+            if (splitDiscount > 0) {
+                Text(
+                    stringResource(R.string.split_home_deduction, numberFormat.format(splitDiscount)),
+                    color = HomeColors.Lime, style = MaterialTheme.typography.bodyMedium
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(

@@ -61,7 +61,7 @@ object RecurringExpenseForecastCalculator {
                 // 직전까지의 실제 고정 기록만 근거로 사용한다. 추정끼리 연결하지 않는다.
                 val prior = records.filter { it.date < month.atDay(1) }
                 val due = forecast(prior, date, date) ?: return@month
-                if (expense.amount.toLong() == due.expectedAmount &&
+                if (expense.spendingAmount.toLong() == due.expectedAmount &&
                     normalize(expense.category) == normalize(due.category)
                 ) matches[expense.id] = due.storeName
             }
@@ -77,13 +77,13 @@ object RecurringExpenseForecastCalculator {
 
         val paid = history.filter { (expense, date) ->
             date in before..range.endInclusive && (expense.isFixed || expense.id in matches) &&
-                expense.amount > 0 && expense.isIncludedInExpenseStats() &&
+                expense.spendingAmount > 0 && expense.isIncludedInExpenseStats() &&
                 (expense.transactionType == "EXPENSE" || (expense.transactionType == "TRANSFER" &&
                     expense.transferDirection == TransferDirection.WITHDRAWAL.dbValue))
         }.sortedByDescending { it.expense.dateTime }.map { (expense, date) ->
             RecurringPayment(
                 expense.id, expense.storeName, expense.cardName, expense.category, date,
-                expense.amount.toLong(), PaymentStatus.PAID, matchedFrom = matches[expense.id]
+                expense.spendingAmount.toLong(), PaymentStatus.PAID, matchedFrom = matches[expense.id]
             )
         }
         val estimates = predicted.filter { it.expectedDate in range && it.lastPaymentDate < range.start }
@@ -124,7 +124,7 @@ object RecurringExpenseForecastCalculator {
     // 보험사 뒤의 접수번호가 바뀌어도 같은 보험료끼리만 대응한다. 같은 금액의
     // 계약이 두 개라면 이번 달의 결제 하나는 그중 한 자리만 차지한다.
     private fun insuranceSeries(rows: List<DatedExpense>): List<Series> =
-        rows.groupBy { it.expense.amount }.values.flatMap { amountRows ->
+        rows.groupBy { it.expense.spendingAmount }.values.flatMap { amountRows ->
             val months = amountRows.groupBy { YearMonth.from(it.date) }.values.map { month ->
                 month.sortedWith(compareByDescending<DatedExpense> { it.expense.isFixed }
                     .thenBy { it.expense.dateTime }.thenBy { it.expense.id })
@@ -161,11 +161,11 @@ object RecurringExpenseForecastCalculator {
             // 다른 금액의 일반 결제는 분리한다. 같은 금액이 겹치면 임의로 하나를 고르지 않는다.
             val entry = rows.singleOrNull { it.expense.isFixed } ?: break
             val expense = entry.expense
-            if (!entry.isForecastEvidence || rows.count { it.expense.amount == expense.amount } > 1) break
+            if (!entry.isForecastEvidence || rows.count { it.expense.spendingAmount == expense.spendingAmount } > 1) break
             val recent = evidence.firstOrNull()
             if (recent != null) {
                 if (normalize(recent.expense.category) != normalize(expense.category)) break
-                if (expense.amount != recent.expense.amount && !recent.acceptsVariableAmount()) break
+                if (expense.spendingAmount != recent.expense.spendingAmount && !recent.acceptsVariableAmount()) break
                 if (anchorDay(evidence + entry) == null) break
             }
             evidence.add(entry)
@@ -183,8 +183,8 @@ object RecurringExpenseForecastCalculator {
         val otherPayments = byMonth[nextMonth].orEmpty()
         if (otherPayments.isNotEmpty() && latest.acceptsVariableAmount()) return null
         for ((expense, date) in otherPayments) {
-            if (expense.amount == latest.expense.amount || expense.transactionType != "EXPENSE" ||
-                !expense.isIncludedInExpenseStats() || expense.amount <= 0 ||
+            if (expense.spendingAmount == latest.expense.spendingAmount || expense.transactionType != "EXPENSE" ||
+                !expense.isIncludedInExpenseStats() || expense.spendingAmount <= 0 ||
                 date >= expectedDate.minusDays(MAX_DAY_VARIATION.toLong())
             ) return null
         }
@@ -194,10 +194,10 @@ object RecurringExpenseForecastCalculator {
             cardName = latest.expense.cardName.trim(),
             category = latest.expense.category.trim(),
             expectedDate = expectedDate,
-            expectedAmount = latest.expense.amount.toLong(),
+            expectedAmount = latest.expense.spendingAmount.toLong(),
             lastPaymentDate = latest.date,
             observedMonthCount = evidence.size,
-            isVariableAmount = evidence.any { it.expense.amount != latest.expense.amount }
+            isVariableAmount = evidence.any { it.expense.spendingAmount != latest.expense.spendingAmount }
         )
     }
 

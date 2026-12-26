@@ -40,6 +40,10 @@ class TransactionQuickActionService @Inject constructor(
     private val customCategoryRepository: CustomCategoryRepository,
     private val dataRefreshEvent: DataRefreshEvent
 ) {
+    internal val splitLedger = com.sanha.moneytalk.feature.splitbill.data.SplitBillLedger(
+        database, incomeRepository, dataRefreshEvent
+    )
+
     suspend fun load(target: TransactionTarget): QuickTransaction? = withContext(Dispatchers.IO) {
         if (target.id <= 0L) return@withContext null
         when (target) {

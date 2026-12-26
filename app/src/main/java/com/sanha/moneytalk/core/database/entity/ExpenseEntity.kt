@@ -1,10 +1,13 @@
 package com.sanha.moneytalk.core.database.entity
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.google.gson.annotations.SerializedName
 
 /**
  * 지출 내역 엔티티
@@ -90,5 +93,26 @@ data class ExpenseEntity(
     val createdAt: Long = System.currentTimeMillis(),
 
     /** 쌍으로 확인한 내 계좌 이체. 원본 분류와 수동 통계 제외 설정은 건드리지 않는다. */
-    val transferPeerSmsId: String? = null
-)
+    val transferPeerSmsId: String? = null,
+
+    /** 정산해도 amount는 카드 승인·문자 대조에 쓰는 원금이다. */
+    @Embedded(prefix = "split_")
+    val split: ExpenseSplit? = null
+) {
+    /** 환불은 기존대로 환불일에 한 번만 차감한다. */
+    @get:Ignore
+    val spendingAmount: Int
+        get() = amount - (split?.deduction ?: 0)
+}
+
+/** 친구 이름이나 공유 문구는 저장하지 않는다. 전체가 아닌 일부만 나누면 나머지는 본인 지출이다. */
+data class ExpenseSplit(
+    @SerializedName("target") val target: Int,
+    @SerializedName("mine") val mine: Int,
+    @SerializedName("people") val people: Int
+) {
+    @get:Ignore
+    val deduction: Int get() = target - mine
+
+    fun validFor(amount: Int): Boolean = target in 1..amount && mine in 0..target && people > 0
+}

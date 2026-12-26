@@ -114,7 +114,7 @@ private fun EvidenceRow(entry: SpendingEntry, onClick: () -> Unit) {
         title = if (entry.refund != null) stringResource(R.string.analysis_refund, payment.storeName)
             else payment.storeName,
         time = entry.date,
-        amount = entry.refund?.amount ?: payment.amount,
+        amount = entry.refund?.amount ?: payment.spendingAmount,
         detail = listOf(payment.category, payment.cardName).filter { it.isNotBlank() }.joinToString(" · "),
         action = if (entry.refund != null) stringResource(R.string.history_refund_link)
             else stringResource(R.string.review_edit),

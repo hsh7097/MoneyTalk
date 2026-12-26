@@ -45,13 +45,16 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.model.TransferDirection
 import com.sanha.moneytalk.core.theme.FriendlyMoneyColors
+import com.sanha.moneytalk.core.ui.component.FittedText
 import com.sanha.moneytalk.core.ui.component.rememberCategoryEmoji
 import com.sanha.moneytalk.core.util.toDpTextUnit
+import com.sanha.moneytalk.feature.splitbill.model.formatSplitWon
 import com.sanha.moneytalk.feature.transactionedit.ui.model.TransactionType
 import java.text.NumberFormat
 import java.util.Locale
@@ -99,20 +102,39 @@ internal fun TransactionHeroCard(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        EditableHeroAmount(
-            amount = uiState.amount,
-            transactionType = uiState.transactionType,
-            transferDirection = uiState.transferDirection,
-            accentColor = accentColor,
-            onAmountChange = onAmountChange
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        TransactionTypeSegmentedControl(
-            currentType = uiState.transactionType,
-            onTypeChange = onTypeChange
-        )
+        val split = uiState.split
+        if (split == null) {
+            EditableHeroAmount(
+                amount = uiState.amount,
+                transactionType = uiState.transactionType,
+                transferDirection = uiState.transferDirection,
+                accentColor = accentColor,
+                onAmountChange = onAmountChange
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            TransactionTypeSegmentedControl(currentType = uiState.transactionType, onTypeChange = onTypeChange)
+        } else {
+            val original = uiState.amount.toLong()
+            Text(stringResource(R.string.split_ledger_amount), style = MaterialTheme.typography.labelLarge)
+            FittedText(
+                formatSplitWon(original - split.deduction),
+                style = MaterialTheme.typography.displayLarge.copy(color = accentColor),
+                align = TextAlign.Start
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.split_original, formatSplitWon(original), split.people),
+                style = MaterialTheme.typography.titleMedium
+            )
+            if (split.target.toLong() != original) {
+                Text(stringResource(R.string.split_bill_adjusted_totals,
+                    formatSplitWon(split.target.toLong()),
+                    formatSplitWon(split.mine.toLong())),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(stringResource(R.string.split_edit_note), style = MaterialTheme.typography.bodySmall,
+                color = TransactionEditDesignColors.textSecondary, modifier = Modifier.padding(top = 6.dp))
+        }
     }
 }
 

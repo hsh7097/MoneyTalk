@@ -41,6 +41,8 @@ internal fun TransactionEditDetailContent(
     splitEnabled: Boolean,
     splitNotice: Int?,
     onSplitBill: () -> Unit,
+    onUndoSplit: () -> Unit,
+    canUndoSplit: Boolean,
     onClose: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
@@ -99,9 +101,6 @@ internal fun TransactionEditDetailContent(
                 onTypeChange = onTypeChange
             )
 
-            if (showSplitAction || splitNotice != null) {
-                TransactionDetailSplitAction(showSplitAction, splitEnabled, splitNotice, onSplitBill)
-            }
             if (uiState.isOwnTransfer) {
                 Text(
                     text = stringResource(R.string.transfer_edit_warning),
@@ -150,6 +149,13 @@ internal fun TransactionEditDetailContent(
 
             if (!uiState.isNew && uiState.originalSms.isNotBlank()) {
                 TransactionOriginalSmsCard(originalSms = uiState.originalSms)
+            }
+
+            if (showSplitAction || uiState.split != null || splitNotice != null) {
+                TransactionDetailSplitAction(
+                    showSplitAction, splitEnabled, splitNotice, onSplitBill,
+                    applied = uiState.split != null, canUndo = canUndoSplit, onUndo = onUndoSplit
+                )
             }
 
             Spacer(modifier = Modifier.height(4.dp))

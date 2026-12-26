@@ -130,7 +130,7 @@ fun ExpenseDetailDialog(
                     label = stringResource(R.string.detail_amount),
                     value = stringResource(
                         R.string.common_won,
-                        numberFormat.format(expense.amount)
+                        numberFormat.format(expense.spendingAmount)
                     ),
                     valueColor = MaterialTheme.moneyTalkColors.expense
                 )

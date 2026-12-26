@@ -93,7 +93,7 @@ import com.sanha.moneytalk.core.database.entity.TransferPairKey
         AiCreditBalanceEntity::class,
         AiCreditLedgerEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 @TypeConverters(FloatListConverter::class)
@@ -353,6 +353,14 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE incomes ADD COLUMN refundReviewDismissed INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE expenses ADD COLUMN split_target INTEGER")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN split_mine INTEGER")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN split_people INTEGER")
             }
         }
     }

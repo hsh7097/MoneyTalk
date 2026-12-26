@@ -4,13 +4,13 @@
     <string name="bulk_selection_count">%1$d건 선택</string>
     <string name="bulk_saving">선택한 거래에 적용하는 중…</string>
     <string name="bulk_category">카테고리 변경</string>
-    <string name="bulk_category_limit">같은 유형의 거래만 같은 카테고리로 바꿀 수 있어요.</string>
-    <string name="bulk_category_value">카테고리를 %1$s(으)로 변경</string>
+    <string name="bulk_category_limit">같은 유형의 거래만 선택해 주세요.</string>
+    <string name="bulk_category_value">카테고리 변경 · %1$s</string>
     <string name="bulk_fixed_on">고정 거래로 설정</string>
     <string name="bulk_fixed_off">고정 거래 해제</string>
     <string name="bulk_stats_out">통계에서 제외</string>
     <string name="bulk_stats_in">통계에 포함</string>
-    <string name="bulk_stats_limit">통계 포함·제외는 해당 설정을 지원하는 지출·이체끼리만 적용할 수 있어요.</string>
+    <string name="bulk_stats_limit">지출과 이체만 변경할 수 있어요.</string>
     <string name="bulk_confirm_apply">선택한 거래 %1$d건에 이 변경을 적용할까요?</string>
     <string name="bulk_confirm_delete">선택한 거래 %1$d건을 삭제할까요? 삭제한 거래는 복구할 수 없어요.</string>
     <string name="bulk_loading_categories">카테고리를 불러오는 중…</string>
@@ -19,5 +19,14 @@
     <string name="bulk_stale">거래가 바뀌어 작업을 중단했어요. 목록을 확인하고 다시 선택해 주세요.</string>
     <string name="bulk_unsupported">연결된 환불이나 이체 등 이 작업을 적용할 수 없는 거래가 있어요. 선택한 내역을 확인해 주세요.</string>
     <string name="bulk_select_all">전체 선택</string>
-    <string name="bulk_clear_all">전체 선택 해제</string>
+    <string name="bulk_clear_all">선택 해제</string>
+    <string name="bulk_delete">선택한 거래 삭제</string>
+    <string name="bulk_fixed">고정 거래</string>
+    <string name="bulk_statistics">통계 반영</string>
+    <string name="bulk_set">설정</string>
+    <string name="bulk_unset">해제</string>
+    <string name="bulk_include">포함</string>
+    <string name="bulk_exclude">제외</string>
+    <string name="bulk_mixed">혼합</string>
+    <string name="bulk_fixed_limit">고정할 수 없는 거래가 포함되어 있어요.</string>
 </resources>

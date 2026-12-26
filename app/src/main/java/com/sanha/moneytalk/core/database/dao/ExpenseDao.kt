@@ -13,6 +13,9 @@ import com.sanha.moneytalk.core.sms.KbCheckCardPayments
 import com.sanha.moneytalk.core.sms.TransactionSemanticDedupe
 import kotlinx.coroutines.flow.Flow
 
+// ExpenseEntity.spendingAmount와 동일. 원금은 중복·문자 대조 및 원금 검색에 사용한다.
+private const val SPENT = "(amount - COALESCE(split_target - split_mine, 0))"
+
 /**
  * 지출 내역 DAO
  *
@@ -55,7 +58,7 @@ interface ExpenseDao {
             if (!reconcileExisting) return ExpenseIngestionResult.Skipped
             if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
             // 명시적으로 연결한 원결제의 금액·날짜·분류는 재파싱으로 되돌리지 않는다.
-            val canonical = if (existing.transferPeerSmsId != null || hasLinkedRefund(existing.smsId)) {
+            val canonical = if (existing.split != null || existing.transferPeerSmsId != null || hasLinkedRefund(existing.smsId)) {
                 existing.copy(
                     smsId = expense.smsId,
                     originalSms = expense.originalSms,
@@ -98,7 +101,7 @@ interface ExpenseDao {
             // 출처의 동일성만 보존한다. Room rollback이 이 연결을 사용자 삭제로 만들지는 않는다.
             DeletedSmsTracker.linkSameTransaction(expense.smsId, duplicate.smsId)
             if (DeletedSmsTracker.isDeleted(expense.smsId)) return ExpenseIngestionResult.Skipped
-            if (duplicate.transferPeerSmsId != null || TransactionSemanticDedupe.isAppGenerated(expense)) {
+            if (duplicate.split != null || duplicate.transferPeerSmsId != null || TransactionSemanticDedupe.isAppGenerated(expense)) {
                 return ExpenseIngestionResult.Skipped
             }
             // 앱 알림 행을 SMS 정본으로 갱신해 ID와 사용자 설정을 보존한다.
@@ -151,7 +154,13 @@ interface ExpenseDao {
         val changed = expense.amount != current.amount || expense.dateTime != current.dateTime ||
             expense.transactionType != current.transactionType || expense.transferDirection != current.transferDirection
         if (current.transferPeerSmsId != null && changed) clearDepositLink(current.smsId)
-        updateRow(expense.copy(transferPeerSmsId = current.transferPeerSmsId.takeUnless { changed }))
+        check(current.split == null || (expense.amount == current.amount && expense.transactionType == "EXPENSE")) {
+            "Undo the split before changing the original payment"
+        }
+        updateRow(expense.copy(
+            transferPeerSmsId = current.transferPeerSmsId.takeUnless { changed },
+            split = current.split
+        ))
     }
 
     @Delete
@@ -192,7 +201,7 @@ interface ExpenseDao {
 
     @Query(
         """
-        SELECT SUM(amount) FROM expenses
+        SELECT SUM($SPENT) FROM expenses
         WHERE dateTime BETWEEN :startTime AND :endTime
           AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
@@ -202,7 +211,7 @@ interface ExpenseDao {
 
     @Query(
         """
-        SELECT category, SUM(amount) as total FROM expenses
+        SELECT category, SUM($SPENT) as total FROM expenses
         WHERE dateTime BETWEEN :startTime AND :endTime
           AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
@@ -262,7 +271,7 @@ interface ExpenseDao {
     /** 기간 + 카테고리 목록으로 총 지출 합산 (채팅 쿼리용) */
     @Query(
         """
-        SELECT SUM(amount) FROM expenses
+        SELECT SUM($SPENT) FROM expenses
         WHERE category IN (:categories)
           AND dateTime BETWEEN :startTime AND :endTime
           AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
@@ -290,7 +299,7 @@ interface ExpenseDao {
     // 날짜별 총액 (일별 합계)
     @Query(
         """
-        SELECT date(dateTime/1000, 'unixepoch', 'localtime') as date, SUM(amount) as total
+        SELECT date(dateTime/1000, 'unixepoch', 'localtime') as date, SUM($SPENT) as total
         FROM expenses
         WHERE dateTime BETWEEN :startTime AND :endTime
           AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
@@ -304,7 +313,7 @@ interface ExpenseDao {
     // 월별 총액
     @Query(
         """
-        SELECT strftime('%Y-%m', dateTime/1000, 'unixepoch', 'localtime') as month, SUM(amount) as total
+        SELECT strftime('%Y-%m', dateTime/1000, 'unixepoch', 'localtime') as month, SUM($SPENT) as total
         FROM expenses
         WHERE is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
           AND (transaction_type != 'TRANSFER' OR transfer_direction != 'DEPOSIT')
@@ -430,6 +439,7 @@ interface ExpenseDao {
               AND keep.cardName = expenses.cardName
               AND keep.dateTime = expenses.dateTime
               AND keep.transferPeerSmsId IS NULL AND expenses.transferPeerSmsId IS NULL
+              AND expenses.split_target IS NULL
               AND NOT EXISTS (SELECT 1 FROM incomes WHERE refundExpenseSmsId = expenses.smsId)
               AND NOT (
                   keep.smsId GLOB '[0-9]*[_][0-9]*[_]*' AND expenses.smsId GLOB '[0-9]*[_][0-9]*[_]*'
@@ -469,6 +479,7 @@ interface ExpenseDao {
               AND keep.cardName = expenses.cardName
               AND keep.dateTime = expenses.dateTime
               AND keep.transferPeerSmsId IS NULL AND expenses.transferPeerSmsId IS NULL
+              AND expenses.split_target IS NULL
               AND NOT EXISTS (SELECT 1 FROM incomes WHERE refundExpenseSmsId = expenses.smsId)
               AND NOT (
                   keep.smsId GLOB '[0-9]*[_][0-9]*[_]*' AND expenses.smsId GLOB '[0-9]*[_][0-9]*[_]*'
@@ -501,7 +512,7 @@ interface ExpenseDao {
     @Transaction
     suspend fun mergeSourceDuplicate(keep: ExpenseEntity, remove: ExpenseEntity): Boolean {
         if (keep.id == remove.id || getExpenseById(keep.id) != keep || getExpenseById(remove.id) != remove) return false
-        if (remove.transferPeerSmsId != null || hasLinkedRefund(remove.smsId) || !remove.memo.isNullOrBlank()) return false
+        if (remove.split != null || remove.transferPeerSmsId != null || hasLinkedRefund(remove.smsId) || !remove.memo.isNullOrBlank()) return false
         if (!TransactionSemanticDedupe.isSameSmsRedelivery(keep, remove) &&
             !TransactionSemanticDedupe.isPotentialCrossSourceDuplicate(keep, remove)
         ) return false
@@ -519,7 +530,7 @@ interface ExpenseDao {
            OR instr(replace(lower(category), ' ', ''), :text) > 0
            OR instr(replace(lower(memo), ' ', ''), :text) > 0
            OR (transferPeerSmsId IS NOT NULL AND :text IN ('내계좌이체', '이체'))
-           OR amount = :amount
+           OR amount = :amount OR $SPENT = :amount
            OR senderAddress IN (:senders)
         ORDER BY dateTime DESC
     """
@@ -553,7 +564,7 @@ interface ExpenseDao {
     suspend fun updateStoreName(expenseId: Long, newStoreName: String): Int
 
     /** 금액 업데이트 */
-    @Query("UPDATE expenses SET amount = :newAmount WHERE id = :expenseId AND transferPeerSmsId IS NULL")
+    @Query("UPDATE expenses SET amount = :newAmount WHERE id = :expenseId AND transferPeerSmsId IS NULL AND split_target IS NULL")
     suspend fun updateAmount(expenseId: Long, newAmount: Int): Int
 
     /** 가게명 기준 이체 일괄 업데이트 (미분류 항목만) */
@@ -585,7 +596,7 @@ interface ExpenseDao {
     /** 내 카드 기준 총 지출 합계 */
     @Query(
         """
-        SELECT SUM(amount) FROM expenses
+        SELECT SUM($SPENT) FROM expenses
         WHERE cardName IN (:ownedCardNames)
           AND dateTime BETWEEN :startTime AND :endTime
           AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL
@@ -601,7 +612,7 @@ interface ExpenseDao {
     /** 내 카드 기준 카테고리별 합계 */
     @Query(
         """
-        SELECT category, SUM(amount) as total FROM expenses
+        SELECT category, SUM($SPENT) as total FROM expenses
         WHERE cardName IN (:ownedCardNames)
           AND dateTime BETWEEN :startTime AND :endTime
           AND is_excluded_from_stats = 0 AND transferPeerSmsId IS NULL

@@ -391,8 +391,8 @@ class HistoryViewModel @Inject constructor(
             refundLedger = ledger,
             monthlyIncomeTotal = receipts.earnedIncome() + deposits.sumOf { it.amount },
             dailyIncomeTotals = dailyIncome,
-            monthlyTotal = net.sumOf { it.amount },
-            dailyTotals = net.groupBy { key(it.dateTime) }.mapValues { it.value.sumOf { row -> row.amount } },
+            monthlyTotal = net.sumOf { it.spendingAmount },
+            dailyTotals = net.groupBy { key(it.dateTime) }.mapValues { it.value.sumOf { row -> row.spendingAmount } },
             transactionListItems = transactionListMapper.build(
                 sorted, history, state.sortOrder, state.showExpenses, state.showIncomes,
                 state.showTransfers, state.fixedExpenseFilter, ledger, returned

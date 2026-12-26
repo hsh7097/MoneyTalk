@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.model.CategoryType
 import com.sanha.moneytalk.feature.splitbill.ui.SelectedListRow
+import com.sanha.moneytalk.feature.splitbill.model.SplitBillResult
+import com.sanha.moneytalk.feature.transactionactions.model.SelectedTransaction
 import com.sanha.moneytalk.feature.splitbill.ui.SplitBillSelection
 import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionAction
 import com.sanha.moneytalk.feature.transactionactions.model.BulkTransactionResult
@@ -34,6 +36,36 @@ class TransactionQuickActionViewModel @Inject constructor(
     private var loadGeneration = 0L
 
     internal suspend fun categoriesForBulk(type: CategoryType) = service.categories(type)
+
+    internal fun applySplit(
+        selection: SplitBillSelection,
+        result: SplitBillResult,
+        visible: Map<TransactionTarget, SelectedListRow>?,
+        onReload: () -> Unit
+    ) {
+        if (!selection.isEditing || !selection.canSplit || !result.canApply) return
+        val expected = selection.rows
+        val expenses = expected.values.map { (it.source as? SelectedTransaction.Expense)?.row ?: return }
+        selection.returnToList()
+        if (!selection.beginBulk(expected, visible)) return
+        viewModelScope.launch {
+            try {
+                if (service.splitLedger.apply(expenses, result)) {
+                    selection.finishBulk()
+                    messages.send(R.string.split_applied)
+                } else {
+                    selection.finishBulk(R.string.bulk_stale, stale = true)
+                }
+                onReload()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                selection.finishBulk(R.string.quick_transaction_save_failed)
+            } finally {
+                if (selection.isSaving) selection.finishBulk(R.string.bulk_stale, stale = true)
+            }
+        }
+    }
 
     internal fun applyBulk(
         selection: SplitBillSelection,

@@ -30,7 +30,7 @@ object CumulativeChartDataBuilder {
         if (daysInMonth <= 0) return emptyList()
         val dailyMap = expenses.groupBy {
             ((it.dateTime - monthStart) / DAY_MS).toInt().coerceIn(0, daysInMonth - 1)
-        }.mapValues { (_, items) -> items.sumOf { it.amount.toLong() } }
+        }.mapValues { (_, items) -> items.sumOf { it.spendingAmount.toLong() } }
 
         // 첫 포인트는 0원 (월 시작 시점) → 그래프가 0에서 시작
         val result = mutableListOf(0L)

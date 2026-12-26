@@ -1,6 +1,7 @@
 package com.sanha.moneytalk.feature.transactionedit.ui
 
 import android.content.Context
+import android.widget.Toast
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,11 +29,14 @@ import com.sanha.moneytalk.feature.home.data.IncomeRepository
 import com.sanha.moneytalk.feature.home.data.StoreRuleRepository
 import com.sanha.moneytalk.feature.home.data.StoreRuleSyncService
 import com.sanha.moneytalk.feature.splitbill.data.SplitBillSourceCheck
+import com.sanha.moneytalk.feature.splitbill.data.SplitBillLedger
+import com.sanha.moneytalk.feature.splitbill.model.SplitBillResult
 import com.sanha.moneytalk.feature.splitbill.model.SplitBillExpense
 import com.sanha.moneytalk.feature.splitbill.model.toSplitBillExpense
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +80,7 @@ class TransactionEditViewModel @Inject constructor(
     private val splitBillSource = SplitBillSourceCheck(
         expenseRepository, incomeRepository, smsExclusionRepository, ownedCardRepository
     )
+    private val splitLedger = SplitBillLedger(database, incomeRepository, dataRefreshEvent)
 
     private val expenseId: Long = savedStateHandle[TransactionEditArgs.EXPENSE_ID] ?: -1L
     private val incomeId: Long = savedStateHandle[TransactionEditArgs.INCOME_ID] ?: -1L
@@ -88,6 +93,31 @@ class TransactionEditViewModel @Inject constructor(
     private var initialSnapshot: TransactionEditSnapshot? = null
     // 저장 충돌을 병합할 때 originalExpenseEntity가 갱신되어도 상세에 표시한 기준 행은 유지한다.
     private var displayedSplitExpense: ExpenseEntity? = null
+
+    /** Called only after the user reviews the amount or explicitly confirms undo. */
+    internal fun changeSplit(result: SplitBillResult?) {
+        val state = _uiState.value
+        val row = displayedSplitExpense ?: return
+        if (state.isLoading || hasPendingChanges(state) || state.isSaved || state.isDeleted) return
+        if (result != null && !canStartSplitBill(state)) return
+        _uiState.update { it.copy(isLoading = true) }
+        viewModelScope.launch {
+            val message = try {
+                val saved = if (result == null) splitLedger.undo(row) else splitLedger.apply(listOf(row), result)
+                when {
+                    !saved -> R.string.transaction_split_recheck
+                    result == null -> R.string.split_reverted
+                    else -> R.string.split_applied
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                R.string.quick_transaction_save_failed
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            loadExpense(expenseId)
+        }
+    }
 
     fun hasPendingChanges(state: TransactionEditUiState): Boolean {
         val original = initialSnapshot ?: return false
@@ -156,12 +186,13 @@ class TransactionEditViewModel @Inject constructor(
                 val hasStatsExcludeRule = matchingRule?.isExcludedFromStats != null
                 val hasSplitBillSource = expense.toSplitBillExpense(0) != null &&
                     splitBillSource.read(setOf(id)) { sequenceOf(expense) }?.containsKey(id) == true
-                displayedSplitExpense = expense.takeIf { hasSplitBillSource }
+                displayedSplitExpense = expense.takeIf { hasSplitBillSource || it.split != null }
 
                 _uiState.update {
                     it.copy(
                         isNew = false,
                         hasSplitBillSource = hasSplitBillSource,
+                        split = expense.split,
                         transactionType = type,
                         isLoading = false,
                         isOwnTransfer = expense.transferPeerSmsId != null,
@@ -266,6 +297,7 @@ class TransactionEditViewModel @Inject constructor(
      * 타입 변경 시 카테고리를 미분류로 리셋.
      */
     fun setTransactionType(type: TransactionType) {
+        if (_uiState.value.split != null) return
         val currentType = _uiState.value.transactionType
         if (currentType == type) return
 
@@ -313,7 +345,7 @@ class TransactionEditViewModel @Inject constructor(
     }
 
     fun updateAmount(value: String) {
-        _uiState.update { it.copy(amount = value) }
+        _uiState.update { if (it.split == null) it.copy(amount = value) else it }
     }
 
     fun updateStoreName(value: String) {
@@ -639,6 +671,8 @@ class TransactionEditViewModel @Inject constructor(
                     )
                 )
                 _uiState.update { it.copy(isSaved = true) }
+            } catch (_: SplitChanged) {
+                snackbarBus.show(context.getString(R.string.transaction_split_recheck))
             } catch (e: Exception) {
                 snackbarBus.show(context.getString(R.string.transaction_edit_save_failed))
             }
@@ -735,6 +769,8 @@ class TransactionEditViewModel @Inject constructor(
                 dataRefreshEvent.emit(DataRefreshEvent.RefreshType.TRANSACTION_ADDED)
                 snackbarBus.show(context.getString(R.string.transaction_edit_saved))
                 _uiState.update { it.copy(isSaved = true) }
+            } catch (_: SplitChanged) {
+                snackbarBus.show(context.getString(R.string.transaction_split_recheck))
             } catch (e: Exception) {
                 snackbarBus.show(context.getString(R.string.transaction_edit_save_failed))
             }
@@ -782,6 +818,8 @@ class TransactionEditViewModel @Inject constructor(
             )
         } else {
             val latest = expenseRepository.getExpenseById(expenseId) ?: return null
+            // A second screen may have applied a split while the amount or type was being edited.
+            if (latest.split != null && (typeChanged || state.amount != initial.amount)) throw SplitChanged()
             originalExpenseEntity = latest
             latestDateTime = latest.dateTime
             val latestType = if (latest.transactionType == "TRANSFER") {
@@ -838,6 +876,8 @@ class TransactionEditViewModel @Inject constructor(
         }
         return TransactionEditDateTimeMapper.buildDateTime(merged.dateMillis, merged.hour, merged.minute)
     }
+
+    private class SplitChanged : Exception()
 
     private fun showMissingTransaction() {
         _uiState.update { it.copy(loadErrorResId = R.string.transaction_edit_not_found) }

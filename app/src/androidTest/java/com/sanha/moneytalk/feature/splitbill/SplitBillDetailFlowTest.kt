@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,8 +52,8 @@ class SplitBillDetailFlowTest {
         val dependencies = EntryPointAccessors.fromApplication(context, NotificationTestDependencies::class.java)
         db = dependencies.database()
         val seed = ExpenseEntity(
-            amount = 80_000, storeName = "합성 식당", category = "식비", cardName = "합성카드",
-            dateTime = 1_722_340_000_000, originalSms = "PRIVATE SMS", memo = "PRIVATE memo",
+            amount = 20_000, storeName = "합성 식당", category = "식비", cardName = "합성카드",
+            dateTime = 1_722_340_000_000, originalSms = "합성카드 승인 20,000원 (테스트)", memo = "예시 메모",
             smsId = "qa-detail-split-${UUID.randomUUID()}"
         )
         row = runBlocking {
@@ -71,17 +74,52 @@ class SplitBillDetailFlowTest {
         compose.onNodeWithTag("detail_split_bill").assertIsNotEnabled()
         compose.onNodeWithText(context.getString(R.string.transaction_split_save_first)).assertExists()
         compose.onNodeWithText("미저장 식당").performTextReplacement(row.storeName)
+        compose.onNodeWithText(row.storeName).performImeAction()
         openPreview()
         requireNotNull(scenario).recreate()
         awaitTag("split_bill_message")
         val message = compose.onNodeWithTag("split_bill_message").fetchSemanticsNode()
             .config[SemanticsProperties.Text].single().text
-        assertTrue(message.contains("합성 식당 80,000원 (2명)"))
-        assertTrue(message.contains("총 받을 금액 40,000원"))
-        assertFalse(message.contains("PRIVATE"))
+        assertTrue(message.contains("합성 식당 20,000원 (2명)"))
+        assertTrue(message.endsWith("각 10,000원"))
+        assertFalse(message.contains("친구 1"))
+        assertFalse(message.contains("합성카드"))
+        assertFalse(message.contains("예시 메모"))
         repeat(2) { compose.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick() }
         awaitTag("detail_split_bill")
         assertEquals(row, runBlocking { db.expenseDao().getExpenseById(row.id) })
+    }
+
+    @Test fun previewCanBeCancelledThenAppliedReopenedAndUndoneWithoutChangingThePurchase() {
+        fun read() = runBlocking { db.expenseDao().getExpenseById(row.id) }
+        openPreview()
+        compose.onNodeWithTag("split_apply").performClick()
+        compose.onNodeWithText(context.getString(R.string.common_cancel)).performClick()
+        assertEquals(row, read())
+
+        compose.onNodeWithTag("split_apply").performClick()
+        compose.onNodeWithTag("split_confirm").performClick()
+        awaitTag("detail_split_undo")
+        val saved = requireNotNull(read())
+        assertEquals(row, saved.copy(split = null))
+        assertEquals(20_000, saved.amount)
+        assertEquals(10_000, saved.spendingAmount)
+        assertEquals(2, saved.split?.people)
+        requireNotNull(scenario).recreate()
+        awaitTag("detail_split_bill")
+        compose.onNodeWithText(context.getString(R.string.split_original, "20,000원", 2))
+            .performScrollTo().assertIsDisplayed()
+        openPreview()
+        val message = compose.onNodeWithTag("split_bill_message").fetchSemanticsNode()
+            .config[SemanticsProperties.Text].single().text
+        assertTrue(message.endsWith("각 10,000원"))
+        repeat(2) { compose.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick() }
+        awaitTag("detail_split_undo")
+        compose.onNodeWithTag("detail_split_undo").performClick()
+        compose.onNodeWithText(context.getString(R.string.split_restore)).performClick()
+        compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag("detail_split_undo")).fetchSemanticsNodes().isEmpty() }
+        awaitTag("detail_split_bill")
+        assertEquals(row, read())
     }
 
     @Test fun changedSourceAtPreviewCannotSendOrOverwriteTheNewAmount() {
@@ -108,7 +146,7 @@ class SplitBillDetailFlowTest {
     }
 
     private fun openPreview() {
-        compose.onNodeWithTag("detail_split_bill").performClick()
+        compose.onNodeWithTag("detail_split_bill").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         awaitTag("split_bill_editor")
         compose.onNodeWithText(context.getString(R.string.split_bill_preview)).performClick()
         awaitTag("split_bill_message")
@@ -116,6 +154,8 @@ class SplitBillDetailFlowTest {
 
     private fun awaitTag(tag: String) {
         compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag(tag).assertIsDisplayed()
+        val node = compose.onNodeWithTag(tag)
+        if (tag.startsWith("detail_split")) node.performScrollTo()
+        node.assertIsDisplayed()
     }
 }

@@ -26,6 +26,7 @@ interface TransactionCardInfo {
 
     /** 거래 금액 (원 단위) */
     val amount: Int
+    val originalSplitAmount: Int? get() = null
 
     /** true=수입, false=지출 (금액 색상 분기용) */
     val isIncome: Boolean
@@ -93,7 +94,8 @@ class ExpenseTransactionCardInfo(
 
     override val title: String = expense.storeName
     override val subtitle: String = "${expense.category} | ${expense.cardName}"
-    override val amount: Int = expense.amount
+    override val amount: Int = expense.spendingAmount
+    override val originalSplitAmount: Int? = expense.split?.let { expense.amount }
     override val isIncome: Boolean = isTransferDeposit
     override val category: Category? = if (isCustomCategory) null else resolvedCategory
     override val iconEmoji: String? = null

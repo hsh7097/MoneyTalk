@@ -5,6 +5,7 @@ import com.sanha.moneytalk.core.database.entity.BudgetEntity
 import com.sanha.moneytalk.core.database.entity.CategoryMappingEntity
 import com.sanha.moneytalk.core.database.entity.CustomCategoryEntity
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.ExpenseSplit
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.OwnedCardEntity
 import com.sanha.moneytalk.core.database.entity.SmsExclusionKeywordEntity
@@ -14,6 +15,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DataBackupManagerTest {
+
+    @Test
+    fun `정산한 부분 금액과 원결제액을 JSON 복원하고 잘못된 차감은 무시한다`() {
+        val row = ExpenseEntity(
+            amount = 20_000, storeName = "합성 식당", category = "식비", cardName = "테스트 카드",
+            dateTime = 1_700_000_000_000L, originalSms = "합성 결제", smsId = "split-backup",
+            split = ExpenseSplit(target = 12_000, mine = 6_000, people = 2)
+        )
+        val json = DataBackupManager.createBackupJson(
+            expenses = listOf(row), incomes = emptyList(), monthlyIncome = 0, monthStartDay = 1
+        )
+        val backup = Gson().fromJson(json, BackupData::class.java).expenses.single()
+        val restored = DataBackupManager.convertToExpenseEntities(listOf(
+            backup, backup.copy(split = ExpenseSplit(30_000, 0, 2)), backup.copy(split = null)
+        ))
+        assertEquals(row, restored.first())
+        assertEquals(listOf(14_000, 20_000, 20_000), restored.map { it.spendingAmount })
+    }
 
     @Test
     fun `수입 사용자 편집값과 원등록시각을 JSON 왕복 후 보존한다`() {

@@ -315,7 +315,7 @@ class HomeViewModel @Inject constructor(
                     loadFilteredExpenses(lastMonthStart, lastMonthEnd)
                 }
                 val filteredLastMonthExpense = fullLastMonthExpenses
-                    .filter { it.dateTime <= lastMonthSamePoint }.sumOf { it.amount }
+                    .filter { it.dateTime <= lastMonthSamePoint }.sumOf { it.spendingAmount }
 
                 // 비교 기간 레이블 생성
                 val dateFormat = java.text.SimpleDateFormat("M/d", java.util.Locale.KOREA)
@@ -405,7 +405,7 @@ class HomeViewModel @Inject constructor(
                     val ledger = incomeRepository.refundLedger(incomes, visible::expenses)
                     val grossExpenses = expenses.filter { it.isIncludedInExpenseStats() }
                     val statsExpenses = grossExpenses + ledger.adjustments()
-                    val totalExpense = statsExpenses.sumOf { it.amount }
+                    val totalExpense = statsExpenses.sumOf { it.spendingAmount }
                     val todayExpenses = expenses.filter { it.dateTime in todayStart..todayEnd }
                     val todayIncomes = incomes.filter { it.dateTime in todayStart..todayEnd }
                     val categories = statsExpenses
@@ -419,7 +419,7 @@ class HomeViewModel @Inject constructor(
                             }
                         }
                         .map { (category, items) ->
-                            CategorySum(category = category, total = items.sumOf { it.amount })
+                            CategorySum(category = category, total = items.sumOf { it.spendingAmount })
                         }
                         .sortedByDescending { it.total }
 
@@ -451,7 +451,7 @@ class HomeViewModel @Inject constructor(
                         returnedByPurchase = incomeRepository.returnedByPurchase(todayExpenses, visible::incomes),
                         monthlyIncome = incomes.earnedIncome() +
                             expenses.filter { it.isIncludedInTransferIncomeStats() }.sumOf { it.amount },
-                        todayExpense = statsExpenses.filter { it.dateTime in todayStart..todayEnd }.sumOf { it.amount },
+                        todayExpense = statsExpenses.filter { it.dateTime in todayStart..todayEnd }.sumOf { it.spendingAmount },
                         todayExpenseCount = todayExpenses.size + todayIncomes.size,
                         todayExpenses = todayExpenses.sortedByDescending { it.dateTime },
                         todayIncomes = todayIncomes.sortedByDescending { it.dateTime },
@@ -460,7 +460,7 @@ class HomeViewModel @Inject constructor(
                         dailyCumulativeExpenses = dailyCumulative,
                         spendingBriefing = SpendingBriefingCalculator.calculate(
                             expenses = visibleHistory.filter { it.isIncludedInExpenseStats() }.map {
-                                BriefingExpense(it.amount.toLong(), it.category, it.dateTime, isFixed = it.isFixed)
+                                BriefingExpense(it.spendingAmount.toLong(), it.category, it.dateTime, isFixed = it.isFixed)
                             },
                             periodStart = periodStartDate,
                             periodEndInclusive = periodEndDate,

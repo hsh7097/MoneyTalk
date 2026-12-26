@@ -87,8 +87,11 @@ fun TransactionDetailListScreen(
 
     SplitBillListHost(
         selection, validateForShare = viewModel::validateSplitBillForShare,
+        applySplit = {
+            quickActions.applySplit(selection, it, viewModel.uiState.value.selectedRows(selection.rows.keys), viewModel::loadTransactions)
+        },
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars),
-        bulkActions = {
+        selectionBar = {
             BulkTransactionMenu(selection, quickActions, { viewModel.uiState.value.selectedRows(it) }, viewModel::loadTransactions)
         }
     ) {

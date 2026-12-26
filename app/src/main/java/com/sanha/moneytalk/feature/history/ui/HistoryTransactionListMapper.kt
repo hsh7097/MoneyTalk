@@ -23,7 +23,7 @@ internal class HistoryTransactionListMapper(private val context: Context) {
     ): List<ExpenseEntity> {
         return when (sortOrder) {
             SortOrder.DATE_DESC -> expenses.sortedByDescending { it.dateTime }
-            SortOrder.AMOUNT_DESC -> expenses.sortedByDescending { it.amount }
+            SortOrder.AMOUNT_DESC -> expenses.sortedByDescending { it.spendingAmount }
             SortOrder.STORE_FREQ -> {
                 // 가게별 사용 빈도 계산
                 val storeFrequency = expenses.groupingBy { it.storeName }.eachCount()
@@ -100,7 +100,7 @@ internal class HistoryTransactionListMapper(private val context: Context) {
             val dayIncomes = groupedIncomes[date] ?: emptyList()
             val dailyExpenseTotal = dayExpenses
                 .filter { it.isIncludedInExpenseStats() }
-                .sumOf { it.amount } - dayIncomes.linkedRefundAmount(linked)
+                .sumOf { it.spendingAmount } - dayIncomes.linkedRefundAmount(linked)
             val dailyIncomeTotal = dayIncomes.earnedIncome() +
                 dayExpenses
                     .filter { it.isIncludedInTransferIncomeStats() }
@@ -142,14 +142,14 @@ internal class HistoryTransactionListMapper(private val context: Context) {
                 title = "${context.getString(R.string.history_sort_amount)} (${
                     context.getString(R.string.history_count_with_unit, totalCount)
                 })",
-                expenseTotal = expenses.filter { it.isIncludedInExpenseStats() }.sumOf { it.amount } -
+                expenseTotal = expenses.filter { it.isIncludedInExpenseStats() }.sumOf { it.spendingAmount } -
                     incomes.linkedRefundAmount(linked),
                 incomeTotal = incomes.earnedIncome() +
                     expenses.filter { it.isIncludedInTransferIncomeStats() }.sumOf { it.amount }
             )
         )
         // 지출+수입 금액 높은순 통합 정렬
-        val merged = expenses.map { it.amount to TransactionListItem.ExpenseItem(it) } +
+        val merged = expenses.map { it.spendingAmount to TransactionListItem.ExpenseItem(it) } +
                 incomes.map { it.amount to it.listItem(linked) }
         merged.sortedByDescending { it.first }
             .forEach { items.add(it.second) }
@@ -172,7 +172,7 @@ internal class HistoryTransactionListMapper(private val context: Context) {
         storeGroups.forEach { (storeName, storeExpenses) ->
             val storeExpenseTotal = storeExpenses
                 .filter { it.isIncludedInExpenseStats() }
-                .sumOf { it.amount }
+                .sumOf { it.spendingAmount }
             val storeIncomeTotal = storeExpenses
                 .filter { it.isIncludedInTransferIncomeStats() }
                 .sumOf { it.amount }

@@ -292,7 +292,7 @@ class ExpenseRepository @Inject constructor(
     suspend fun getDuplicateExpenses(): List<ExpenseEntity> {
         val exactDuplicates = expenseDao.getDuplicateExpenses()
         val sourceDuplicates = findSourceDuplicates(expenseDao.getAllExpensesOnce())
-            .map { it.second }.filterNot { expenseDao.hasLinkedRefund(it.smsId) }
+            .map { it.second }.filterNot { it.split != null || expenseDao.hasLinkedRefund(it.smsId) }
         return (exactDuplicates + sourceDuplicates).distinctBy { it.id }
     }
 

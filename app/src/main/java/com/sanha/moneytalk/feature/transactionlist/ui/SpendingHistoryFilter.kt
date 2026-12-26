@@ -15,7 +15,7 @@ internal class SpendingHistoryFilter private constructor(
     private val options: SpendingAlertOptions
 ) {
     fun includes(row: ExpenseEntity, returned: Map<String, Int>): Boolean =
-        row.dateTime in period && row.amount > (returned[row.smsId] ?: 0) &&
+        row.dateTime in period && row.spendingAmount > (returned[row.smsId] ?: 0) &&
             SpendingAlertPolicy.group(row, options) != null
 
     companion object {
