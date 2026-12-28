@@ -11,22 +11,17 @@ internal class SpendingTallyText(private val context: Context, private val metri
 
     fun amount(value: Number): String = context.getString(R.string.spending_alert_amount, numbers.format(value))
 
-    fun headline(value: SpendingTally): String = when (metrics) {
-        SpendingMetrics.AMOUNT -> cumulative(value)
-        else -> context.getString(R.string.spending_alert_nth, numbers.format(value.count))
-    }
+    fun nth(value: SpendingTally): String =
+        context.getString(R.string.spending_alert_nth, numbers.format(value.count))
 
-    fun subtitle(value: SpendingTally): String? =
-        if (metrics == SpendingMetrics.BOTH) cumulative(value) else null
+    fun monthly(entry: SpendingAlert): String = context.getString(
+        R.string.spending_alert_locked_summary, entry.group,
+        summary(entry.current, context.getString(R.string.spending_alert_cumulative, amount(entry.current.amount)))
+    )
 
-    fun summary(value: SpendingTally): String = when (metrics) {
+    fun summary(value: SpendingTally, total: String = amount(value.amount)): String = when (metrics) {
         SpendingMetrics.COUNT -> context.getString(R.string.spending_alert_count, numbers.format(value.count))
-        SpendingMetrics.AMOUNT -> amount(value.amount)
-        SpendingMetrics.BOTH -> context.getString(
-            R.string.spending_alert_tally, numbers.format(value.count), amount(value.amount)
-        )
+        SpendingMetrics.AMOUNT -> total
+        SpendingMetrics.BOTH -> context.getString(R.string.spending_alert_tally, numbers.format(value.count), total)
     }
-
-    private fun cumulative(value: SpendingTally) =
-        context.getString(R.string.spending_alert_cumulative, amount(value.amount))
 }

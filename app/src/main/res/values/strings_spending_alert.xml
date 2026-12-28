@@ -62,7 +62,10 @@
     <string name="spending_alert_demo_cafe">동네 커피</string>
     <string name="spending_alert_demo_wallet">동네 서점</string>
     <string name="spending_alert_demo_title">이번 달 %1$s</string>
-    <string name="spending_alert_nth">%1$s번째예요</string>
+    <string name="spending_alert_payment_at">%1$s에서 결제</string>
+    <string name="spending_alert_nth">%1$s번째</string>
+    <string name="spending_alert_count_label">결제 횟수</string>
+    <string name="spending_alert_total_label">누적 금액</string>
     <string name="spending_alert_count">%1$s회</string>
     <string name="spending_alert_cumulative">누적 %1$s</string>
     <string name="spending_alert_amount">%1$s원</string>
@@ -79,9 +82,8 @@
     <string name="spending_alert_locked_title">함께 확인한 결제 내역</string>
     <string name="spending_alert_locked_label">미확인 결제</string>
     <string name="spending_alert_locked_time">%1$s · %2$s</string>
-    <string name="spending_alert_locked_count">미확인 결제 %1$s건</string>
-    <string name="spending_alert_locked_row">%1$s  ·  %2$s</string>
-    <string name="spending_alert_locked_summary">이번 달 누적 %1$s</string>
+    <string name="spending_alert_locked_count">미확인 결제 %1$s건 합계</string>
+    <string name="spending_alert_locked_summary">이번 달 %1$s %2$s</string>
     <string name="spending_alert_locked_demo">묶음</string>
     <string name="spending_alert_demo_default">기본</string>
     <string name="spending_alert_demo_shop">쇼핑</string>

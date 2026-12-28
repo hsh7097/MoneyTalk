@@ -2,48 +2,81 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingVertical="12dp">
+    android:orientation="vertical">
+
+    <View
+        android:id="@+id/view_payment_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/spending_line" />
+
+    <TextView
+        android:id="@+id/tv_payment_date"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="12dp"
+        android:textColor="@color/spending_muted"
+        android:textSize="15sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tv_payment_merchant"
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="@android:color/white"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_payment_merchant"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:autoSizeMaxTextSize="17sp"
+                    android:autoSizeMinTextSize="13sp"
+                    android:autoSizeTextType="uniform"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@android:color/white"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_payment_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:textColor="@color/spending_muted"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/tv_payment_amount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="18sp"
-            android:autoSizeMinTextSize="14sp"
+            android:autoSizeMaxTextSize="20sp"
+            android:autoSizeMinTextSize="11sp"
             android:autoSizeTextType="uniform"
+            android:gravity="end"
             android:maxLines="1"
-            android:maxWidth="184dp"
+            android:maxWidth="128dp"
             android:textColor="@android:color/white"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/tv_payment_line"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:textColor="@color/spending_muted"
-        android:textSize="13sp" />
 
     <Button
         android:id="@+id/btn_payment_history"
@@ -51,11 +84,13 @@
         android:layout_height="wrap_content"
         android:background="?android:attr/selectableItemBackground"
         android:drawableEnd="@drawable/ic_spending_next"
+        android:drawableTint="@color/spending_muted"
         android:gravity="start|center_vertical"
         android:minHeight="48dp"
         android:paddingHorizontal="0dp"
+        android:paddingBottom="8dp"
         android:textAllCaps="false"
-        android:textColor="@color/spending_lime"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+        android:textColor="@color/spending_muted"
+        android:textSize="13sp"
+        android:textStyle="normal" />
 </LinearLayout>

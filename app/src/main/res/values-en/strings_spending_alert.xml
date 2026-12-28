@@ -62,7 +62,10 @@
     <string name="spending_alert_demo_cafe">Neighbourhood Coffee</string>
     <string name="spending_alert_demo_wallet">Local Books</string>
     <string name="spending_alert_demo_title">%1$s this month</string>
-    <string name="spending_alert_nth">Payment #%1$s</string>
+    <string name="spending_alert_payment_at">Paid at %1$s</string>
+    <string name="spending_alert_nth">#%1$s</string>
+    <string name="spending_alert_count_label">Payments</string>
+    <string name="spending_alert_total_label">Total spent</string>
     <string name="spending_alert_count">Count · %1$s</string>
     <string name="spending_alert_cumulative">Total %1$s</string>
     <string name="spending_alert_amount">₩%1$s</string>
@@ -79,9 +82,8 @@
     <string name="spending_alert_locked_title">Payments in this alert</string>
     <string name="spending_alert_locked_label">Unread payment</string>
     <string name="spending_alert_locked_time">%1$s · %2$s</string>
-    <string name="spending_alert_locked_count">%1$s unread payments</string>
-    <string name="spending_alert_locked_row">%1$s  ·  %2$s</string>
-    <string name="spending_alert_locked_summary">This month · %1$s</string>
+    <string name="spending_alert_locked_count">Total for %1$s unread payments</string>
+    <string name="spending_alert_locked_summary">%1$s this month · %2$s</string>
     <string name="spending_alert_locked_demo">Group</string>
     <string name="spending_alert_demo_default">Wallet</string>
     <string name="spending_alert_demo_shop">Shopping</string>

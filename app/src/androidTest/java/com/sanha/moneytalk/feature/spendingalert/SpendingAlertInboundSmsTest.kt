@@ -74,7 +74,8 @@ class SpendingAlertInboundSmsTest {
             }
         }
         fun fixtureWindow() = WindowInspector.getGlobalWindowViews().asReversed().firstOrNull {
-            it.findViewById<TextView>(R.id.tv_spending_store)?.text?.toString() == "NETFLIX" &&
+            it.findViewById<TextView>(R.id.tv_spending_store)?.text?.toString() ==
+                it.context.getString(R.string.spending_alert_payment_at, "NETFLIX") &&
                 it.findViewById<TextView>(R.id.tv_spending_amount)?.text?.contains("18,721") == true
         }
 

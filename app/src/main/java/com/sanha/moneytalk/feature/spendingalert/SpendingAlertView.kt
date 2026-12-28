@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.format.DateFormat
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -19,6 +20,7 @@ import androidx.core.view.updateLayoutParams
 import com.sanha.moneytalk.R
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -45,7 +47,6 @@ internal class SpendingAlertView(context: Context, metrics: SpendingMetrics) : F
     private val compact = resources.configuration.let { it.screenHeightDp < 720 || it.fontScale >= 1.2f }
     private var onClose: () -> Unit = {}
     private var animation: Animatable? = null
-    private var grouped = false
 
     init {
         inflate(context, R.layout.view_spending_alert, this)
@@ -53,10 +54,12 @@ internal class SpendingAlertView(context: Context, metrics: SpendingMetrics) : F
         hero = findViewById(R.id.iv_spending_scene)
         backdrop = findViewById(R.id.iv_spending_background)
         if (compact) {
-            findViewById<View>(R.id.tv_spending_group).updateLayoutParams<LinearLayout.LayoutParams> { topMargin = dip(6) }
             findViewById<View>(R.id.ll_spending_receipt).updateLayoutParams<LinearLayout.LayoutParams> { topMargin = dip(12) }
             findViewById<View>(R.id.ll_spending_grouped).updateLayoutParams<LinearLayout.LayoutParams> { topMargin = dip(10) }
         }
+        findViewById<View>(R.id.ll_spending_count).isVisible = metrics != SpendingMetrics.AMOUNT
+        findViewById<View>(R.id.ll_spending_total).isVisible = metrics != SpendingMetrics.COUNT
+        findViewById<View>(R.id.view_spending_metrics_divider).isVisible = metrics == SpendingMetrics.BOTH
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val safe = insets.getInsetsIgnoringVisibility(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -89,77 +92,96 @@ internal class SpendingAlertView(context: Context, metrics: SpendingMetrics) : F
             setText(if (preview) R.string.spending_alert_sample else R.string.spending_alert_locked_label)
         }
         findViewById<View>(R.id.btn_spending_secondary).setOnClickListener { open(null) }
-        grouped = notice.entries.size > 1
+        val grouped = notice.entries.size > 1
+        findViewById<View>(R.id.ll_spending_bundle_header).isVisible = grouped
+        findViewById<View>(R.id.ll_spending_grouped).isVisible = grouped
+        findViewById<View>(R.id.ll_spending_single).isVisible = !grouped
         findViewById<View>(R.id.ll_spending_receipt).isVisible = !grouped
-        val list = findViewById<LinearLayout>(R.id.ll_spending_grouped)
-        list.isVisible = grouped
-        val alert = notice.entries.first()
-        val numbers = NumberFormat.getIntegerInstance(Locale.KOREA)
-        val dates = DateTimeFormatter.ofPattern("M.dd", Locale.KOREA).withZone(ZoneId.systemDefault())
-        val time = DateTimeFormatter.ofPattern("M.dd HH:mm", Locale.KOREA).withZone(ZoneId.systemDefault())
+        findViewById<View>(R.id.btn_spending_history).isVisible = !grouped
+        if (grouped) bindBundle(notice, open) else bindSingle(notice.entries.first(), notice.fromLock, open)
+        drawScene(art, grouped)
+    }
+
+    private fun text(id: Int, value: String) {
+        findViewById<TextView>(id).text = value
+    }
+
+    private fun bindSingle(alert: SpendingAlert, fromLock: Boolean, open: (SpendingAlert) -> Unit) {
+        val zone = ZoneId.systemDefault()
+        val dates = DateTimeFormatter.ofPattern("M.dd", Locale.KOREA).withZone(zone)
         fun date(time: Long) = dates.format(Instant.ofEpochMilli(time))
-        fun text(id: Int, value: String) {
-            findViewById<TextView>(id).text = value
-        }
-        findViewById<View>(R.id.tv_spending_period).isVisible = !grouped
-        findViewById<TextView>(R.id.btn_spending_history).apply {
-            isVisible = !grouped
-            text = context.getString(R.string.spending_alert_history, alert.group)
-            setOnClickListener { open(alert) }
-        }
-        findViewById<TextView>(R.id.tv_spending_total).apply {
-            text = if (grouped) null else tally.subtitle(alert.current)
-            isVisible = text.isNotEmpty()
-        }
-        if (grouped) {
-            text(R.id.tv_spending_group, context.getString(
-                R.string.spending_alert_locked_count, numbers.format(notice.entries.size)
-            ))
-            text(R.id.tv_spending_count, tally.amount(notice.total))
-            list.background = rounded(color(R.color.spending_receipt), 24, color(R.color.spending_line))
-            list.removeAllViews()
-            for (entry in notice.entries) {
-                val item = LayoutInflater.from(context).inflate(R.layout.item_spending_alert_payment, list, false)
-                if (compact) item.setPadding(0, dip(5), 0, dip(5))
-                item.findViewById<TextView>(R.id.tv_payment_merchant).text =
-                    entry.store.ifBlank { context.getString(R.string.spending_alert_store_unknown) }
-                item.findViewById<TextView>(R.id.tv_payment_amount).text = tally.amount(entry.amount)
-                val line = context.getString(
-                    R.string.spending_alert_locked_row, time.format(Instant.ofEpochMilli(entry.paidAt)),
-                    entry.group
-                )
-                item.findViewById<TextView>(R.id.tv_payment_line).text = line
-                item.findViewById<TextView>(R.id.btn_payment_history).apply {
-                    text = context.getString(R.string.spending_alert_locked_summary, tally.summary(entry.current))
-                    contentDescription = context.getString(R.string.spending_alert_history_description, text, entry.group)
-                    setOnClickListener { open(entry) }
-                }
-                list.addView(item)
-            }
-            drawScene(art)
-            return
+
+        val title = if (alert.store.isBlank()) context.getString(R.string.spending_alert_store_unknown)
+            else context.getString(R.string.spending_alert_payment_at, alert.store)
+        text(R.id.tv_spending_store, title)
+        text(R.id.tv_spending_amount, tally.amount(alert.amount))
+        findViewById<TextView>(R.id.tv_spending_category).apply {
+            isVisible = fromLock || alert.category != alert.group
+            text = if (fromLock) {
+                val time = DateTimeFormatter.ofPattern("M.dd HH:mm", Locale.KOREA).withZone(zone)
+                context.getString(R.string.spending_alert_locked_time, time.format(Instant.ofEpochMilli(alert.paidAt)), alert.category)
+            } else alert.category
         }
         text(R.id.tv_spending_group, context.getString(R.string.spending_alert_demo_title, alert.group))
-        text(R.id.tv_spending_count, tally.headline(alert.current))
-        text(R.id.tv_spending_store, alert.store.ifBlank { context.getString(R.string.spending_alert_store_unknown) })
-        val category = alert.category
-        text(R.id.tv_spending_category, if (notice.fromLock) {
-            context.getString(R.string.spending_alert_locked_time, time.format(Instant.ofEpochMilli(alert.paidAt)), category)
-        } else category)
-        text(R.id.tv_spending_amount, tally.amount(alert.amount))
+        text(R.id.tv_spending_count, tally.nth(alert.current))
+        text(R.id.tv_spending_total, tally.amount(alert.current.amount))
         text(R.id.tv_spending_period, context.getString(
             R.string.spending_alert_period, date(alert.period.start), date(alert.period.through)
         ))
         findViewById<View>(R.id.view_spending_divider).isVisible = alert.previous.count > 0
         findViewById<View>(R.id.ll_spending_previous).isVisible = alert.previous.count > 0
         text(R.id.tv_spending_previous, tally.summary(alert.previous))
-        drawScene(art)
+        findViewById<TextView>(R.id.btn_spending_history).apply {
+            text = context.getString(R.string.spending_alert_history, alert.group)
+            setOnClickListener { open(alert) }
+        }
     }
 
-    private fun drawScene(art: SpendingArtwork) {
+    private fun bindBundle(notice: SpendingNotice, open: (SpendingAlert) -> Unit) {
+        val numbers = NumberFormat.getIntegerInstance(Locale.KOREA)
+        text(R.id.tv_spending_bundle_title, context.getString(
+            R.string.spending_alert_locked_count, numbers.format(notice.entries.size)
+        ))
+        text(R.id.tv_spending_bundle_amount, tally.amount(notice.total))
+        val list = findViewById<LinearLayout>(R.id.ll_spending_grouped)
+        list.background = rounded(color(R.color.spending_receipt), 24, color(R.color.spending_line))
+        list.removeAllViews()
+        val zone = ZoneId.systemDefault()
+        val locale = resources.configuration.locales[0]
+        val dates = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)
+        val times = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREA)
+        val inflater = LayoutInflater.from(context)
+        var lastDay: LocalDate? = null
+        for (entry in notice.entries) {
+            val item = inflater.inflate(R.layout.item_spending_alert_payment, list, false)
+            val paid = Instant.ofEpochMilli(entry.paidAt).atZone(zone)
+            val day = paid.toLocalDate()
+            item.findViewById<View>(R.id.view_payment_divider).isVisible = lastDay != null
+            item.findViewById<TextView>(R.id.tv_payment_date).apply {
+                isVisible = day != lastDay
+                if (isVisible) text = dates.format(day)
+            }
+            lastDay = day
+            item.findViewById<TextView>(R.id.tv_payment_time).text = times.format(paid)
+            item.findViewById<TextView>(R.id.tv_payment_merchant).text =
+                entry.store.ifBlank { context.getString(R.string.spending_alert_store_unknown) }
+            item.findViewById<TextView>(R.id.tv_payment_amount).text = tally.amount(entry.amount)
+            item.findViewById<TextView>(R.id.btn_payment_history).apply {
+                text = tally.monthly(entry)
+                contentDescription = context.getString(R.string.spending_alert_history_description, text, entry.group)
+                setOnClickListener { open(entry) }
+            }
+            list.addView(item)
+        }
+    }
+
+    private fun drawScene(art: SpendingArtwork, grouped: Boolean) {
         animation?.stop()
         animation = art.drawable as? Animatable
-        hero.setImageDrawable(art.drawable.takeUnless { art.fullBleed })
+        val bundleHero = findViewById<ImageView>(R.id.iv_spending_bundle_scene)
+        bundleHero.isVisible = grouped && !art.fullBleed
+        bundleHero.setImageDrawable(art.drawable.takeIf { grouped && !art.fullBleed })
+        hero.setImageDrawable(art.drawable.takeUnless { grouped || art.fullBleed })
         backdrop.setImageDrawable(art.drawable.takeIf { art.fullBleed })
         val colors = if (art.fullBleed) {
             intArrayOf(
@@ -182,17 +204,9 @@ internal class SpendingAlertView(context: Context, metrics: SpendingMetrics) : F
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        val bodyWidth = minOf(w, dip(510))
-        val fraction = when {
-            compact && grouped -> 9
-            compact -> 7
-            grouped -> 6
-            else -> 4
-        }
-        content.layoutParams.width = bodyWidth
+        content.layoutParams.width = minOf(w, dip(510))
+        val fraction = if (compact) 7 else 4
         hero.layoutParams.height = minOf(dip(220), h / fraction, w * 3 / 5)
-        val amount = findViewById<TextView>(R.id.tv_spending_amount)
-        if (amount.maxWidth != bodyWidth / 2) amount.maxWidth = bodyWidth / 2
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 

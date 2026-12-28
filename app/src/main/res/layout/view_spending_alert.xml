@@ -85,64 +85,260 @@
                 android:orientation="vertical"
                 android:paddingVertical="10dp">
 
-                <ImageView
-                    android:id="@+id/iv_spending_scene"
+                <LinearLayout
+                    android:id="@+id/ll_spending_bundle_header"
                     android:layout_width="match_parent"
-                    android:layout_height="192dp"
-                    android:importantForAccessibility="no"
-                    android:scaleType="fitCenter" />
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/tv_spending_group"
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="2"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tv_spending_bundle_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:autoSizeMaxTextSize="19sp"
+                            android:autoSizeMinTextSize="12sp"
+                            android:autoSizeTextType="uniform"
+                            android:maxLines="1"
+                            android:textColor="@android:color/white"
+                            android:textSize="19sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tv_spending_bundle_amount"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:autoSizeMaxTextSize="46sp"
+                            android:autoSizeMinTextSize="14sp"
+                            android:autoSizeTextType="uniform"
+                            android:letterSpacing="-0.04"
+                            android:maxLines="1"
+                            android:textColor="@color/spending_lime"
+                            android:textSize="46sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:id="@+id/iv_spending_bundle_scene"
+                        android:layout_width="0dp"
+                        android:layout_height="92dp"
+                        android:layout_weight="1"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ll_spending_single"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/iv_spending_scene"
+                        android:layout_width="match_parent"
+                        android:layout_height="192dp"
+                        android:importantForAccessibility="no"
+                        android:paddingVertical="8dp"
+                        android:scaleType="fitCenter" />
+
+                    <TextView
+                        android:id="@+id/tv_spending_store"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:autoSizeMaxTextSize="22sp"
+                        android:autoSizeMinTextSize="15sp"
+                        android:autoSizeTextType="uniform"
+                        android:breakStrategy="balanced"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="2"
+                        android:textColor="@android:color/white"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_spending_amount"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:autoSizeMaxTextSize="56sp"
+                        android:autoSizeMinTextSize="16sp"
+                        android:autoSizeTextType="uniform"
+                        android:gravity="center"
+                        android:letterSpacing="-0.045"
+                        android:maxLines="1"
+                        android:textColor="@color/spending_lime"
+                        android:textSize="56sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_spending_category"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:textColor="@color/spending_muted"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ll_spending_receipt"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:maxLines="2"
-                    android:textColor="@android:color/white"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
+                    android:orientation="vertical"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="16dp">
 
-                <TextView
-                    android:id="@+id/tv_spending_count"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:autoSizeMaxTextSize="46sp"
-                    android:autoSizeMinTextSize="16sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:gravity="center"
-                    android:letterSpacing="-0.03"
-                    android:maxLines="1"
-                    android:textColor="@color/spending_lime"
-                    android:textSize="46sp"
-                    android:textStyle="bold" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/tv_spending_total"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:autoSizeMaxTextSize="22sp"
-                    android:autoSizeMinTextSize="14sp"
-                    android:autoSizeTextType="uniform"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:textColor="@android:color/white"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
+                        <TextView
+                            android:id="@+id/tv_spending_group"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:textColor="@android:color/white"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/tv_spending_period"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center"
-                    android:textColor="@color/spending_muted"
-                    android:textSize="14sp" />
+                        <TextView
+                            android:id="@+id/tv_spending_period"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/spending_muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:id="@+id/ll_spending_count"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="@string/spending_alert_count_label"
+                                android:textColor="@color/spending_muted"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/tv_spending_count"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:autoSizeMaxTextSize="23sp"
+                                android:autoSizeMinTextSize="10sp"
+                                android:autoSizeTextType="uniform"
+                                android:gravity="center"
+                                android:letterSpacing="-0.02"
+                                android:maxLines="1"
+                                android:textColor="@android:color/white"
+                                android:textSize="23sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View
+                            android:id="@+id/view_spending_metrics_divider"
+                            android:layout_width="1dp"
+                            android:layout_height="36dp"
+                            android:background="@color/spending_line" />
+
+                        <LinearLayout
+                            android:id="@+id/ll_spending_total"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="@string/spending_alert_total_label"
+                                android:textColor="@color/spending_muted"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/tv_spending_total"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:autoSizeMaxTextSize="23sp"
+                                android:autoSizeMinTextSize="10sp"
+                                android:autoSizeTextType="uniform"
+                                android:gravity="center"
+                                android:letterSpacing="-0.02"
+                                android:maxLines="1"
+                                android:textColor="@android:color/white"
+                                android:textSize="23sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/view_spending_divider"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="12dp"
+                        android:background="@color/spending_line" />
+
+                    <LinearLayout
+                        android:id="@+id/ll_spending_previous"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:breakStrategy="balanced"
+                            android:text="@string/spending_alert_comparison"
+                            android:textColor="@color/spending_muted"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/tv_spending_previous"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1.25"
+                            android:autoSizeMaxTextSize="15sp"
+                            android:autoSizeMinTextSize="11sp"
+                            android:autoSizeTextType="uniform"
+                            android:maxLines="2"
+                            android:gravity="end"
+                            android:textColor="@color/spending_highlight"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <ViewStub
                     android:id="@+id/stub_spending_examples"
@@ -170,104 +366,13 @@
                     android:textStyle="bold" />
 
                 <LinearLayout
-                    android:id="@+id/ll_spending_receipt"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="18dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:id="@+id/tv_spending_store"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="2"
-                                android:textColor="@android:color/white"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tv_spending_category"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:ellipsize="end"
-                                android:maxLines="2"
-                                android:textColor="@color/spending_muted"
-                                android:textSize="13sp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tv_spending_amount"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:autoSizeMaxTextSize="25sp"
-                            android:autoSizeMinTextSize="15sp"
-                            android:autoSizeTextType="uniform"
-                            android:gravity="end"
-                            android:maxLines="1"
-                            android:textColor="@android:color/white"
-                            android:textSize="25sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <View
-                        android:id="@+id/view_spending_divider"
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginVertical="15dp"
-                        android:background="@color/spending_line" />
-
-                    <LinearLayout
-                        android:id="@+id/ll_spending_previous"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:breakStrategy="balanced"
-                            android:text="@string/spending_alert_comparison"
-                            android:textColor="@color/spending_muted"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/tv_spending_previous"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:gravity="end"
-                            android:textColor="@color/spending_highlight"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </LinearLayout>
-                <LinearLayout
                     android:id="@+id/ll_spending_grouped"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="22dp"
+                    android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="8dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="4dp"
                     android:visibility="gone" />
             </LinearLayout>
         </ScrollView>

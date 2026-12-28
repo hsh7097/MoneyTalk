@@ -182,7 +182,7 @@ class SpendingAlertInstrumentedTest {
                 waitFor { find(R.id.tv_spending_group) == null }
             }
             onView(withText(R.string.spending_alert_locked_demo)).perform(click())
-            waitFor { (find(R.id.tv_spending_count) as? TextView)?.text?.contains("61,900") == true }
+            waitFor { (find(R.id.tv_spending_bundle_amount) as? TextView)?.text?.contains("61,900") == true }
             tap(R.id.btn_spending_close)
             waitFor { find(R.id.tv_spending_group) == null }
         }
@@ -205,13 +205,14 @@ class SpendingAlertInstrumentedTest {
                 tap(R.id.btn_spending_preview)
                 waitFor { (find(R.id.tv_spending_amount) as? TextView)?.text?.contains("24,500") == true }
                 instrumentation.runOnMainSync {
-                    val heading = (find(R.id.tv_spending_count) as TextView).text.toString()
+                    val count = find(R.id.tv_spending_count) as TextView
                     val total = find(R.id.tv_spending_total) as TextView
                     val previous = (find(R.id.tv_spending_previous) as TextView).text.toString()
-                    assertEquals(mode != SpendingMetrics.AMOUNT, heading.contains("7"))
-                    assertEquals(mode == SpendingMetrics.AMOUNT, heading.contains("154,300"))
-                    assertEquals(mode == SpendingMetrics.BOTH, total.visibility == View.VISIBLE)
-                    assertEquals(mode == SpendingMetrics.BOTH, total.text.contains("154,300"))
+                    assertEquals(mode != SpendingMetrics.AMOUNT, count.isShown)
+                    assertEquals(mode != SpendingMetrics.COUNT, total.isShown)
+                    if (count.isShown) assertTrue("7" in count.text)
+                    if (total.isShown) assertTrue("154,300" in total.text)
+                    assertEquals(mode == SpendingMetrics.BOTH, find(R.id.view_spending_metrics_divider)?.isShown)
                     assertEquals(mode != SpendingMetrics.COUNT, previous.contains("117,600"))
                 }
                 tap(R.id.btn_spending_close)
@@ -374,7 +375,7 @@ class SpendingAlertInstrumentedTest {
         delay(10_000)
         instrumentation.runOnMainSync { assertNotNull(find(R.id.btn_spending_confirm)) }
         val second = post(35_210)
-        waitFor { (find(R.id.tv_spending_count) as? TextView)?.text?.contains("54,730") == true }
+        waitFor { (find(R.id.tv_spending_bundle_amount) as? TextView)?.text?.contains("54,730") == true }
         assertEquals(setOf(saved.id, second.id), settings.spendingAlerts.waitingIds())
         delay(16_000)
         instrumentation.runOnMainSync {
@@ -418,7 +419,7 @@ class SpendingAlertInstrumentedTest {
             delay(1_700)
             instrumentation.runOnMainSync { assertSame(original, find(R.id.btn_spending_confirm)) }
             call(false)
-            waitFor { (find(R.id.tv_spending_count) as? TextView)?.text?.contains("33,460") == true }
+            waitFor { (find(R.id.tv_spending_bundle_amount) as? TextView)?.text?.contains("33,460") == true }
             instrumentation.runOnMainSync {
                 assertSame(original.context, find(R.id.btn_spending_confirm)?.context)
             }
@@ -509,7 +510,7 @@ class SpendingAlertInstrumentedTest {
         dao.deleteById(removed.id)
         controller.restorePending()
         controller.restorePending()
-        waitFor { (find(R.id.tv_spending_count) as? TextView)?.text?.contains("46,520") == true }
+        waitFor { (find(R.id.tv_spending_bundle_amount) as? TextView)?.text?.contains("46,520") == true }
         instrumentation.runOnMainSync {
             assertEquals(2, (find(R.id.ll_spending_grouped) as android.view.ViewGroup).childCount)
             if (Build.VERSION.SDK_INT >= 33) {
@@ -518,7 +519,7 @@ class SpendingAlertInstrumentedTest {
                     val localized = context.createConfigurationContext(Configuration().apply { setLocales(locales) })
                     assertEquals(
                         localized.getString(R.string.spending_alert_locked_count, "2"),
-                        (find(R.id.tv_spending_group) as TextView).text.toString()
+                        (find(R.id.tv_spending_bundle_title) as TextView).text.toString()
                     )
                 }
             }

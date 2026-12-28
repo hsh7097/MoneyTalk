@@ -106,7 +106,10 @@ class SpendingAlertColdStartTest {
             ownedTasks += popupTask
             assertTrue("Home must start cold", tasks.none { it.taskInfo.baseActivity?.className == MainActivity::class.java.name })
             runner.runOnMainSync {
-                assertEquals(merchant(token), popup.findViewById<TextView>(R.id.tv_spending_store).text.toString())
+                assertEquals(
+                    popup.getString(R.string.spending_alert_payment_at, merchant(token)),
+                    popup.findViewById<TextView>(R.id.tv_spending_store).text.toString()
+                )
                 val open = popup.findViewById<TextView>(R.id.btn_spending_secondary)
                 assertTrue(open.isShown)
                 assertTrue(open.performClick())

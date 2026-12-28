@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Build
+import android.text.Layout
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -43,9 +44,11 @@ internal class SpendingSettingsPanel(
     private val selected = color(R.color.spending_selected_day, R.color.spending_selected_night)
     private val sections = activity.findViewById<LinearLayout>(R.id.ll_spending_sections)
     private val narrow = activity.resources.configuration.let { it.screenWidthDp < 360 || it.fontScale >= 1.2f }
-    private val sampleTitle = label(0, if (narrow) 18 else 21, activity.getColor(R.color.spending_lime), true)
-    private val sampleCount = label(0, 21, activity.getColor(android.R.color.white), true)
-    private val sampleTotal = label(0, 16, activity.getColor(android.R.color.white), true)
+    private val sampleTitle = label(0, 16, activity.getColor(android.R.color.white), true)
+    private val sampleAmount = label(0, if (narrow) 23 else 28, activity.getColor(R.color.spending_lime), true)
+    private val sampleMonthly = label(0, 14, activity.getColor(R.color.spending_muted)).apply {
+        breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+    }
     private val sampleImage = ImageView(activity)
     private val master: Switch
     private val access: TextView
@@ -98,13 +101,13 @@ internal class SpendingSettingsPanel(
                 addView(sampleTitle.apply {
                     setPadding(0, dip(6), 0, 0)
                 })
-                addView(sampleCount)
-                addView(sampleTotal)
+                addView(sampleAmount)
+                addView(sampleMonthly)
             }
             addView(details, LayoutParams(0, WRAP_CONTENT, 1f))
             addView(sampleImage.apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LayoutParams(dip(if (narrow) 88 else 126), dip(98)))
+            }, LayoutParams(dip(if (narrow) 88 else 106), dip(98)))
         }
         sections.addView(intro, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = root.dip(6) })
         val examples = row()
@@ -180,10 +183,9 @@ internal class SpendingSettingsPanel(
         val scene = SpendingExample.first(options)
         val example = scene.sample(activity, options, 1).entries.first()
         val tally = SpendingTallyText(activity, options.metrics)
-        sampleTitle.text = activity.getString(R.string.spending_alert_demo_title, example.group)
-        sampleCount.text = tally.headline(example.current)
-        sampleTotal.text = tally.subtitle(example.current)
-        sampleTotal.isVisible = sampleTotal.text.isNotEmpty()
+        sampleTitle.text = activity.getString(R.string.spending_alert_payment_at, example.store)
+        sampleAmount.text = tally.amount(example.amount)
+        sampleMonthly.text = tally.monthly(example)
         sampleImage.setImageResource(scene.still)
         metricButtons.forEach { (mode, button) -> button.select(mode == options.metrics) }
         byStore.select(merchant)
