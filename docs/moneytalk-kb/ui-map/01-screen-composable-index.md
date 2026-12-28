@@ -16,7 +16,7 @@ status: draft
 
 | 화면 | 주요 파일 | KB |
 |---|---|---|
-| Splash/Intro | `IntroActivity` → `SplashScreen` → 첫 실행 `OnboardingScreen` / `OnboardingPageContent` (자동 기록, AI, 결제 알림, 개인정보) → `PermissionScreen`. 런처와 같은 `ic_moneytalk_wallet` 사용 | [onboarding](../onboarding/README.md) |
+| Splash/Intro | `IntroActivity` → `SplashScreen` → 첫 실행 `OnboardingScreen` / `OnboardingPageContent` (자동 기록, AI, 결제 알림과 체험 버튼, 개인정보) → `PermissionScreen`. 런처와 같은 `ic_moneytalk_wallet` 사용 | [onboarding](../onboarding/README.md) |
 | App root | `MainActivity.kt` → `MoneyTalkApp.kt`, `SmsSyncDialogs.kt`, 월별 sync 보상형 광고/전역 다이얼로그, `navigation/NavGraph.kt`, `navigation/BottomNavItem.kt` | [app-shell](../app-shell/README.md), [budget-credit-monetization](../budget-credit-monetization/02-policy-and-plans.md) |
 
 ## 하단 탭 4개
@@ -96,7 +96,7 @@ status: draft
 | `SmsSyncDialogs.kt` | `SmsSyncProgressDialog`, `SmsEngineSummaryDialog`, `SyncStepIndicator` | 동기화 진행 및 신규 지출·수입 건수 표시 |
 | `feature/categoryreview/ui/CategoryReviewScreen.kt` | `CategoryReviewScreen`, `CategoryReviewContent`, `CategoryReviewList`, `CategoryReviewMessage` | 전체 기간 미분류 목록, 날짜 그룹·건수, 로딩/오류/빈 상태, 기존 거래 편집 및 복귀 갱신 |
 | `feature/home/ui/HomeScreen.kt` | `HomeScreen` | 탭 수명주기, pager, dialog/coachmark. 이전 페이지 연·월의 완료/부분 수집 상태 전달 |
-| `feature/home/ui/HomePageContent.kt` | `HomePageContent`, `HomeSectionCard` | 월 지출·수입, 월 누적, 카테고리, 고정지출 현황, 오늘 전체 거래. 고정 관리·가져오기는 아래 배치 |
+| `feature/home/ui/HomePageContent.kt` | `HomePageContent`, `HomeSectionCard` | 월 지출·수입, 월 누적, 현재 월 전면 소비 알림 체험 카드(XML), 카테고리, 고정지출 현황, 오늘 전체 거래. 고정 관리·가져오기는 아래 배치 |
 | `feature/home/ui/theme/HomeTheme.kt` | `HomeTheme` | 홈 범위의 기존 MaterialTheme·확장 색상·숫자 Typography 공급, 앱의 테마 선택·구조 유지 |
 | `feature/home/ui/theme/HomeColors.kt` | `HomeColors`의 `isDark`, `elevatedCardBackground`, `textPrimary`, `textSecondary`, `border`, `mintTint`, `mintTintContent` (`@Composable` getter) | 홈 거래 카드·CTA·카테고리에 600996a 색상 제공 |
 | `feature/home/ui/component/HomeTransactionCard.kt` | `HomeTransactionCard` | 22dp 모서리와 테두리의 오늘 거래별 카드, 긴 금액 별도 행, 상세 편집과 빠른 작업 |
@@ -152,7 +152,8 @@ status: draft
 | `feature/settings/ui/SettingsCategorySection.kt` | `SettingsCategorySection` | 카테고리와 거래처 관리, 배포용 OpenAI 자동 분류 설정 |
 | `feature/settings/ui/PlayAiConsentDialog.kt` | `PlayAiConsentDialog` | 분류와 가게명 비교를 위한 OpenAI 전송 안내, 동의와 철회 |
 | `feature/settings/ui/SettingsDataSection.kt` | `SettingsDataSection` | 상단 거래 알림과 시스템 차단 상태, 전면 소비 알림 진입, 동기화/백업/복원/삭제 메뉴 |
-| `feature/spendingalert/PaymentAlertGuide.kt` | `dialog_payment_guide` (XML) | 기존 사용자 홈에서 상단 알림 켜기와 전면 알림 미리 보기·설정 안내 |
+| `feature/spendingalert/PaymentAlertGuide.kt` | `dialog_payment_guide`, `view_spending_trial_card` (XML) | 기존 사용자의 비교 안내와 홈 카드의 일회성 강조 조정 |
+| `feature/spendingalert/SpendingAlertTrialActivity.kt` | `SpendingAlertView`, `view_spending_examples` (XML) | 예시 3개 전환, 나중에 또는 전면 알림 켜기 |
 | `feature/spendingalert/SpendingAlertSettingsActivity.kt` | `SpendingSettingsPanel`, `SpendingAlertView` (XML) | 알림 대상·월 누적 정보·배경 설정과 미리 보기. 실제 알림 창만 누적에 포함된 거래 목록으로 이동 |
 | `feature/settings/ui/SettingsAppSection.kt` | `SettingsAppSection` | 앱 정보 메뉴 |
 | `feature/settings/ui/SettingsDialogs.kt` | `SettingsDialogs` | activeDialog 분기와 이벤트 연결 |

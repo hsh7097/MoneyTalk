@@ -21,6 +21,7 @@ status: draft
 | 월간 현황 | 항상 | 설정한 회계월 지출·수입 | 이전/다음 월 이동 | `MonthlyOverviewSection`, `FittedText`, `DateUtils.getCustomMonthPeriod()` |
 | 누적 그래프 | 기록이 있을 때 | 이전 회계월 대비 지출 차이와 실제 누적선 | 전월/평균/예산 선택, 날짜 탭·길게 눌러 이동 | `HomeTrendSection`, `HomeSpendingTrendInfo`, `CumulativeChartDataBuilder` |
 | 선택 날짜 누적 금액 | 활성 홈 페이지에서 유효한 차트 날짜를 선택했을 때, 차트 아래 | 실제 회계 시작일로 계산한 날짜/경과일, 표시 곡선의 원본 `Long` 누적 금액과 당월 표시 범위 안내 | 닫기로 선택 해제 | `CumulativeInspectionReadout`, `CumulativeChartInspection` |
+| 전면 소비 알림 체험 | 현재 회계월의 활성 페이지, 기존 결제 안내 완료, 전면 알림 미활성, 카드 미닫음 | 홈 복귀 시 실제 권한과 설정 재확인, 빈 홈에도 표시 | 예시 체험, 카드 닫기 | `PaymentAlertGuide`, `view_spending_trial_card` |
 | 카테고리 | 월 기록이 있을 때 | 통계 대상 상위 3개와 금액 | 전체 펼침·접기, 상세 | `CategoryExpenseSection` |
 | 고정지출 | 진행 월에 예상 또는 납부 내역이 있을 때 | 회계월 전체·납부 완료·남은 예상액, 예정일이 가까운 3건 | 납부·예상 내역과 근거, 이전 기간 비교, 거래 열기 | `RecurringExpenseForecastCard`, `RecurringPeriodSheet`, `RecurringPeriodDetails` |
 | 오늘 내역 | 현재 회계월에 기록이 있을 때 | 오늘 지출과 결제·수입 전체, 최근순 | 탭으로 상세, 길게 눌러 빠른 작업 | `HomeTransactionCard`, `TransactionQuickActionDialog` |
