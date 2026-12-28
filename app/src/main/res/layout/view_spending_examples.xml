@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RadioGroup xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rg_spending_examples"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal">
+
+    <RadioButton
+        android:id="@+id/rb_example_cafe"
+        style="@style/SpendingExampleChoice"
+        android:text="@string/spending_alert_demo_cup" />
+
+    <RadioButton
+        android:id="@+id/rb_example_delivery"
+        style="@style/SpendingExampleChoice"
+        android:layout_marginHorizontal="6dp"
+        android:text="@string/spending_alert_demo_scooter" />
+
+    <RadioButton
+        android:id="@+id/rb_example_shopping"
+        style="@style/SpendingExampleChoice"
+        android:text="@string/spending_alert_demo_shop" />
+</RadioGroup>

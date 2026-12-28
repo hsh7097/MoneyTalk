@@ -34,7 +34,7 @@
 
     <!-- 스플래시 화면 -->
     <string name="splash_logo_description">척척 가계부 로고</string>
-    <string name="splash_tagline">스마트한 가계부</string>
+    <string name="splash_tagline">결제할 때마다 이번 달 소비가 보여요</string>
 
     <!-- 채팅 화면 -->
     <string name="chat_subtitle_with_api">대화를 골라 이어서 질문할 수 있어요</string>

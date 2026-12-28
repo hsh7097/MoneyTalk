@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="payment_guide_intro_title">Get payment alerts</string>
-    <string name="payment_guide_intro_description">Choose your alerts in\nSettings › Data Management</string>
+    <string name="payment_guide_intro_description">See your monthly café spending\nwhen you pay for a coffee.</string>
+    <string name="payment_trial_open">Try full-screen spending alerts</string>
+    <string name="payment_trial_enable">Alert me from my next payment</string>
+    <string name="payment_trial_later">Later</string>
+    <string name="payment_trial_enabled">Full-screen alerts are on for new payments we detect.</string>
+    <string name="payment_trial_home">See monthly spending as you pay</string>
+    <string name="payment_trial_hint">Tap here to try café, delivery, and shopping examples. No permission needed.</string>
+    <string name="payment_trial_hide">Dismiss the full-screen alert preview card</string>
     <string name="payment_guide_intro_notification">✓  Instant payment and deposit notifications</string>
     <string name="payment_guide_intro_fullscreen">✓  Full-screen alerts with monthly counts and totals</string>
     <string name="payment_guide_intro_unlock">✓  Review payments after unlock or after a call</string>

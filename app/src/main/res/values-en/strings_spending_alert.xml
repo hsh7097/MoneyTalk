@@ -14,7 +14,7 @@
     <string name="spending_alert_listener_info">The app can also read payment notifications from financial apps. Battery restrictions may delay alerts.</string>
     <string name="spending_alert_listener_optional">SMS works on its own. After a long lock, alerts may wait until you reopen the app. Grant access to also read payment notifications from financial apps.</string>
     <string name="spending_alert_permission_title">Display over other apps?</string>
-    <string name="spending_alert_permission_body">The merchant, payment amount and selected monthly totals can appear over another app. Allow this app in system settings to turn alerts on. You can turn them off anytime.</string>
+    <string name="spending_alert_permission_body">The merchant, payment amount and selected monthly totals can appear over other apps.\n\nIf you see an app list, choose 척척 가계부 and allow display over other apps. You can turn this off anytime.</string>
     <string name="spending_alert_permission_go">Open settings</string>
     <string name="spending_alert_permission_missing">Alerts are off because permission to display over other apps is missing.</string>
     <string name="spending_alert_permission_fail">Unable to open overlay settings on this device.</string>

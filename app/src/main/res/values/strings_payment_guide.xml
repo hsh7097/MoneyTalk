@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="payment_guide_intro_title">결제할 때마다 알려드려요</string>
-    <string name="payment_guide_intro_description">설정 › 데이터 관리에서\n원하는 알림만 켜세요</string>
+    <string name="payment_guide_intro_description">커피 한 잔을 사면 이번 달 카페 지출이\n결제 화면에 어떻게 보일까요?</string>
+    <string name="payment_trial_open">전면 소비 알림 체험하기</string>
+    <string name="payment_trial_enable">다음 결제부터 알려줘요</string>
+    <string name="payment_trial_later">나중에</string>
+    <string name="payment_trial_enabled">전면 소비 알림을 켰어요. 새 결제를 인식하면 알려드려요.</string>
+    <string name="payment_trial_home">결제할 때 이번 달 소비도 한눈에</string>
+    <string name="payment_trial_hint">권한 없이 카페·배달·쇼핑 예시를 눌러 보세요.</string>
+    <string name="payment_trial_hide">전면 소비 알림 체험 카드 닫기</string>
     <string name="payment_guide_intro_notification">✓  상단 알림으로 결제·입금 바로 확인</string>
     <string name="payment_guide_intro_fullscreen">✓  전면 알림으로 이번 달 결제 횟수·금액 확인</string>
     <string name="payment_guide_intro_unlock">✓  잠금 해제나 통화 종료 후 결제 모아 보기</string>

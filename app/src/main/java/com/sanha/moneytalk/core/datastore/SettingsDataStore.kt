@@ -52,8 +52,10 @@ class SettingsDataStore @Inject constructor(
 
         // ===== 화면별 온보딩 (코치마크) =====
         const val PAYMENT_ALERT_GUIDE = "payment_alerts"
+        const val SPENDING_ALERT_HINT = "spending_alert_hint"
         private val SCREEN_ONBOARDING_KEYS = mapOf(
             PAYMENT_ALERT_GUIDE to booleanPreferencesKey("has_seen_payment_alerts_v1"),
+            SPENDING_ALERT_HINT to booleanPreferencesKey("has_seen_spending_alert_hint_v1"),
             "home" to booleanPreferencesKey("has_seen_home_onboarding_v1"),
             "history" to booleanPreferencesKey("has_seen_history_onboarding_v1"),
             "chat" to booleanPreferencesKey("has_seen_chat_onboarding_v1"),
@@ -358,6 +360,14 @@ class SettingsDataStore @Inject constructor(
     suspend fun setScreenOnboardingSeen(screenId: String) {
         val key = SCREEN_ONBOARDING_KEYS[screenId] ?: return
         context.dataStore.edit { it[key] = true }
+    }
+
+    /** 직접 체험하거나 안내를 확인한 뒤에는 다른 결제 안내를 연달아 표시하지 않는다. */
+    suspend fun markPaymentGuidanceSeen() {
+        context.dataStore.edit {
+            it[SCREEN_ONBOARDING_KEYS.getValue(PAYMENT_ALERT_GUIDE)] = true
+            it[SCREEN_ONBOARDING_KEYS.getValue(SPENDING_ALERT_HINT)] = true
+        }
     }
 
     /** 모든 화면 온보딩 리셋 (설정 > 가이드 초기화) */

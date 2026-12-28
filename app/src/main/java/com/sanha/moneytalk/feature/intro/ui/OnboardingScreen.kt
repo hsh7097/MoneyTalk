@@ -1,5 +1,6 @@
 package com.sanha.moneytalk.feature.intro.ui
 
+import android.widget.Button as ViewButton
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -9,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,15 +40,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.theme.OnPrimary
 import com.sanha.moneytalk.core.theme.Primary
 import com.sanha.moneytalk.core.util.toDpTextUnit
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertTrialActivity
 
 /**
  * 온보딩 인트로 화면.
@@ -217,10 +222,14 @@ private data class OnboardingPage(
 /** 온보딩 페이지 콘텐츠 (앱 로고 또는 이모지 + 제목 + 설명 + feature bullets) */
 @Composable
 private fun OnboardingPageContent(page: OnboardingPage) {
+    val context = LocalContext.current
+    val paymentPage = page.titleRes == R.string.payment_guide_intro_title
+    val openTrial = { SpendingAlertTrialActivity.open(context) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .then(if (paymentPage) Modifier.clickable(onClick = openTrial) else Modifier)
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -275,6 +284,17 @@ private fun OnboardingPageContent(page: OnboardingPage) {
                     lineHeight = 20.toDpTextUnit
                 )
             }
+        }
+        if (paymentPage) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                factory = { host ->
+                    ViewButton(host, null, 0, R.style.PaymentGuideAction).apply {
+                        setText(R.string.payment_trial_open)
+                        setOnClickListener { openTrial() }
+                    }
+                }
+            )
         }
     }
 }

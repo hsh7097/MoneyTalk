@@ -39,7 +39,6 @@ internal class PaymentAlertGuide private constructor(private val activity: MainA
 
     private fun show() {
         notification.setOnClickListener { enableNotification() }
-        fullscreen.setOnClickListener { SpendingAlertSettingsActivity.open(activity) }
         dialog.findViewById<Button>(R.id.btn_payment_guide_close).setOnClickListener { dialog.dismiss() }
         dialog.show()
         val metrics = activity.resources.displayMetrics
@@ -65,6 +64,12 @@ internal class PaymentAlertGuide private constructor(private val activity: MainA
             fullscreen.setText(
                 if (fullEnabled) R.string.payment_guide_fullscreen_on else R.string.payment_guide_fullscreen_open
             )
+            fullscreen.setOnClickListener {
+                if (fullEnabled) SpendingAlertSettingsActivity.open(activity) else {
+                    dialog.dismiss()
+                    SpendingAlertTrialActivity.open(activity)
+                }
+            }
         }
     }
 
@@ -99,19 +104,34 @@ internal class PaymentAlertGuide private constructor(private val activity: MainA
             (context as? MainActivity)?.intent?.removeExtra(EXTRA_OFFER)
         }
 
-        suspend fun offer(context: Context, main: MainViewModel) {
+        suspend fun showTrialCard(context: Context): Boolean {
+            val activity = context as? MainActivity ?: return false
+            val settings = activity.settingsDataStore
+            // 기존 사용자에게 비교 안내를 보여주는 실행에서는 카드를 함께 띄우지 않는다.
+            return settings.hasSeenScreenOnboardingFlow(SettingsDataStore.PAYMENT_ALERT_GUIDE).first() &&
+                !settings.spendingAlerts.isCardDismissed() &&
+                !(settings.spendingAlerts.read().enabled && Settings.canDrawOverlays(activity))
+        }
+
+        fun dismissTrialCard(context: Context) {
+            val activity = context as? MainActivity ?: return
+            defer(activity)
+            activity.lifecycleScope.launch { activity.settingsDataStore.spendingAlerts.dismissCard() }
+        }
+
+        suspend fun offer(context: Context, main: MainViewModel, highlightCard: () -> Boolean) {
             val activity = context as? MainActivity ?: return
             if (!activity.intent.getBooleanExtra(EXTRA_OFFER, false)) return
             val settings = activity.settingsDataStore
-            val key = SettingsDataStore.PAYMENT_ALERT_GUIDE
-            if (settings.hasSeenScreenOnboardingFlow(key).first()) {
+            val introduced = settings.hasSeenScreenOnboardingFlow(SettingsDataStore.PAYMENT_ALERT_GUIDE).first()
+            if (introduced && settings.hasSeenScreenOnboardingFlow(SettingsDataStore.SPENDING_ALERT_HINT).first()) {
                 defer(activity)
                 return
             }
             if (settings.isNotificationEnabled() && NotificationAccessHelper.canPostTransactions(activity) &&
                 settings.spendingAlerts.read().enabled && Settings.canDrawOverlays(activity)
             ) {
-                settings.setScreenOnboardingSeen(key)
+                settings.markPaymentGuidanceSeen()
                 defer(activity)
                 return
             }
@@ -121,10 +141,15 @@ internal class PaymentAlertGuide private constructor(private val activity: MainA
             if (activity.forceUpdateChecker.forceUpdateRequired.first() is ForceUpdateState.Required) return
             if (settings.spendingAlerts.waitingIds().isNotEmpty()) return
             activity.lifecycle.withResumed {
+                if (!activity.intent.getBooleanExtra(EXTRA_OFFER, false)) return@withResumed
                 if (activity.isFinishing || !activity.spendingAlerts.canShowGuide()) return@withResumed
+                if (introduced) {
+                    if (!highlightCard()) return@withResumed
+                } else {
+                    PaymentAlertGuide(activity).show()
+                }
                 defer(activity)
-                PaymentAlertGuide(activity).show()
-                activity.lifecycleScope.launch { settings.setScreenOnboardingSeen(key) }
+                activity.lifecycleScope.launch { settings.markPaymentGuidanceSeen() }
             }
         }
     }

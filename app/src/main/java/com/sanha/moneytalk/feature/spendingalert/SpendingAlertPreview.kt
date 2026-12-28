@@ -104,12 +104,21 @@ internal class SpendingAlertPreview(
     override fun onStart() {
         super.onStart()
         pending = scope.launch {
-            val art = withContext(Dispatchers.IO) { SpendingArtwork.load(context, sample.scene, options.animated) }
-            screen.bind(sample, art, preview = true, close = ::dismiss) { history ->
+            screen.bindPreview(sample, options, ::dismiss) { history ->
                 dismiss()
                 val hint = if (history == null) R.string.spending_alert_demo_bar_hint else R.string.spending_alert_history_demo
                 Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
             }
         }
     }
+}
+
+internal suspend fun SpendingAlertView.bindPreview(
+    sample: SpendingNotice,
+    options: SpendingAlertOptions,
+    close: () -> Unit,
+    open: (SpendingAlert?) -> Unit
+) {
+    val art = withContext(Dispatchers.IO) { SpendingArtwork.load(context, sample.scene, options.animated) }
+    bind(sample, art, preview = true, close = close, open = open)
 }

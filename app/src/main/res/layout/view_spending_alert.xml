@@ -144,6 +144,13 @@
                     android:textColor="@color/spending_muted"
                     android:textSize="14sp" />
 
+                <ViewStub
+                    android:id="@+id/stub_spending_examples"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:layout="@layout/view_spending_examples" />
+
                 <Button
                     android:id="@+id/btn_spending_history"
                     android:layout_width="wrap_content"

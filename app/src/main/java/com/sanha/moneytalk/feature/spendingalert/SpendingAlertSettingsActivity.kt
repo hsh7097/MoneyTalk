@@ -146,19 +146,7 @@ class SpendingAlertSettingsActivity : ComponentActivity() {
             update(options.copy(enabled = !options.enabled))
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.spending_alert_permission_title)
-            .setMessage(R.string.spending_alert_permission_body)
-            .setNegativeButton(R.string.common_cancel, null)
-            .setPositiveButton(R.string.spending_alert_permission_go) { _, _ ->
-                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                try {
-                    permission.launch(intent)
-                } catch (_: RuntimeException) {
-                    message(R.string.spending_alert_permission_fail)
-                }
-            }
-            .show()
+        requestSpendingOverlay { permission.launch(it) }
     }
 
     private fun chooseTargets() {
@@ -207,4 +195,20 @@ class SpendingAlertSettingsActivity : ComponentActivity() {
             context.startActivity(Intent(context, SpendingAlertSettingsActivity::class.java))
         }
     }
+}
+
+internal fun ComponentActivity.requestSpendingOverlay(launch: (Intent) -> Unit) {
+    AlertDialog.Builder(this)
+        .setTitle(R.string.spending_alert_permission_title)
+        .setMessage(R.string.spending_alert_permission_body)
+        .setNegativeButton(R.string.common_cancel, null)
+        .setPositiveButton(R.string.spending_alert_permission_go) { _, _ ->
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            try {
+                launch(intent)
+            } catch (_: RuntimeException) {
+                Toast.makeText(this, R.string.spending_alert_permission_fail, Toast.LENGTH_SHORT).show()
+            }
+        }
+        .show()
 }

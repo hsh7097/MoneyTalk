@@ -14,7 +14,7 @@
     <string name="spending_alert_listener_info">금융앱 결제 알림도 읽어요. 절전 설정에 따라 늦게 표시될 수 있어요.</string>
     <string name="spending_alert_listener_optional">문자만으로도 쓸 수 있어요. 오래 잠가 두면 다음 앱 실행 때 표시될 수 있어요. 알림 접근을 허용하면 금융앱 결제 알림도 읽어요.</string>
     <string name="spending_alert_permission_title">다른 앱 위에 표시할까요?</string>
-    <string name="spending_alert_permission_body">가게명과 결제 금액, 선택한 월별 누적 정보가 다른 앱 위에 보일 수 있어요. 설정에서 척척 가계부를 허용하면 전면 알림이 켜져요. 원할 때 언제든 끌 수 있어요.</string>
+    <string name="spending_alert_permission_body">가게명과 결제 금액, 선택한 월별 누적 정보가 다른 앱 위에 보일 수 있어요.\n\n앱 목록이 나오면 ‘척척 가계부’를 선택하고 ‘다른 앱 위에 표시’를 허용해 주세요. 언제든 설정에서 끌 수 있어요.</string>
     <string name="spending_alert_permission_go">설정 열기</string>
     <string name="spending_alert_permission_missing">다른 앱 위에 표시가 허용되지 않아 전면 알림이 꺼져 있어요.</string>
     <string name="spending_alert_permission_fail">이 기기에서 다른 앱 위에 표시 설정을 열 수 없어요.</string>

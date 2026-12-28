@@ -24,10 +24,12 @@ import com.sanha.moneytalk.feature.home.recurring.FixedReviewState
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +59,7 @@ import com.sanha.moneytalk.feature.home.ui.coachmark.homeCoachMarkSteps
 import com.sanha.moneytalk.feature.home.ui.theme.HomeTheme
 import com.sanha.moneytalk.feature.transactionedit.ui.TransactionEditActivity
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,7 +138,13 @@ fun HomeScreen(
     val coachMarkState = remember { CoachMarkState() }
     val allHomeSteps = remember { homeCoachMarkSteps() }
     val hasSeenHomeOnboarding by viewModel.hasSeenScreenOnboardingFlow("home")
-        .collectAsStateWithLifecycle(initialValue = true)
+        .collectAsStateWithLifecycle(initialValue = null)
+    var showTrial by remember(context) { mutableStateOf<Boolean?>(null) }
+    var highlightTrial by remember(context) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        highlightTrial = false
+        coroutineScope.launch { showTrial = PaymentAlertGuide.showTrialCard(context) }
+    }
 
     // 현재 페이지 데이터 로딩 완료 + 데이터 존재 시 코치마크 표시
     val currentMonthKey = MonthKey(uiState.selectedYear, uiState.selectedMonth)
@@ -145,9 +154,12 @@ fun HomeScreen(
         (currentPageData?.monthlyIncome ?: 0L) > 0
 
     val showingClassifyDialog = uiState.showClassifyDialog || uiState.isClassifying
-    LaunchedEffect(hasSeenHomeOnboarding, isCurrentPageLoading, hasData, showingClassifyDialog) {
-        if (isCurrentPageLoading || showingClassifyDialog) return@LaunchedEffect
-        if (!hasSeenHomeOnboarding && hasData) {
+    LaunchedEffect(hasSeenHomeOnboarding, isCurrentPageLoading, hasData, showingClassifyDialog, showTrial) {
+        if (hasSeenHomeOnboarding == null || showTrial == null || isCurrentPageLoading || showingClassifyDialog) {
+            return@LaunchedEffect
+        }
+        if (hasSeenHomeOnboarding == false && hasData) {
+            highlightTrial = false
             PaymentAlertGuide.defer(context)
             delay(1000) // 레이아웃 안정화 + 화면 인지 여유
             val visibleSteps = allHomeSteps.filter { it.targetKey in coachMarkRegistry.targets }
@@ -155,7 +167,15 @@ fun HomeScreen(
                 coachMarkState.show(visibleSteps)
             }
         } else {
-            PaymentAlertGuide.offer(context, mainViewModel)
+            // 작은 화면에서 그래프 아래의 카드가 처음 스크롤되어 들어올 때까지 기다린다.
+            if (showTrial == true) {
+                snapshotFlow { coachMarkRegistry.targets["home_spending_trial"]?.isEmpty == false }.first { it }
+            }
+            PaymentAlertGuide.offer(context, mainViewModel) {
+                val bounds = coachMarkRegistry.targets["home_spending_trial"]
+                highlightTrial = showTrial == true && bounds != null && !bounds.isEmpty
+                highlightTrial
+            }
         }
     }
 
@@ -254,6 +274,13 @@ fun HomeScreen(
                 onForecastTransactionClick = { TransactionEditActivity.open(context, expenseId = it) },
                 fixedState = fixedState,
                 onFixedReview = viewModel::reviewFixed,
+                highlightTrial = highlightTrial,
+                onDismissTrial = if (showTrial == true) {
+                    {
+                        showTrial = false
+                        PaymentAlertGuide.dismissTrialCard(context)
+                    }
+                } else null,
                 coachMarkRegistry = coachMarkRegistry,
                 isCurrentPage = page == pagerState.currentPage,
                 coroutineScope = coroutineScope

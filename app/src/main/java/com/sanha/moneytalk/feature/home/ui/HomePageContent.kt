@@ -1,5 +1,6 @@
 package com.sanha.moneytalk.feature.home.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +26,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.isVisible
 import com.sanha.moneytalk.R
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
@@ -44,6 +47,8 @@ import com.sanha.moneytalk.feature.home.ui.component.HomeTransactionCard
 import com.sanha.moneytalk.feature.home.ui.component.HomeTrendSection
 import com.sanha.moneytalk.feature.home.ui.component.MonthlyOverviewSection
 import com.sanha.moneytalk.feature.home.ui.model.HomeSpendingTrendInfo
+import com.sanha.moneytalk.feature.spendingalert.PaymentAlertGuide
+import com.sanha.moneytalk.feature.spendingalert.SpendingAlertTrialActivity
 import com.sanha.moneytalk.feature.transactionactions.model.TransactionTarget
 import java.text.NumberFormat
 import java.time.Instant
@@ -81,7 +86,9 @@ fun HomePageContent(
     onTransactionLongClick: ((TransactionTarget) -> Unit)? = null,
     onForecastTransactionClick: (Long) -> Unit = {},
     fixedState: FixedReviewState? = null,
-    onFixedReview: (FixedReviewAction) -> Unit = {}
+    onFixedReview: (FixedReviewAction) -> Unit = {},
+    highlightTrial: Boolean = false,
+    onDismissTrial: (() -> Unit)? = null
 ) {
     val listState = rememberLazyListState()
 
@@ -175,6 +182,25 @@ fun HomePageContent(
                             }
                         }
                     }
+                }
+            }
+            if (isCurrentMonth && isCurrentPage && onDismissTrial != null && coachMarkRegistry != null) {
+                item(key = "home_spending_trial") {
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().onboardingTarget("home_spending_trial", coachMarkRegistry),
+                        factory = { context ->
+                            View.inflate(context, R.layout.view_spending_trial_card, null).apply {
+                                setOnClickListener {
+                                    PaymentAlertGuide.defer(context)
+                                    SpendingAlertTrialActivity.open(context)
+                                }
+                            }
+                        },
+                        update = { card ->
+                            card.findViewById<View>(R.id.tv_trial_hint).isVisible = highlightTrial
+                            card.findViewById<View>(R.id.btn_trial_hide).setOnClickListener { onDismissTrial() }
+                        }
+                    )
                 }
             }
             if (!hasNoData) item {

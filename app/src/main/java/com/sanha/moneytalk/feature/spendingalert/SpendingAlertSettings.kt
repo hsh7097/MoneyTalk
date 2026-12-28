@@ -20,6 +20,18 @@ class SpendingAlertSettings internal constructor(private val store: DataStore<Pr
     private val animated = booleanPreferencesKey("spending_alert_animated")
     private val metrics = stringPreferencesKey("spending_alert_metrics")
     private val waiting = stringSetPreferencesKey("spending_alert_waiting_expenses")
+    private val cardDismissed = booleanPreferencesKey("spending_alert_card_dismissed")
+
+    internal suspend fun isCardDismissed() = store.data.first()[cardDismissed] == true
+
+    internal suspend fun dismissCard() {
+        store.edit { it[cardDismissed] = true }
+    }
+
+    /** 체험에서 켤 때는 기존 필터, 표시 방식과 대기 중인 결제를 그대로 둔다. */
+    internal suspend fun enableFromTrial() {
+        store.edit { it[enabled] = true }
+    }
 
     internal suspend fun waitingIds(): Set<Long> =
         store.data.first()[waiting].orEmpty().mapNotNull(String::toLongOrNull).toSet()

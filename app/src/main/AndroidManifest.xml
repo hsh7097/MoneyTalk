@@ -152,6 +152,11 @@
             android:theme="@style/Theme.MoneyTalk.SpendingAlert" />
 
         <activity
+            android:name=".feature.spendingalert.SpendingAlertTrialActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MoneyTalk.Intro" />
+
+        <activity
             android:name=".feature.spendingalert.SpendingAlertSettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.MoneyTalk"

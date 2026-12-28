@@ -33,7 +33,7 @@
 
     <!-- Splash Screen -->
     <string name="splash_logo_description">척척 가계부 Logo</string>
-    <string name="splash_tagline">Smart Money Manager</string>
+    <string name="splash_tagline">See monthly spending with each payment</string>
 
     <!-- Onboarding -->
     <string name="onboarding_title_1">Auto Expense Tracking via SMS</string>
