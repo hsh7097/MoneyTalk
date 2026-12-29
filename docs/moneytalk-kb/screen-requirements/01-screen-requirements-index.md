@@ -19,6 +19,7 @@ status: draft
 | Splash | 기존 시간 동안 결제 시 이번 달 소비 확인 가치 전달, 강제 업데이트/설정 cache 처리 | [onboarding](../onboarding/README.md) |
 | Onboarding | 앱 가치 설명, 결제 알림 소개에서 권한 없는 예시 체험, 선택 시에만 전면 표시 허용 안내, 기존 SMS/알림 권한 흐름 유지 | [onboarding](../onboarding/README.md) |
 | Permission | SMS 권한, 알림 접근 권한, 거부/재시도 처리 | [onboarding](../onboarding/README.md), [notification-ingestion](../notification-ingestion/README.md) |
+| 자동 분류 선택 | Play 신규·기존 미선택자에게 루나를 먼저 제안한다. 별도 동의 후 활성화하며 Gemini 선택과 철회도 보존한다. | [onboarding](../onboarding/README.md), [분류](../category-classification/06-classification-tiers.md) |
 
 ## 하단 탭 4개
 

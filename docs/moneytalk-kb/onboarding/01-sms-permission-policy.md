@@ -4,13 +4,13 @@ title: SMS Permission Policy
 description: MoneyTalk의 SMS 권한 요청 사유, 데이터 처리 고지, Play Console 릴리스 게이트를 정리한다.
 tags: [moneytalk, onboarding, sms, permission, play-console]
 resource: app/src/main/java/com/sanha/moneytalk/feature/intro/ui/PermissionScreen.kt
-timestamp: 2026-07-11T00:00:00+09:00
+timestamp: 2026-12-29T00:00:00+09:00
 status: draft
 ---
 
 # 01 SMS Permission Policy
 
-> 기준: 2026-07-11 현재 SMS 권한 선언, Intro permission screen, 외부 AI 전송 최소화, privacy disclosure 확인
+> 2026-12-29 기준. 1.2.1 출시 후보의 문자 진단과 Play 자동 분류 동의를 반영했다.
 
 MoneyTalk는 SMS 기반 자동 가계부 생성을 핵심 기능으로 제공하기 때문에 `READ_SMS`, `RECEIVE_SMS` 권한을 요청한다.
 권한 요청 UI, 개인정보 고지, Play Console 선언, Data safety 내용은 실제 데이터 흐름과 항상 맞아야 한다.
@@ -43,9 +43,20 @@ SMS 접근이 없으면 사용자는 카드 결제, 은행 입금, 이체 내역
 사용자가 선택한 Google Drive 백업에는 거래 원문, 발신번호, 메모가 포함될 수 있다. 기기 장부와 별도로 설정에서 백업별로 삭제한다.
 로컬 파싱이 실패한 금융 SMS는 자동 기록을 위해 정해진 패턴을 가린 본문 전체를 Gemini API로 보낼 수 있다. 본문에 거래처명, 금액과 날짜가 남을 수 있다.
 전송 전 `SmsSensitiveDataSanitizer`가 사용자명과 계좌/카드 식별정보를 가능한 제거하거나 최소화한다.
-release·personal에서는 `SmsRuleCounters`가 RTDB `/sms_origin/aggregate_v3`에 고정 금융사·처리 단계별 건수만 기록한다. 진단에는 문자 원문, 가린 일부, 발신번호, 추출 필드, 식별자와 거래 정보를 보내지 않는다. debug에서는 진단 건수도 전송하지 않는다. 기기 내 거래 저장, 원격 규칙 읽기, AI 요청, 앱 오류 진단은 각 용도에 따라 별도로 안내한다. 구버전 앱과 과거 RTDB 자료의 범위는 [진단 정책](../sms-pipeline/06-rule-json-guide.md)을 본다.
+### 문자 인식 규칙 진단
 
-Play 사용자는 SMS 권한과 별개로 설정 → 카테고리 관리 → OpenAI로 자동 분류에서 동의하거나 철회한다. 처음 설치하거나 이 기능이 추가된 버전으로 업데이트하면 기본값은 꺼짐이다. 동의하지 않으면 기존 Gemini 분류를 사용할 수 있다. 동의하면 `classifyMoneyTalkPlay`를 통해 미분류 거래 정보와 카테고리 목록을 분류 모델에, 기존·신규 거래에서 선별한 가게명을 임베딩 모델에 전달할 수 있다. 서버가 일일 한도 관리에 사용하는 기능별 호출 건수와 문자 수신·파싱 진단을 구분한다.
+release·personal의 `SmsRuleCounters`는 Firebase RTDB에 다음 누계를 각각 1씩 증가시키도록 요청한다. debug에서는 두 경로 모두 전송하지 않는다.
+
+- `/sms_origin/aggregate_v3`는 기존 금융사·처리 결과별 누계다. 규칙 없음, 불일치, 단건·그룹 학습 횟수를 센다.
+- `/sms_origin/failure_v1`은 규칙이 없거나 맞지 않은 경우(`no_rule`, `local_miss`) 중 정해진 금융사 대표번호와 거래 문맥을 확인한 금융 문자만 대상으로 한다. 금융사·처리 결과에 실패 단계·사유와 문자 형식 코드를 더해 건수를 센다. 기기에서 `SmsRuleFailure`와 `SmsRuleShape`의 고정 항목만 선택하고 판별할 수 없는 항목은 미분류로 둔다. 예를 들어 `a_t_w`는 승인·결제 → 시각 → 원화 금액 순서다. 진단 예시는 이 형식에 가상 값을 넣어 만든다. 세부 건수는 기존 누계의 일부이므로 두 값을 합산하지 않는다.
+
+진단 경로와 값에 원문·가린 일부, 임의 문자열, 개별 문자 서식·길이·해시, 발신번호, 실제 거래 값, 식별자나 비금융 메시지 내용을 넣지 않는다. 기기 내 거래 저장, 원격 규칙 읽기, AI 요청, 앱 오류 진단은 각 용도에 따라 별도로 안내한다. 구버전 앱과 과거 RTDB 자료의 범위는 [진단 정책](../sms-pipeline/06-rule-json-guide.md)을 본다.
+
+### Play 자동 분류 동의
+
+Play에서 분류 방식을 고른 기록이 없으면 설치·업데이트 후 첫 실행 시 Luna High를 기본 선택지로 추천한다. SMS 권한과 별개로 사용자가 동의한 경우에만 OpenAI 분류를 켠다. 창을 닫아도 동의한 것으로 처리하지 않는다. 이미 저장된 동의, Gemini 선택과 동의 철회를 유지한다. 동의하지 않으면 기존 Gemini 분류를 사용할 수 있다. 설정 → 카테고리 관리 → OpenAI로 자동 분류에서 언제든 동의하거나 철회할 수 있다.
+
+동의하면 `classifyMoneyTalkPlay`를 통해 미분류 거래 정보와 카테고리 목록을 분류 모델에, 기존·신규 거래에서 선별한 가게명을 임베딩 모델에 전달할 수 있다. 문자 분석과 재무 상담은 계속 Gemini를 사용한다. 서버가 일일 한도 관리에 사용하는 기능별 호출 건수와 문자 수신·파싱 진단을 구분한다.
 
 ## 앱 내 고지 표면
 
@@ -67,7 +78,7 @@ Play 사용자는 SMS 권한과 별개로 설정 → 카테고리 관리 → Ope
 3. 앱 내 권한 고지와 개인정보 처리방침이 실제 데이터 흐름과 일치한다.
 4. Data safety에 SMS 접근, 로컬 저장, AI 처리, Google Drive 백업, Firebase/AdMob 사용, 사용자 삭제 제어를 반영한다.
 5. 새 SMS 처리 경로가 추가되면 [../sms-parsing/README.md](../sms-parsing/README.md), [../sms-pipeline/README.md](../sms-pipeline/README.md), [../notification-ingestion/README.md](../notification-ingestion/README.md)의 데이터 흐름도 함께 확인한다.
-6. 문자 진단에는 고정 금융사·단계별 건수만 전송하는지, 원문 SMS가 release warning/error 로그에 남지 않는지 확인한다.
+6. 문자 진단의 두 경로에서 정해진 분류별 건수만 전송하는지, debug 전송은 차단되는지, 원문 SMS가 release warning/error 로그에 남지 않는지 확인한다.
 
 ## 수정 시 주의
 

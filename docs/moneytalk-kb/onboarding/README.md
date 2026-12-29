@@ -57,5 +57,6 @@ Onboarding은 앱 최초 진입, 소개 화면, SMS 권한 안내, Splash 화면
 
 - 시스템 권한 요청은 Activity 경계에서 처리한다.
 - `PermissionScreen`은 작은 화면에서도 SMS 접근 설명과 선택 버튼까지 스크롤할 수 있다. SMS 권한 설명 확인이나 온보딩 완료는 OpenAI 동의 상태를 변경하지 않는다. Play 사용자는 [카테고리 관리](../settings/package-reference/05-menu-map.md)에서 별도로 동의하거나 철회할 수 있다.
+- Play에서 선택 이력이 없는 경우에만 강제 업데이트 검사 후 홈 진입 전에 `LunaClassificationOffer`가 루나를 먼저 제안한다. ‘동의하고 루나 사용’을 누르면 첫 분류 전 동의를 저장한다. ‘Gemini 사용’과 기존 동의·철회 기록은 재시작 후에도 유지한다. 뒤로 가기는 선택을 저장하지 않으며 OpenAI 전송을 허용하지 않는다. 개인용과 디버그에서는 안내를 띄우지 않는다.
 - 화면별 기능 코치마크는 이 도메인이 아니라 `coachmark` 기능 KB와 각 화면 KB에서 관리한다.
 - SMS 권한 고지와 Play Console 선언은 [01-sms-permission-policy.md](01-sms-permission-policy.md)를 기준으로 실제 데이터 흐름과 동기화한다.

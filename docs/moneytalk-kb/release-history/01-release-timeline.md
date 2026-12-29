@@ -16,6 +16,7 @@ status: draft
 
 | 변화 | 의미 | 관련 KB |
 |---|---|---|
+| 1.2.1 (26) 배포 후보 | 1.2.0(25) 이후 결제 알림 체험, 더치페이 내 몫 반영과 일괄 편집, 고정지출 현황, 문자 인식과 고정 형식별 실패 건수, 루나 선택 안내를 추가했다. DB v11 → v12. 기존 환불 행은 보존하고 원결제에서 자동 차감하지 않는다. | [원장](../finance-data/README.md), [알림](../notification-display/01-feature-flow.md), [진단](../sms-pipeline/06-rule-json-guide.md), [분류](../category-classification/06-classification-tiers.md) |
 | 1.1.0 (24) 배포 후보 | 카카오뱅크·국민은행 수집 및 취소 판정, 누락 확인과 환불 연결, 이체 쌍 확인과 해제, 홈·가계부·분석 개선. DB v8 → v9 → v10. 스토어 게시 여부와 분리한다. | [수집](../sms-parsing/06-ingestion-contract.md), [거래·집계](../finance-data/README.md), [화면](../screen-requirements/01-screen-requirements-index.md) |
 
 ## 2026-07

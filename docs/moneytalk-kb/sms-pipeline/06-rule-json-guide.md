@@ -26,7 +26,7 @@ status: draft
 - KB국민체크 해외승인의 USD·JPY·EUR 표기는 상호와 시각을 찾는 데 쓴다. 별도의 확정 원화가 필요하다. 외화 값, 원화 예상액, 누적 금액으로 거래액을 만들지 않는다.
 - Fast Path 룰은 결제 계열만 다룬다.
 - 수입 SMS는 asset regex 룰이 아니라 `SmsIncomeFilter -> SmsIncomeParser` 경로로 처리한다.
-- 취소/환불 SMS도 수입 분기에서 처리한다. `cancel` asset 룰은 과거 호환 데이터일 뿐 Fast Path 실행 대상이 아니다.
+- 취소·환불 처리 통지는 건너뛴다. `cancel` asset 룰은 과거 호환 데이터일 뿐 Fast Path 실행 대상이 아니다.
 - 정규식이 표본과 일치하는 것과 실제 런타임에서 해당 룰에 도달하는 것은 별도로 검증한다.
 
 ### 거래처와 금액 검증
@@ -48,7 +48,7 @@ sms_rules_v1.json asset load
 ```
 
 RTDB overlay에서 동일 key가 있으면 RTDB 룰이 asset 룰을 덮어쓴다.
-`income`, `cancel` 타입 룰은 새로 추가하지 않는다. 기존 asset/DB에 남은 `cancel` 룰은 `SmsRegexRuleMatcher` 허용 타입 필터에서 제외되며, 취소 본문은 그보다 앞선 `SmsIncomeFilter`와 `AppNotificationTypeClassifier`에서 `INCOME`으로 분기된다.
+`income`, `cancel` 타입 룰은 새로 추가하지 않는다. 기존 asset/DB에 남은 `cancel` 룰은 `SmsRegexRuleMatcher` 허용 타입 필터에서 제외되며, 취소 처리 통지는 그보다 앞선 `SmsIncomeFilter`와 `AppNotificationTypeClassifier`에서 `SKIP`으로 분기된다.
 
 주의: MoneyTalk에는 RTDB regex 경로가 두 갈래 있다.
 기본 규칙은 `SmsRegexRuleDao.insertMissing`으로 없는 키만 추가한다. 앱 재시작으로 원격 비활성 처리와 기기 매칭 횟수를 덮어쓰지 않는다. 규칙 본문을 바꿀 때는 새 fingerprint를 사용한다. `mergeRemote`는 이전 버전의 덮어쓰기를 막고 같은 정규식의 매칭·실패 횟수와 마지막 성공 시각을 유지한다. 원격 갱신 실패는 다음 시도까지 로컬 경로를 그대로 둔다.
@@ -129,14 +129,48 @@ asset 초기값은 위 범위에서 시작한다.
 
 카카오뱅크와 국민은행·국민카드 대표번호는 `SmsFilter.bankSender`를 통해 국가코드 표기를 해석한다. 국민은행의 15889999·15999999에는 별도 활성 규칙과 로컬 패턴이 없고 `[KB]` 계좌 헤더까지 확인된 경우에만 16449999의 규칙을 대조한다. 거래 원문과 발신번호, 기존 ID는 그대로 유지한다.
 
-2026-12-16 작업본의 `SmsRuleCounters`는 release·personal에서 RTDB `/sms_origin/aggregate_v3/{bank}/{event}`의 누계만 `ServerValue.increment(1L)`로 원자적으로 증가시킨다. debug이거나 데이터베이스가 없으면 전송하지 않는다. 경로는 다음 고정값으로만 구성한다.
+`SmsRuleCounters`는 release·personal에서 RTDB `/sms_origin/aggregate_v3/{bank}/{event}`의 기존 16개 누계를 유지한다. 각 쓰기는 `ServerValue.increment(1L)` 한 번이다. debug이거나 데이터베이스가 없으면 전송하지 않는다. 누락 확인 등 읽기 전용 미리 보기도 집계하지 않는다.
 
 | 구분 | 허용값 |
 |---|---|
 | `bank` | `kakao`, `kb_bank`, `kb_card`, `other` |
 | `event` | `no_rule`, `local_miss`, `learned_single`, `learned_group` |
 
-문자 진단의 경로나 값에 원문, 마스킹한 일부, 발신번호, 추출 필드, 거래 정보, 템플릿, 본문 해시나 식별자를 넣지 않는다. 이 건수는 처리 단계별 발생 횟수로 거래 건수나 사용자 수를 의미하지 않는다. 원격 파싱 룰 읽기, 기기 내 거래 저장, [AI 요청과 사용량 집계](../onboarding/01-sms-permission-policy.md)는 별도 경로다.
+### 1.2.1 실패 유형별 집계
+
+Fast Path가 결제 후보에 적용할 규칙을 찾지 못하거나 매칭에 실패하면 마지막 실패 원인을 사용한다. `SmsRuleShape`에 명시된 금융사 대표번호에서 온 문자 중 사전 필터를 통과하고 승인·결제·출금·인출과 금액 단서가 있는 경우만 `/sms_origin/failure_v1/{bank}/{event}/{stage}/{reason}/{shape}`에 1을 더한다. 앱 알림, 임의 발신자, 비거래 안내에는 형식 집계가 없다. 원격 규칙을 추가해도 진단 대상 번호는 늘지 않는다.
+
+기존 누계와 세부 누계는 독립적으로 갱신한다. 세부 누계가 거절돼도 기존 숫자 노드를 덮어쓰지 않는다. 세부 누계는 기존 누계의 일부이므로 둘을 합산하지 않는다. 한 문자를 다시 처리할 때도 건수가 늘 수 있다. 이 수치만으로 최종 미저장 건수, 사용자 수, 파싱 성공률을 알 수 없다.
+
+| 이벤트 | 단계 | 허용 사유 |
+|---|---|---|
+| `no_rule` | `fast_path_rule_lookup` | `no_active_rule` |
+| `local_miss` | `fast_path_regex_compile` | `invalid_regex` |
+| `local_miss` | `fast_path_regex` | `no_regex_match`, `amount_extract_failed`, `amount_not_confirmed`, `store_extract_failed` |
+| `local_miss` | `fast_path_local_template` | `local_template_mismatch` |
+| `local_miss` | `fast_path_local_regex_compile` | `local_regex_compile_failed` |
+| `local_miss` | `fast_path_local_regex` | `local_no_regex_match`, `local_amount_extract_failed`, `local_amount_not_confirmed`, `local_store_extract_failed` |
+| `local_miss` | `unknown` | `unknown` (목록에 없는 단계·사유 조합) |
+
+### 형식 기호로 합성 예시 만들기
+
+아래 문구는 모두 가상 예시다. 단계와 사유는 어느 검사에서 실패했는지, 형식은 일부 표지의 상대 순서만 나타낸다. `a`는 승인·결제, `d`는 출금·인출, `t`는 시각, `w`는 원 단위 금액, `n`은 원 표시 없는 숫자, `b`는 잔액·잔고 표지다. 앱은 아래 형식 중 하나만 고른다.
+
+| 형식 | 합성 예시 |
+|---|---|
+| `a_t_w` | 가상카드 승인 09:30 1,200원 가상가게 |
+| `a_w_t` | 가상카드 승인 1,200원 09:30 가상가게 |
+| `a_w` | 가상카드 승인 1,200원 가상가게 일시불 |
+| `w_a` | 가상카드 1,200원 승인 가상가게 일시불 |
+| `d_w_b` | 가상은행 출금 1,200원 가상가게 잔액 8,800원 |
+| `d_n_b` | 가상은행 가상가게 / 출금 / 1,200 / 잔액 8,800원 (슬래시는 줄바꿈) |
+| `d_w` | 가상은행 09:30 출금 1,200원 가상가게 |
+| `w_d` | 가상은행 09:30 1,200원 출금 가상가게 |
+| `unknown` | 미분류. 형식을 추정하지 않는다. |
+
+예를 들어 `fast_path_regex/store_extract_failed/a_w_t`가 많으면 표의 가상 문구에서 상호 위치나 구분자를 바꿔 로컬 테스트를 만든다. 집계만으로 해당 상호나 정확한 문구, 실패 원문을 복원하거나 새 규칙을 확정할 수 없다. `SmsRuleCountersTest`는 고정 경로 468개와 합성 예시를, `SmsRegexRuleMatcherAssetIntegrationTest`는 실제 매처의 기존 누계와 세부 누계 분리를 검사한다.
+
+문자 진단의 경로나 값에 원문, 마스킹한 일부, 임의 문자열, 발신번호, 추출 필드, 실제 거래 정보, 문자별 템플릿, 길이, 본문 해시나 식별자를 넣지 않는다. 원격 파싱 룰 읽기, 기기 내 거래 저장, [AI 요청과 사용량 집계](../onboarding/01-sms-permission-policy.md)는 별도 경로다.
 
 새 건수 집계는 과거 RTDB 문자 표본을 수정하거나 삭제하지 않는다. 구버전 앱의 동작과 과거 자료의 보관·정리는 별도 운영 검토 대상이다. 과거 export를 분석할 때 `scripts/sms_origin_rule_audit.py`의 기본 출력만 사용하고 원문과 사용자 식별정보를 저장소에 복사하지 않는다.
 
