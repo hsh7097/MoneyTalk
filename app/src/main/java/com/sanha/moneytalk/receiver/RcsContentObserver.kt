@@ -142,9 +142,10 @@ class RcsContentObserver @Inject constructor(
             return CandidateOutcome()
         }
 
+        var rawBody = candidate.rawBody
         val body = ProviderBodyReader.read(BODY_RETRY_DELAYS) {
-            val latestRawBody = getRcsRawBody(contentResolver, candidate.rcsId)
-            smsReaderV2.extractRcsText(latestRawBody ?: candidate.rawBody)
+            rawBody = getRcsRawBody(contentResolver, candidate.rcsId) ?: candidate.rawBody
+            smsReaderV2.extractRcsText(rawBody)
         }
         if (body.isNullOrBlank()) {
             processedRcsIds.remove(candidate.rcsId)
@@ -171,6 +172,8 @@ class RcsContentObserver @Inject constructor(
         )
 
         return try {
+            val previous = smsReaderV2.previousRcsId(candidate.address, rawBody, body, candidate.timestampMillis)
+            if (previous != null && instantProcessor.alreadyHandled(previous)) return CandidateOutcome()
             when (val result = instantProcessor.processAndSave(
                 candidate.address,
                 body,

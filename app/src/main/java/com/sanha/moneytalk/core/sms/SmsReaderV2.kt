@@ -59,6 +59,7 @@ class SmsReaderV2 @Inject constructor(
 
         /** RCS JSON에서 텍스트를 찾을 키 목록 */
         private val TEXT_KEYS = listOf("text", "description", "body", "content", "message", "msg")
+        private val LEGACY_TEXT_KEYS = listOf("text", "description", "body", "title", "content", "message", "msg")
         private val CONTROL_KEYS = setOf("button", "buttons", "action", "actions", "suggestions", "suggestedActions")
         private val TRANSACTION_WORD = Regex("""승인|출금|입금|결제|취소|환불|송금|인출""")
         private val IMPORTANT_TITLE = Regex("""거절|실패|취소|환불|보류|예정|인증번호|광고|한도\s*초과|잔액\s*부족""")
@@ -607,7 +608,8 @@ class SmsReaderV2 @Inject constructor(
                             id = generateSmsId(address, body, date),
                             body = body,
                             address = address,
-                            date = date
+                            date = date,
+                            previousRcsId = previousRcsId(address, rawBody, body, date)
                         )
                     )
                 }
@@ -644,6 +646,36 @@ class SmsReaderV2 @Inject constructor(
         } catch (e: Exception) {
             rawBody
         }
+    }
+
+    /** 1.2.0의 본문 선택 순서는 기존 저장·삭제 키를 확인할 때만 재현한다. */
+    internal fun previousRcsId(address: String, rawBody: String, body: String, date: Long): String? {
+        if (!rawBody.trimStart().startsWith("{") || rawBody == body) return null
+        val json = runCatching { JsonParser.parseString(rawBody).asJsonObject }.getOrNull() ?: return null
+        val previous = LEGACY_TEXT_KEYS.firstNotNullOfOrNull { key ->
+            json.get(key).asStringOrBlank().takeIf { it.isNotBlank() && !it.startsWith("{") }
+        } ?: legacyCardText(json, 0) ?: run {
+            val texts = mutableListOf<String>()
+            json.get("layout").asJsonObjectFromRcsValue()?.let { extractTextsFromLayout(it, texts, legacy = true) }
+            if (texts.isEmpty()) rawBody else texts.joinToString("\n")
+        }
+        return if (previous.hashCode() == body.hashCode()) null else SmsInput.key(address, previous, date)
+    }
+
+    private fun legacyCardText(json: JsonObject, depth: Int): String? {
+        if (depth > 5) return null
+        for (key in LEGACY_TEXT_KEYS) {
+            val raw = json.get(key) ?: continue
+            val text = raw.asStringOrBlank()
+            if (text.isNotBlank() && !text.startsWith("{")) return text
+            raw.asJsonObjectFromRcsValue()?.let { child ->
+                legacyCardText(child, depth + 1)?.let { return it }
+            }
+        }
+        for ((_, child) in json.entrySet()) {
+            if (child.isJsonObject) legacyCardText(child.asJsonObject, depth + 1)?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -695,9 +727,11 @@ class SmsReaderV2 @Inject constructor(
     /**
      * RCS layout JSON에서 모든 TextView의 text 값을 재귀적으로 추출
      */
-    private fun extractTextsFromLayout(json: JsonObject, texts: MutableList<String>, depth: Int = 0) {
+    private fun extractTextsFromLayout(
+        json: JsonObject, texts: MutableList<String>, depth: Int = 0, legacy: Boolean = false
+    ) {
         val widget = json.get("widget").asStringOrBlank()
-        if (depth > 12 || widget.endsWith("Button") || json.has("action")) return
+        if (depth > 12 || (!legacy && (widget.endsWith("Button") || json.has("action")))) return
         if (widget == "TextView") {
             val text = json.get("text").asStringOrBlank()
             if (text.isNotBlank()) {
@@ -708,7 +742,7 @@ class SmsReaderV2 @Inject constructor(
         val children = json.get("children")
         if (children != null && children.isJsonArray) {
             for (child in children.asJsonArray) {
-                if (child.isJsonObject) extractTextsFromLayout(child.asJsonObject, texts, depth + 1)
+                if (child.isJsonObject) extractTextsFromLayout(child.asJsonObject, texts, depth + 1, legacy)
             }
         }
     }

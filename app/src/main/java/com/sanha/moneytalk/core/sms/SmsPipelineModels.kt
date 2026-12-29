@@ -29,10 +29,12 @@ data class SmsInput @JvmOverloads constructor(
     /** 실시간 수신과 일치하는 SMS 기준시각 (ms) */
     val date: Long,
     /** 수신함에 기록된 시각. 기존 수신시각 기준 키도 조회해 업데이트 후 재삽입을 막는다. */
-    val providerReceivedAt: Long? = null
+    val providerReceivedAt: Long? = null,
+    /** 같은 RCS 원문에서 이전 버전이 선택한 본문의 키. 기존 거래와 삭제 이력 조회에만 쓴다. */
+    val previousRcsId: String? = null
 ) {
     val previousId: String?
-        get() = providerReceivedAt?.let { key(address, body, it) }
+        get() = previousRcsId ?: providerReceivedAt?.let { key(address, body, it) }
 
     companion object {
         fun key(address: String, body: String, time: Long): String =

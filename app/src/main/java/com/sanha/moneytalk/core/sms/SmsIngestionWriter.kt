@@ -131,7 +131,11 @@ class SmsIngestionWriter @Inject constructor(
                 input.id !in existingSnapshot.exactSmsIds
             ) {
                 if (!preview) DeletedSmsTracker.linkSameTransaction(input.id, previousId)
+                // 이전 RCS 본문과 새 본문은 해시가 다르므로 기존 키에 새 본문을 덮어쓰지 않는다.
+                if (input.previousRcsId != null) continue
                 input.copy(id = previousId, date = input.providerReceivedAt ?: input.date, providerReceivedAt = null)
+            } else if (input.previousRcsId != null) {
+                input.copy(previousRcsId = null)
             } else {
                 input
             }

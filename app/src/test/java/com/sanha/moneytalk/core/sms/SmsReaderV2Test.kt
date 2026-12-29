@@ -58,6 +58,25 @@ class SmsReaderV2Test {
     }
 
     @Test
+    fun rcsLookupKeepsThePreviousReceiptKeyOnlyWhenTheSelectedTextChanges() {
+        val sender = "15885000"
+        val time = 1_798_498_800_000L
+        val title = "[우리은행] 12/29 08:00 입금 18,000원"
+        val content = "$title 가상회사"
+        for (raw in listOf(
+            """{"title":"$title","content":"$content"}""",
+            """{"card":{"title":"$title","content":{"description":"$content"}}}"""
+        )) {
+            val body = reader.extractRcsText(raw)
+            assertEquals(content, body)
+            assertEquals(18_000, SmsIncomeParser.extractIncomeAmount(body))
+            assertEquals(SmsInput.key(sender, title, time), reader.previousRcsId(sender, raw, body, time))
+        }
+        val same = """{"title":"안내","body":"$content"}"""
+        assertEquals(null, reader.previousRcsId(sender, same, reader.extractRcsText(same), time))
+    }
+
+    @Test
     fun layoutWinsOverShortTitlesAndDoesNotIncludeButtonText() {
         val receipt = listOf("가상 신용카드 승인", "12,300원 일시불", "10/02 15:30 샘플약국")
         val layout = JsonObject().apply {

@@ -63,7 +63,8 @@ class NotificationTransactionService : NotificationListenerService() {
         val body: String,
         val timestamp: Long,
         val channel: String,
-        val sentAt: Long? = null
+        val sentAt: Long? = null,
+        val previousRcsId: String? = null
     )
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -416,7 +417,8 @@ class NotificationTransactionService : NotificationListenerService() {
                             address = address,
                             body = body,
                             timestamp = timestamp,
-                            channel = "rcs_im_chat"
+                            channel = "rcs_im_chat",
+                            previousRcsId = smsReaderV2.previousRcsId(address, rawBody, body, timestamp)
                         )
                     }
                 }
@@ -441,7 +443,7 @@ class NotificationTransactionService : NotificationListenerService() {
             val input = message.sentAt?.let {
                 SmsInput.fromInbox(message.address, message.body, message.timestamp, it)
             }
-            val previous = input?.previousId
+            val previous = message.previousRcsId ?: input?.previousId
             if (previous != null && instantProcessor.alreadyHandled(previous)) return
             val timestamp = input?.date ?: message.timestamp
             when (val result = instantProcessor.processAndSave(
