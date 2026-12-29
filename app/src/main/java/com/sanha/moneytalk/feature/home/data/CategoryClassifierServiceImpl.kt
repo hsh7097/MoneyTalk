@@ -525,7 +525,7 @@ class CategoryClassifierServiceImpl @Inject constructor(
                                 !isPersonNameException(expense.storeName))
             }
             .map { it.storeName }
-            .distinct()
+            .toSet()
 
         if (transferStoreNames.isNotEmpty()) {
             onStepProgress?.invoke("이체 패턴 감지 중...", 0, transferStoreNames.size)
@@ -545,7 +545,7 @@ class CategoryClassifierServiceImpl @Inject constructor(
             expenseRepository.getExpensesByCategoryOnce("미분류")
         } else {
             unclassifiedExpenses
-        }.filterNot { it.storeName in saved || it.transferPeerSmsId != null }
+        }.filterNot { it.storeName in saved || it.storeName in transferStoreNames || it.transferPeerSmsId != null }
 
         if (expensesForClassification.isEmpty()) {
             return resolvedCount

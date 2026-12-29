@@ -575,7 +575,7 @@ interface ExpenseDao {
         UPDATE expenses SET category = :category, transaction_type = :transactionType,
         transfer_direction = :transferDirection
         WHERE replace(lower(storeName), ' ', '') = replace(lower(:storeName), ' ', '')
-          AND transferPeerSmsId IS NULL AND category = '미분류'
+          AND transferPeerSmsId IS NULL AND split_target IS NULL AND category = '미분류'
     """
     )
     suspend fun updateTransferByStoreName(
