@@ -24,6 +24,18 @@ class CancellationNoticeTest {
         assertEquals(12_000, SmsIncomeParser.extractIncomeAmount(deposit))
     }
 
+    @Test fun cardUsageCancellationIsSkippedBeforeTheExpenseFallback() {
+        val reversal = "체크카드사용취소 12,000원 가상카페"
+        assertTrue(CancellationNotice.matches(reversal))
+        assertEquals(SmsType.SKIP, AppNotificationTypeClassifier.classify(reversal))
+        assertEquals(SmsType.SKIP, classifier.classify(reversal).first)
+
+        val payment = "체크카드사용 12,000원 가상카페"
+        assertEquals(SmsType.PAYMENT, AppNotificationTypeClassifier.classify(payment))
+        assertEquals(12_000, AppNotificationTransactionParser.parseExpense(payment, "가상은행", "test.bank")?.amount)
+        assertFalse(CancellationNotice.matches("$payment 사용취소 방법 안내"))
+    }
+
     @Test fun merchantAndInstructionsAreNotReversals() {
         for (suffix in listOf("환불마트", "취소선공방", "취소 방법은 앱 참조", "결제 취소 문의", "환불 규정 안내")) {
             val text = "[KB국민카드] 12/26 12:34 승인 12,000원 " + suffix
