@@ -808,15 +808,49 @@ class SmsRegexRuleMatcherAssetIntegrationTest {
         assertEquals(1, dao.getSingle().matchCount)
     }
 
+    @Test
+    fun failuresCountFixedGroupsWithoutChangingTheLegacyCountsOrPreview() = runBlocking {
+        val writes = mutableMapOf<String, Long>()
+        val counters = SmsRuleCounters(disabled = false) { path, delta ->
+            writes[path] = writes.getOrDefault(path, 0L) + delta
+        }
+        val rule = SmsRegexRuleEntity(
+            senderAddress = "15447200", type = "expense", ruleKey = "not-a-diagnostic-key",
+            bodyRegex = """승인\s+([\d,]+)원""", amountGroup = "1", storeGroup = "merchant"
+        )
+        val matcher = createMatcher(FakeSmsRegexRuleDao(listOf(rule)), counters = counters)
+        val first = SmsInput("example-id", "KB국민카드 승인 10:01 12,300원 가상커피", "+82-1588-1688", sampleTimestamp())
+        val inputs = listOf(
+            first,
+            first.copy(id = "another-id", body = "KB국민카드 승인 20:45 990원 가상상점명변경", date = 10L),
+            first.copy(address = "15447200", body = "신한카드 승인 8,100원 12:24 가상마트"),
+            first.copy(address = "app:example")
+        )
+        matcher.previewPaymentCandidates(inputs)
+        assertTrue(writes.isEmpty())
+        assertEquals(inputs, matcher.matchPaymentCandidates(inputs).unmatched)
+        assertEquals(
+            mapOf(
+                "sms_origin/aggregate_v3/kb_card/no_rule" to 2L,
+                "sms_origin/aggregate_v3/other/local_miss" to 1L,
+                "sms_origin/aggregate_v3/other/no_rule" to 1L,
+                "sms_origin/failure_v1/kb_card/no_rule/fast_path_rule_lookup/no_active_rule/a_t_w" to 2L,
+                "sms_origin/failure_v1/other/local_miss/fast_path_regex/store_extract_failed/a_w_t" to 1L
+            ),
+            writes
+        )
+    }
+
     private fun createMatcher(
         ruleDao: SmsRegexRuleDao,
-        patterns: SmsPatternDao = InMemorySmsPatternDao()
+        patterns: SmsPatternDao = InMemorySmsPatternDao(),
+        counters: SmsRuleCounters = SmsRuleCounters(null)
     ): SmsRegexRuleMatcher {
         return SmsRegexRuleMatcher(
             ruleRepository = SmsRegexRuleRepository(ruleDao),
             smsPatternDao = patterns,
             templateEngine = SmsTemplateEngine(SmsEmbeddingService()),
-            ruleCounters = SmsRuleCounters(null),
+            ruleCounters = counters,
             channelProbeCollector = SmsChannelProbeCollector(EmptySmsChannelProbeLogDao())
         )
     }

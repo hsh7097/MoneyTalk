@@ -538,9 +538,10 @@ class SmsRegexRuleMatcher @Inject constructor(
         failStage: String,
         matchedRuleKey: String
     ) {
-        ruleCounters.increment(
+        ruleCounters.incrementFailure(
             SmsRuleCounters.Bank.fromSender(normalizedSender),
-            if (failReason == "no_active_rule") SmsRuleCounters.Event.NO_RULE else SmsRuleCounters.Event.LOCAL_MISS
+            SmsRuleFailure.from(failStage, failReason),
+            SmsRuleShape.classify(normalizedSender, input.body)
         )
         channelProbeCollector.collect(
             channel = "fast_path",

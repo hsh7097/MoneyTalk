@@ -263,12 +263,12 @@
     <string name="privacy_section_usage">2. Purpose of Use</string>
     <string name="privacy_usage_detail">\u0020\u0020• Automatic expense/income tracking and classification from SMS and notification access\n\u0020\u0020• AI-based category classification and financial advice (Gemini API)\n\u0020\u0020• Cloud backup and restore\n\u0020\u0020• Ad delivery and app quality improvement</string>
     <string name="privacy_section_storage">3. Data Storage</string>
-    <string name="privacy_storage_detail">\u0020\u0020• Transaction data is stored locally on your device\n\u0020\u0020• Google Drive backups are stored in your own Drive\n\u0020\u0020• SMS rule diagnostics send only counts by bank group and processing outcome to Firebase. No message text or masked excerpts are sent for diagnostics.</string>
+    <string name="privacy_storage_detail">\u0020\u0020• Transaction data is stored locally on your device\n\u0020\u0020• Google Drive backups are stored in your own Drive\n\u0020\u0020• Only the Google Play and personal builds send SMS diagnostics. To improve SMS recognition, Firebase counts outcomes by financial institution. For some financial messages, the app also uses predefined codes to count failures by stage, reason and message format. Diagnostic examples are synthetic. These counts exclude message text, masked excerpts, sender numbers, identifiers and transaction details.</string>
     <string name="privacy_section_thirdparty">4. Third-Party Sharing</string>
     <string name="privacy_thirdparty_detail">\u0020\u0020• Store names, amounts, transaction context, or masked message snippets may be sent to Google Gemini API for AI classification and advice\n\u0020\u0020• Google Drive backups are stored in the Google Drive account selected by the user\n\u0020\u0020• Direct identifiers such as phone numbers are removed or minimized where possible\n\u0020\u0020• Google AdMob and Firebase SDKs may process device and app usage data for ads, analytics, and crash diagnostics\n\u0020\u0020• We do not sell personal data or share it beyond the disclosed purposes</string>
     <string name="privacy_section_rights">5. Your Rights</string>
     <string name="privacy_rights_detail">\u0020\u0020• You can delete all data at any time from Settings\n\u0020\u0020• Uninstalling the app removes all local data\n\u0020\u0020• SMS and notification access permissions can be revoked at any time from system settings</string>
-    <string name="privacy_last_updated">Last updated: July 9, 2026</string>
+    <string name="privacy_last_updated">Last updated: December 29, 2026</string>
 
     <!-- Delete All Dialog -->
     <string name="dialog_delete_all_title">Delete All Data</string>
@@ -687,7 +687,7 @@
     <string name="permission_title">To use 척척 가계부 safely,\nplease allow the following permissions.</string>
     <string name="permission_sms_label">SMS Permission</string>
     <string name="permission_sms_description">척척 가계부 stores financial SMS content, sender number, and receipt time on this device to record transactions. When AI features are used, transaction context or masked message snippets may be sent to Google Gemini API.</string>
-    <string name="permission_note">These permissions are used only for automatic recording. You can still use limited features such as manual entry without granting them.</string>
+    <string name="permission_note">You can still use features such as manual entry without granting SMS access.</string>
     <string name="permission_disagree">Disagree</string>
     <string name="permission_agree">Agree</string>
     <string name="history_filter_category_summary_multiple">%1$s + %2$d more</string>
