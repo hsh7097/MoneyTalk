@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sanha.moneytalk.core.database.dao.ExpenseIngestionResult
 import com.sanha.moneytalk.core.database.dao.IncomeDao
 import com.sanha.moneytalk.core.database.entity.ExpenseEntity
+import com.sanha.moneytalk.core.database.entity.ExpenseSplit
 import com.sanha.moneytalk.core.database.entity.IncomeEntity
 import com.sanha.moneytalk.core.database.entity.StoreRuleEntity
 import com.sanha.moneytalk.core.model.SmsAnalysisResult
@@ -421,7 +422,13 @@ class ExpenseIngestionInstrumentedTest {
         rules.upsert(StoreRuleEntity(keyword = "테스트상점", category = "교육/학습"))
         val pending = database.expenseDao().insert(expense("pending").copy(category = "미분류"))
         val learned = database.expenseDao().insert(expense("learned").copy(storeName = "쿠 팡", category = "미분류"))
-        assertEquals(2, service.classifyUnclassifiedExpenses(maxStoreCount = 1))
+        val transfer = expense("transfer").copy(storeName = "김*수", category = "미분류")
+        val split = transfer.copy(smsId = "split", split = ExpenseSplit(12_000, 6_000, 2))
+        val transferId = database.expenseDao().insert(transfer)
+        val splitId = database.expenseDao().insert(split)
+        assertEquals(3, service.classifyUnclassifiedExpenses(maxStoreCount = 1))
+        assertEquals("TRANSFER", database.expenseDao().getExpenseById(transferId)?.transactionType)
+        assertEquals(split.copy(id = splitId), database.expenseDao().getExpenseById(splitId))
         assertEquals("교육/학습", database.expenseDao().getExpenseById(pending)?.category)
         assertEquals("온라인쇼핑", database.expenseDao().getExpenseById(learned)?.category)
         val results = service.classifyStoreNamesInMemory(listOf("쿠팡", "테스트상점"), allowRemote = true)
@@ -1086,6 +1093,32 @@ class ExpenseIngestionInstrumentedTest {
     }
 
     @Test
+    fun changedRcsTextHonorsStoredAndDeletedKeysWithoutMergingOtherReceipts() = runBlocking(Dispatchers.IO) {
+        val sender = "15885000"
+        val title = "[우리은행] 12/29 08:00 입금 18,000원"
+        val body = "$title 가상회사"
+        val oldId = SmsInput.key(sender, title, baseTime)
+        val current = SmsInput(SmsInput.key(sender, body, baseTime), body, sender, baseTime, previousRcsId = oldId)
+        val other = SmsInput.fromInbox(sender, "$body 지점", baseTime, 0)
+        val inputs = listOf(current, other)
+        val range = baseTime to baseTime
+        val empty = writer.buildExistingSmsSnapshot(inputs, range)
+        assertEquals(listOf(current.copy(previousRcsId = null), other), writer.readAndFilterSms(inputs, emptyMap(), empty))
+        val row = IncomeEntity(
+            smsId = oldId, amount = 18_000, type = "입금", description = title, isRecurring = false,
+            dateTime = baseTime, originalSms = title, senderAddress = sender
+        )
+        val id = database.incomeDao().insert(row)
+        val stored = writer.buildExistingSmsSnapshot(inputs, range)
+        assertEquals(listOf(other), writer.readAndFilterSms(inputs, emptyMap(), stored, preview = true))
+        assertTrue(instantProcessor().alreadyHandled(oldId))
+        deleteTransaction(TransactionTarget.Income(id))
+        val deleted = writer.buildExistingSmsSnapshot(inputs, range)
+        assertEquals(listOf(other), writer.readAndFilterSms(inputs, emptyMap(), deleted))
+        assertTrue(instantProcessor().alreadyHandled(oldId))
+    }
+
+    @Test
     fun instantAndBatchCancellationsLeaveLegacyDataUntouched() = runBlocking(Dispatchers.IO) {
         val dao = database.incomeDao()
         val saved = refundNotice()
@@ -1096,6 +1129,9 @@ class ExpenseIngestionInstrumentedTest {
             processor.processAndSave(input.address, input.body, input.date, showUserNotification = false)
             writer.write(emptyList(), listOf(input), requireNotNull(classificationState.captureRegistrationEpoch()))
         }
+        processor.processAppNotificationAndSave(
+            "test.bank", "가상은행", "체크카드사용취소 12,000원 가상카페", baseTime, showUserNotification = false
+        )
         assertEquals(0, repository.getExpenseCount())
         assertTrue(dao.getAllIncomesOnce().isEmpty())
         assertEquals(before, dao.getIncomesForBackup().single())
