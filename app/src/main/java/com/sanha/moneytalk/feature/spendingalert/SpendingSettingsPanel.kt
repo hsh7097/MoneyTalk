@@ -3,8 +3,8 @@ package com.sanha.moneytalk.feature.spendingalert
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
 import android.os.Build
-import android.text.Layout
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -47,7 +47,7 @@ internal class SpendingSettingsPanel(
     private val sampleTitle = label(0, 16, activity.getColor(android.R.color.white), true)
     private val sampleAmount = label(0, if (narrow) 23 else 28, activity.getColor(R.color.spending_lime), true)
     private val sampleMonthly = label(0, 14, activity.getColor(R.color.spending_muted)).apply {
-        breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+        breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
     }
     private val sampleImage = ImageView(activity)
     private val master: Switch

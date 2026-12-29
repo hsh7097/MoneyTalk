@@ -182,7 +182,7 @@ private fun PeriodPane(
                 verticalArrangement = Arrangement.Center
             ) {
                 val day = localDay(entry.date)
-    val merchant = entry.payment.storeName
+                val merchant = entry.payment.storeName
                 Text(
                     stringResource(R.string.analysis_entry, day.monthValue, day.dayOfMonth, merchant),
                     color = ink, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis
