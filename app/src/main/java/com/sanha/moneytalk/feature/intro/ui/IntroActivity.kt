@@ -26,6 +26,7 @@ import com.sanha.moneytalk.core.datastore.SettingsDataStore
 import com.sanha.moneytalk.core.firebase.AnalyticsHelper
 import com.sanha.moneytalk.core.firebase.ForceUpdateChecker
 import com.sanha.moneytalk.core.firebase.ForceUpdateState
+import com.sanha.moneytalk.core.firebase.PlayAiConsent
 import com.sanha.moneytalk.core.firebase.PremiumManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,8 +41,10 @@ import com.sanha.moneytalk.feature.splash.ui.SplashScreen
 import com.sanha.moneytalk.core.ui.ForceUpdateDialog
 import com.sanha.moneytalk.feature.spendingalert.PaymentAlertGuide
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -241,7 +244,13 @@ class IntroActivity : ComponentActivity() {
             introState = IntroState.FORCE_UPDATE
             return
         }
-        navigateToMain()
+        lifecycleScope.launch {
+            if (withContext(Dispatchers.IO) { PlayAiConsent.needsChoice(applicationContext) }) {
+                offerLunaClassification(::navigateToMain)
+            } else {
+                navigateToMain()
+            }
+        }
     }
 
     /** MainActivity로 전환 후 IntroActivity 종료 */
